@@ -4,6 +4,7 @@ import { Panels } from './components/Panels'
 import { PrismSplit } from './components/PrismSplit'
 import { Reveal } from './components/Reveal'
 import { ThemeSwitch } from './components/ThemeSwitch'
+import { markOpening } from './opening'
 import { useTheme } from './theme'
 
 const wrap = 'mx-auto w-full max-w-[76rem] px-5 md:px-10'
@@ -69,7 +70,7 @@ export default function Landing() {
         <div className="ml-auto">
           <ThemeSwitch dark={dark} onToggle={toggle} />
         </div>
-        <a href="/app" className="cta hidden min-h-10 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold sm:inline-flex">
+        <a href="/app" onClick={markOpening} className="cta hidden min-h-10 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold sm:inline-flex">
           Open the workspace
         </a>
       </header>
@@ -90,7 +91,7 @@ export default function Landing() {
               </p>
               <div className="lg:col-span-5 lg:col-start-8">
                 <div className="flex flex-wrap items-center gap-6">
-                  <a href="/app" className={primary}>
+                  <a href="/app" onClick={markOpening} className={primary}>
                     Open the workspace
                   </a>
                   <a href="#roadmap" className="underline-draw font-semibold">
@@ -219,7 +220,7 @@ export default function Landing() {
             <p className={`${lead} mx-auto`}>
               The workspace is an early shell, filled with an example from the demo file.
             </p>
-            <a href="/app" className={`${primary} mt-10`}>
+            <a href="/app" onClick={markOpening} className={`${primary} mt-10`}>
               Open the workspace
             </a>
           </div>

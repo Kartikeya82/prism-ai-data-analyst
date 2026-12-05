@@ -1,15 +1,26 @@
+import { useCallback, useState } from 'react'
 import { Logo } from './components/Logo'
+import { Opening } from './components/Opening'
 import { Panels } from './components/Panels'
 import { ThemeSwitch } from './components/ThemeSwitch'
 import { useTheme } from './theme'
 
 export default function App() {
   const { dark, toggle } = useTheme()
+  // index.html sets data-opening when the visitor has just come from the landing page.
+  const [opening, setOpening] = useState(() => document.documentElement.hasAttribute('data-opening'))
+  const [arrived, setArrived] = useState(false)
+  const finish = useCallback(() => {
+    delete document.documentElement.dataset.opening
+    setOpening(false)
+    setArrived(true)
+  }, [])
 
   return (
-    <div className="flex min-h-dvh flex-col gap-3 p-3 lg:h-dvh">
+    <div className="flex min-h-dvh flex-col gap-3 p-3 lg:h-dvh" data-seen={arrived || undefined}>
       <title>Prism workspace</title>
-      <header className="flex items-center gap-3 px-3 py-1">
+      {opening && <Opening onDone={finish} />}
+      <header inert={opening} className="flex items-center gap-3 px-3 py-1">
         <h1>
           <Logo />
         </h1>
@@ -18,7 +29,7 @@ export default function App() {
           <ThemeSwitch dark={dark} onToggle={toggle} />
         </div>
       </header>
-      <main className="flex flex-1 flex-col lg:min-h-0">
+      <main inert={opening} className="flex flex-1 flex-col lg:min-h-0">
         <Panels />
       </main>
     </div>

@@ -155,6 +155,14 @@
   box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
+.opening-back {
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 14%, var(--page)), var(--page));
+}
+
+.opening-dot {
+  filter: drop-shadow(0 0 10px var(--accent));
+}
+
 .veil {
   display: none;
 }
@@ -264,26 +272,41 @@
   }
 
   /* To the workspace: the landing page falls back, three prisms spin out, the workspace opens. */
-  html[data-page='app']:active-view-transition-type(page)::view-transition-old(root) {
+  html[data-page='app']:not([data-opening]):active-view-transition-type(page)::view-transition-old(root) {
     animation: recede 900ms cubic-bezier(0.5, 0, 0.2, 1) both;
   }
 
-  html[data-page='app']:active-view-transition-type(page)::view-transition-new(root) {
+  html[data-page='app']:not([data-opening]):active-view-transition-type(page)::view-transition-new(root) {
     animation:
       prism-open 900ms cubic-bezier(0.7, 0, 0.3, 1) 450ms both,
       settle 900ms cubic-bezier(0.22, 1, 0.36, 1) 450ms both;
   }
 
-  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-1) {
+  html[data-page='app']:not([data-opening]):active-view-transition-type(page)::view-transition-new(veil-1) {
     animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) both;
   }
 
-  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-2) {
+  html[data-page='app']:not([data-opening]):active-view-transition-type(page)::view-transition-new(veil-2) {
     animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) 140ms both;
   }
 
-  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-3) {
+  html[data-page='app']:not([data-opening]):active-view-transition-type(page)::view-transition-new(veil-3) {
     animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) 280ms both;
+  }
+
+  /* With the opening on the way, the landing page just fades into it. */
+  html[data-opening] .veil {
+    display: none;
+  }
+
+  html[data-opening]:active-view-transition-type(page)::view-transition-old(root) {
+    animation:
+      recede 450ms cubic-bezier(0.5, 0, 0.2, 1) both,
+      fade 450ms reverse both;
+  }
+
+  html[data-opening]:active-view-transition-type(page)::view-transition-new(root) {
+    animation: fade 300ms ease both;
   }
 
   /* Back to the landing page: the same, run the other way. */
@@ -473,6 +496,12 @@
     opacity: 0;
     scale: 5;
     rotate: 0deg;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 

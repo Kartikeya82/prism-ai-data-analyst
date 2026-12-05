@@ -9,6 +9,16 @@
       // Set before the first paint, so a page change never flashes the wrong theme.
       document.documentElement.dataset.theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark'
       document.documentElement.dataset.page = location.pathname.startsWith('/app') ? 'app' : 'landing'
+      // The opening plays once, on arrival from a landing page link. The note is cleared on any load.
+      const note = Number(sessionStorage.getItem('prism-opening'))
+      sessionStorage.removeItem('prism-opening')
+      if (
+        location.pathname.startsWith('/app') &&
+        Date.now() - note < 5000 &&
+        performance.getEntriesByType('navigation')[0]?.type === 'navigate' &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        document.documentElement.dataset.opening = ''
     </script>
     <!-- Nothing paints until React has mounted, so the page transition never reveals a blank page. -->
     <script type="module" src="/src/main.tsx" blocking="render"></script>
