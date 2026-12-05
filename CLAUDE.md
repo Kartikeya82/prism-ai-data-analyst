@@ -80,8 +80,8 @@ CI passed on GitHub (private repo `Kartikeya82/prism-ai-data-analyst`): the pre-
 complete. Ask before pushing.
 Phase 1 Week 1 approved 6 Dec 2026 and built. The first design (calibration certificate) was
 rejected. The current one follows the user's choice: columns left, results centre, chat right
-(approved change from the plan's chat-left layout), in the user's charcoal and steel blue
-style (dark by default). It awaits review; DESIGN.md and the finish review follow approval. The example data
+(approved change from the plan's chat-left layout), in the user's colours: charcoal and
+steel blue (dark, default), forest green on warm white (light). It awaits review; DESIGN.md and the finish review follow approval. The example data
 in `frontend/src/example.ts` is a review aid to remove when real data renders. Start the backend from the
 repository root: `uvicorn backend.main:app --reload`. Later weeks and phases are not approved.
 

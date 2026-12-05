@@ -41,8 +41,9 @@ charts) in the centre, chat on the right.
 
 ## Brand Commitments
 
-Name: Prism. Visual direction chosen by the user: charcoal and steel blue, technical and
-minimal, a developer-oriented data workspace. Dark is the default theme.
+Name: Prism. Visual direction chosen by the user: technical and minimal, a developer-oriented
+data workspace. Dark theme (default) is charcoal and steel blue; light theme is forest green
+on warm white.
 
 ## Evidence on Hand
 

@@ -14,7 +14,7 @@ Constraints: light and dark themes, WCAG AA, Week 1 has no logic (static shell, 
 
 THESIS: the answer is a dashboard: finding, figures, chart, then proof; chat sits beside it.
 
-OWN-WORLD: charcoal and steel blue, flat panels with thin borders and modest radius, Inter Tight
+OWN-WORLD: dark is charcoal and steel blue, light is forest green on warm white; flat panels with thin borders and modest radius, Inter Tight
 with tight bold headlines, a four-step steel-blue series ramp, solid bars and a donut.
 
 STORY: the analyst sees the data columns, reads the finding and figures, switches between chart,

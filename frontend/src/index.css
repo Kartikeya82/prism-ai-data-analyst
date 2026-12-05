@@ -1,23 +1,23 @@
 @import 'tailwindcss';
 
-/* Charcoal and steel blue: flat panels separated by thin borders. */
+/* Light: forest green on warm white. Dark: charcoal and steel blue. */
 :root {
   color-scheme: light;
-  --page: #e8e9e4;
-  --frame: #dfe2e3;
-  --card: #ffffff;
-  --soft: #f5f5f0;
-  --ink: #151b24;
-  --muted: #4c5a70;
-  --line: #d3d8dc;
-  --accent: #2f4560;
-  --on-accent: #f5f5f0;
-  --pass: #0f6b48;
-  --pass-soft: #dff0e7;
-  --series-1: #2f4560;
-  --series-2: #45688f;
-  --series-3: #5b84b1;
-  --series-4: #8aaace;
+  --page: #f6f2e9;
+  --frame: #eee9dc;
+  --card: #fffdf8;
+  --soft: #f9f6ee;
+  --ink: #14261d;
+  --muted: #4b5e52;
+  --line: #ddd7c5;
+  --accent: #1f5c43;
+  --on-accent: #fffdf8;
+  --pass: #12663f;
+  --pass-soft: #e1f0df;
+  --series-1: #14432f;
+  --series-2: #2b6a49;
+  --series-3: #528f69;
+  --series-4: #8fb597;
 }
 
 :root[data-theme='dark'] {
@@ -87,4 +87,24 @@
 
 @utility card {
   @apply rounded-xl border border-line bg-card;
+}
+
+/* Theme change: the new theme opens in a circle from the switch. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--switch-x) var(--switch-y));
+  }
+  to {
+    clip-path: circle(150% at var(--switch-x) var(--switch-y));
+  }
 }
