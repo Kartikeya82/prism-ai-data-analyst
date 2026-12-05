@@ -45,7 +45,7 @@ dataset schema is sent to the model providers.
 
 | Stage | Weeks | Goal | Status |
 |---|---|---|---|
-| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Built; model test and CI run pending |
+| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Built and model test passed; CI run pending |
 | 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Not started |
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |

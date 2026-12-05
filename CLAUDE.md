@@ -68,15 +68,15 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 
 | Issue | Affects |
 |---|---|
-| Groq free-tier limits: confirm on the account after sign-up. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Pre-code 5 |
+| Groq free-tier limits: not yet confirmed on the account. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Week 4 |
 | The sandbox memory limit uses the `resource` module, which is unavailable on Windows. Plan allows a job object or timeout only. | Week 3 |
 | "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
 | "Section 11 of the master plan" (demo flows) and the "4 test categories" are not defined in the plan. The master plan is not in this folder. | Week 18 |
 
 ## Status
 
-Pre-code steps 1-10 are written (approved 5 Dec 2026). Still unverified: step 5 for Groq
-(needs `GROQ_API_KEY`; Gemini passed on 6 Dec 2026) and step 9 on GitHub (needs a repository and a push).
+Pre-code steps 1-10 are written (approved 5 Dec 2026). Step 5 passed for Groq and Gemini on 6 Dec 2026.
+Still unverified: and step 9 on GitHub (needs a repository and a push).
 Phases 1-4 are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
