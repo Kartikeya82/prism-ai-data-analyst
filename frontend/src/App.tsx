@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
+import { DataRail } from './components/DataRail'
 import { Workspace } from './components/Workspace'
 
 type Theme = 'light' | 'dark'
@@ -24,27 +25,28 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh">
-      <header className="flex h-14 shrink-0 items-center gap-4 bg-head px-4 text-on-head sm:px-6">
-        <h1 className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" aria-hidden>
-            <path d="M12 3 22 20H2Z" strokeWidth="1.8" strokeLinejoin="round" />
-            <path d="M2 14l7.500-1.500M14.500 12.500 22 11M15 15l7 1" strokeWidth="1.2" />
+    <div className="flex min-h-dvh flex-col gap-3 p-3 lg:h-dvh">
+      <header className="flex items-center gap-3 px-3 py-1">
+        <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+          <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
+            <path d="M16 3 30 28H16Z" fill="#1f5ae8" />
+            <path d="M16 3 2 28h14Z" fill="#12a8f5" />
           </svg>
-          Prism
+          prism
         </h1>
-        <p className="ml-auto text-sm sm:ml-4">No dataset loaded</p>
+        <p className="hidden text-sm text-muted sm:block">Ask your data, check every answer.</p>
         <button
           type="button"
           onClick={switchTheme}
-          className="btn border border-on-head/40 hover:bg-on-head/10 sm:ml-auto"
+          className="ml-auto cursor-pointer rounded-full border border-line bg-card px-5 py-2 text-sm font-semibold hover:border-accent"
         >
           {other === 'dark' ? 'Dark' : 'Light'} theme
         </button>
       </header>
-      <div className="grid flex-1 lg:min-h-0 lg:grid-cols-[25rem_minmax(0,1fr)]">
-        <ChatPanel />
+      <div className="frame flex flex-1 flex-col gap-3 p-3 lg:grid lg:min-h-0 lg:grid-cols-[15rem_minmax(0,1fr)_22rem]">
         <Workspace />
+        <ChatPanel />
+        <DataRail />
       </div>
     </div>
   )

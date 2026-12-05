@@ -28,8 +28,8 @@ its method, code and validation indicator.
 
 ## Operating Context
 
-A browser app running locally. Two panels: chat on the left, workspace (schema, preview,
-tables, later charts) on the right.
+A browser app running locally. Dataset columns on the left, workspace (results, tables,
+charts) in the centre, chat on the right.
 
 ## Capabilities and Constraints
 
@@ -41,7 +41,8 @@ tables, later charts) on the right.
 
 ## Brand Commitments
 
-Name: Prism. The user will share reference images for the visual direction.
+Name: Prism. Visual direction chosen by the user: a bright azure-to-royal-blue dashboard with
+soft rounded panels and colour-coded figures.
 
 ## Evidence on Hand
 

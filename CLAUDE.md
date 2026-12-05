@@ -78,10 +78,11 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 Pre-code steps 1-10 are written (approved 5 Dec 2026). Step 5 passed for Groq and Gemini on 6 Dec 2026.
 CI passed on GitHub (private repo `Kartikeya82/prism-ai-data-analyst`): the pre-code stage is
 complete. Ask before pushing.
-Phase 1 Week 1 approved 6 Dec 2026 and built. The interface design (calibration-certificate
-direction, impeccable skill) awaits the user's review; DESIGN.md and the finish review follow
-approval. The example answer in `AnswerRecord.tsx` is a review aid to remove when real answers
-render (Week 5). Start the backend from the
+Phase 1 Week 1 approved 6 Dec 2026 and built. The first design (calibration certificate) was
+rejected. The current one follows the user's choice: columns left, results centre, chat right
+(approved change from the plan's chat-left layout), styled after a blue-gradient dashboard
+reference. It awaits review; DESIGN.md and the finish review follow approval. The example data
+in `frontend/src/example.ts` is a review aid to remove when real data renders. Start the backend from the
 repository root: `uvicorn backend.main:app --reload`. Later weeks and phases are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

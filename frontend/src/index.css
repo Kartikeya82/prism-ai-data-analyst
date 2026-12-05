@@ -1,58 +1,62 @@
 @import 'tailwindcss';
 
-/* Calibration-certificate palette. Green is reserved for a passed check. */
+/* Azure-to-royal-blue frame with soft white panels. Gradient stops stay dark enough for white text. */
 :root {
   color-scheme: light;
-  --ground: oklch(0.962 0.01 240);
-  --sheet: oklch(0.994 0.003 240);
-  --panel: oklch(0.93 0.022 250);
-  --ink: oklch(0.24 0.05 264);
-  --muted: oklch(0.45 0.045 260);
-  --rule: oklch(0.84 0.032 252);
-  --head: oklch(0.33 0.12 267);
-  --on-head: oklch(0.98 0.008 250);
-  --accent: oklch(0.45 0.17 266);
-  --on-accent: oklch(0.99 0.005 250);
-  --pass: oklch(0.45 0.115 153);
-  --pass-tint: oklch(0.945 0.045 155);
+  --page: #e3eaf6;
+  --card: #ffffff;
+  --soft: #eef3fc;
+  --ink: #17233f;
+  --muted: #55627f;
+  --line: #dde5f3;
+  --accent: #1f5ae8;
+  --on-accent: #ffffff;
+  --pass: #08724a;
+  --pass-soft: #dcf6ea;
+  --frame: linear-gradient(155deg, #0872cc 0%, #1f5ae8 52%, #3a41cf 100%);
+  --series-1: #2f62f0;
+  --series-2: #0e9fe0;
+  --series-3: #f2992e;
+  --series-4: #e861d3;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ground: oklch(0.17 0.028 264);
-  --sheet: oklch(0.215 0.033 264);
-  --panel: oklch(0.195 0.045 265);
-  --ink: oklch(0.93 0.016 245);
-  --muted: oklch(0.75 0.035 250);
-  --rule: oklch(0.36 0.05 262);
-  --head: oklch(0.27 0.095 267);
-  --on-head: oklch(0.96 0.012 250);
-  --accent: oklch(0.77 0.11 258);
-  --on-accent: oklch(0.18 0.045 264);
-  --pass: oklch(0.8 0.13 156);
-  --pass-tint: oklch(0.28 0.055 157);
+  --page: #0a1124;
+  --card: #131d38;
+  --soft: #1b2747;
+  --ink: #eaf0ff;
+  --muted: #a7b4d6;
+  --line: #2a375c;
+  --accent: #8cabff;
+  --on-accent: #0a1124;
+  --pass: #6fe0ae;
+  --pass-soft: #12382f;
+  --frame: linear-gradient(155deg, #0b4a86 0%, #1b3590 52%, #272678 100%);
+  --series-1: #7397ff;
+  --series-2: #45c4f5;
+  --series-3: #ffb45c;
+  --series-4: #f58be4;
 }
 
 @theme inline {
-  --color-ground: var(--ground);
-  --color-sheet: var(--sheet);
-  --color-panel: var(--panel);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-soft: var(--soft);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-rule: var(--rule);
-  --color-head: var(--head);
-  --color-on-head: var(--on-head);
+  --color-line: var(--line);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-pass: var(--pass);
-  --color-pass-tint: var(--pass-tint);
-  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-pass-soft: var(--pass-soft);
+  --font-sans: 'Inter Tight Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 }
 
 @layer base {
   body {
-    @apply bg-ground font-sans text-ink antialiased;
+    @apply bg-page font-sans text-ink antialiased;
   }
 
   h1,
@@ -66,8 +70,8 @@
     outline-offset: 2px;
   }
 
-  header :focus-visible {
-    outline-color: var(--on-head);
+  .on-frame :focus-visible {
+    outline-color: #fff;
   }
 
   ::selection {
@@ -80,18 +84,22 @@
   }
 
   * {
-    scrollbar-color: var(--rule) transparent;
+    scrollbar-color: var(--line) transparent;
   }
 }
 
-@utility btn {
-  @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed;
+/* The cut top-left corner on the blue frame. */
+@utility frame {
+  background: var(--frame);
+  border-radius: 1.75rem;
 }
 
-@utility btn-primary {
-  @apply btn bg-accent text-on-accent hover:brightness-110 active:brightness-95 disabled:border disabled:border-rule disabled:bg-transparent disabled:text-muted disabled:hover:brightness-100;
+@media (width >= 64rem) {
+  .frame {
+    clip-path: polygon(3.5rem 0, 100% 0, 100% 100%, 0 100%, 0 2.75rem);
+  }
 }
 
-@utility btn-secondary {
-  @apply btn border border-accent text-accent hover:bg-accent hover:text-on-accent;
+@utility card {
+  @apply rounded-3xl bg-card shadow-[0_18px_40px_-24px_rgb(10_30_90/0.55)];
 }
