@@ -1,46 +1,47 @@
 @import 'tailwindcss';
 
-/* Azure-to-royal-blue frame with soft white panels. Gradient stops stay dark enough for white text. */
+/* Charcoal and steel blue: flat panels separated by thin borders. */
 :root {
   color-scheme: light;
-  --page: #e3eaf6;
+  --page: #e8e9e4;
+  --frame: #dfe2e3;
   --card: #ffffff;
-  --soft: #eef3fc;
-  --ink: #17233f;
-  --muted: #55627f;
-  --line: #dde5f3;
-  --accent: #1f5ae8;
-  --on-accent: #ffffff;
-  --pass: #08724a;
-  --pass-soft: #dcf6ea;
-  --frame: linear-gradient(155deg, #0872cc 0%, #1f5ae8 52%, #3a41cf 100%);
-  --series-1: #2f62f0;
-  --series-2: #0e9fe0;
-  --series-3: #f2992e;
-  --series-4: #e861d3;
+  --soft: #f5f5f0;
+  --ink: #151b24;
+  --muted: #4c5a70;
+  --line: #d3d8dc;
+  --accent: #2f4560;
+  --on-accent: #f5f5f0;
+  --pass: #0f6b48;
+  --pass-soft: #dff0e7;
+  --series-1: #2f4560;
+  --series-2: #45688f;
+  --series-3: #5b84b1;
+  --series-4: #8aaace;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #0a1124;
-  --card: #131d38;
-  --soft: #1b2747;
-  --ink: #eaf0ff;
-  --muted: #a7b4d6;
-  --line: #2a375c;
-  --accent: #8cabff;
-  --on-accent: #0a1124;
-  --pass: #6fe0ae;
-  --pass-soft: #12382f;
-  --frame: linear-gradient(155deg, #0b4a86 0%, #1b3590 52%, #272678 100%);
-  --series-1: #7397ff;
-  --series-2: #45c4f5;
-  --series-3: #ffb45c;
-  --series-4: #f58be4;
+  --page: #0d1218;
+  --frame: #121821;
+  --card: #1b232f;
+  --soft: #161d27;
+  --ink: #f2f3ee;
+  --muted: #a3b1c4;
+  --line: #2d3a4c;
+  --accent: #9bb8d9;
+  --on-accent: #121821;
+  --pass: #7fd6ac;
+  --pass-soft: #17332a;
+  --series-1: #c2d6ee;
+  --series-2: #92b3d9;
+  --series-3: #5b84b1;
+  --series-4: #3f5c80;
 }
 
 @theme inline {
   --color-page: var(--page);
+  --color-frame: var(--frame);
   --color-card: var(--card);
   --color-soft: var(--soft);
   --color-ink: var(--ink);
@@ -70,10 +71,6 @@
     outline-offset: 2px;
   }
 
-  .on-frame :focus-visible {
-    outline-color: #fff;
-  }
-
   ::selection {
     background: var(--accent);
     color: var(--on-accent);
@@ -88,18 +85,6 @@
   }
 }
 
-/* The cut top-left corner on the blue frame. */
-@utility frame {
-  background: var(--frame);
-  border-radius: 1.75rem;
-}
-
-@media (width >= 64rem) {
-  .frame {
-    clip-path: polygon(3.5rem 0, 100% 0, 100% 100%, 0 100%, 0 2.75rem);
-  }
-}
-
 @utility card {
-  @apply rounded-3xl bg-card shadow-[0_18px_40px_-24px_rgb(10_30_90/0.55)];
+  @apply rounded-xl border border-line bg-card;
 }

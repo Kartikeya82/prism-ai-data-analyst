@@ -24,13 +24,13 @@ export function RegionChart() {
             {REGIONS.map((region) => (
               <div
                 key={region.name}
-                className="group relative w-[min(4.5rem,18%)] rounded-t-2xl transition-[filter] duration-150 hover:brightness-110"
+                className="group relative w-[min(4.5rem,18%)] rounded-t-md transition-[filter] duration-150 hover:brightness-110"
                 style={{
                   height: `${(region.revenue / MAX) * 100}%`,
-                  background: `linear-gradient(to bottom, ${region.color}, color-mix(in srgb, ${region.color} 35%, var(--card)))`,
+                  background: region.color,
                 }}
               >
-                <span className="absolute -top-8 left-1/2 -translate-x-1/2 rounded-full bg-ink px-2.5 py-0.5 text-xs font-semibold text-card tabular-nums">
+                <span className="absolute -top-8 left-1/2 -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-xs font-semibold text-card tabular-nums">
                   {millions(region.revenue)}
                 </span>
               </div>

@@ -41,8 +41,8 @@ charts) in the centre, chat on the right.
 
 ## Brand Commitments
 
-Name: Prism. Visual direction chosen by the user: a bright azure-to-royal-blue dashboard with
-soft rounded panels and colour-coded figures.
+Name: Prism. Visual direction chosen by the user: charcoal and steel blue, technical and
+minimal, a developer-oriented data workspace. Dark is the default theme.
 
 ## Evidence on Hand
 
