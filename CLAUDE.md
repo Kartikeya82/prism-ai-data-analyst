@@ -76,7 +76,7 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 ## Status
 
 Pre-code steps 1-10 are written (approved 5 Dec 2026). Step 5 passed for Groq and Gemini on 6 Dec 2026.
-Still unverified: and step 9 on GitHub (needs a repository and a push).
+Still unverified: step 9 on GitHub (needs a repository and a push).
 Phases 1-4 are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
