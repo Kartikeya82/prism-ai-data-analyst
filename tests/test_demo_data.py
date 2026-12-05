@@ -13,8 +13,17 @@ def df():
 
 def test_shape_and_columns(df):
     assert list(df.columns) == [
-        "order_date", "product_category", "product_name", "region", "sales_rep",
-        "units_sold", "unit_price", "revenue", "discount_pct", "customer_segment", "returned",
+        "order_date",
+        "product_category",
+        "product_name",
+        "region",
+        "sales_rep",
+        "units_sold",
+        "unit_price",
+        "revenue",
+        "discount_pct",
+        "customer_segment",
+        "returned",
     ]
     assert len(df) == 50_000
 

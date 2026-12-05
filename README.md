@@ -62,7 +62,8 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 
 ## Setup
 
-The backend and frontend are not built yet. You can set up the environment and run the tests.
+The frontend is not built yet. You can set up the environment, run the tests and start the
+backend.
 
 ```bash
 git clone https://github.com/Kartikeya82/prism-ai-data-analyst.git
@@ -71,7 +72,9 @@ python -m venv .venv
 source .venv/Scripts/activate    # Windows Git Bash; on Linux or macOS: .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env             # then add your API keys
+pre-commit install
 pytest -rxXs
+uvicorn backend.main:app --reload    # http://127.0.0.1:8000/health
 ```
 
 Tests that need an API key are skipped without one. Tests for features that are not built
