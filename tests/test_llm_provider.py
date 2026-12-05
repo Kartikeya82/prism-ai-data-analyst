@@ -1,0 +1,47 @@
+"""Live tool-calling check for each tier. Skipped when the provider's key is missing."""
+
+import os
+
+import pytest
+
+from orchestration.llm.provider import complete, provider_for
+
+SQL_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "run_sql_query",
+        "description": "Run a SQL query on the sales dataset (columns: region, revenue).",
+        "parameters": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+    },
+}
+
+
+@pytest.mark.parametrize("tier", ["light", "reasoning"])
+def test_tier_returns_tool_call(tier):
+    _, _, key_env = provider_for(tier)
+    if not os.getenv(key_env):
+        pytest.skip(f"{key_env} not set")
+    result = complete(
+        [{"role": "user", "content": "show me total revenue by region"}], [SQL_TOOL], tier
+    )
+    call = result["tool_calls"][0]
+    assert call["name"] == "run_sql_query"
+    assert "query" in call["arguments"]
+
+
+@pytest.mark.parametrize(
+    "provider, base_url, key_env",
+    [
+        ("groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+        ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY"),
+        ("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
+    ],
+)
+def test_provider_selected_from_env(monkeypatch, provider, base_url, key_env):
+    monkeypatch.setenv("LLM_TIER2_PROVIDER", provider)
+    monkeypatch.setenv("LLM_TIER2_MODEL", "some-model")
+    assert provider_for("light") == ("some-model", base_url, key_env)
