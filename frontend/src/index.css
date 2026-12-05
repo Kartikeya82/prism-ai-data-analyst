@@ -154,10 +154,57 @@
   box-shadow: 0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
+/* The hero prism opens into four parts; the chosen part, ray and row stand out. */
+[data-active] .part {
+  translate: var(--dx) var(--dy);
+  opacity: 0.35;
+}
+
+[data-active] .part[data-on] {
+  translate: calc(var(--dx) * 1.7) calc(var(--dy) * 1.7);
+  opacity: 1;
+}
+
+[data-active] .ray:not([data-on]),
+[data-active] .output:not([data-on]) .swatch {
+  opacity: 0.35;
+}
+
+.ray[data-on] .halo {
+  stroke-width: 16px;
+  stroke-opacity: 0.3;
+}
+
+.ray[data-on] .core {
+  stroke-width: 3px;
+}
+
 /* Motion only for people who have not asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+
+  .part,
+  .ray,
+  .ray path,
+  .swatch,
+  .outputs {
+    transition: all 450ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .detail {
+    animation: rise 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .detail .bar {
+    animation: draw 700ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+  }
+
+  /* A pulse of light travels along the chosen ray. */
+  .ray[data-on] .core {
+    stroke-dasharray: 14 8;
+    animation: flow 900ms linear infinite;
   }
 
   .intro {
@@ -252,6 +299,12 @@
 @keyframes grow {
   from {
     scale: 1 0;
+  }
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -22;
   }
 }
 
