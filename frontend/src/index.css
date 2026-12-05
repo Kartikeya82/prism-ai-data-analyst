@@ -150,6 +150,11 @@
   translate: 6px 0;
 }
 
+/* Weeks that are built glow. */
+.tick.done {
+  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
 .showcase {
   box-shadow: 0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent);
 }
@@ -273,6 +278,14 @@
     animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i) * 55ms);
   }
+
+  /* Once the bar is in, built weeks light up one after another, then breathe. */
+  [data-seen] .tick.done {
+    animation:
+      rise 500ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 55ms) both,
+      ignite 700ms ease-out calc(1100ms + var(--i) * 140ms) both,
+      breathe 2600ms ease-in-out calc(1800ms + var(--i) * 140ms) infinite;
+  }
 }
 
 @keyframes rise {
@@ -316,6 +329,22 @@
 @keyframes grow {
   from {
     scale: 1 0;
+  }
+}
+
+@keyframes ignite {
+  from {
+    background-color: var(--card);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  60% {
+    box-shadow: 0 0 34px 8px color-mix(in oklab, var(--accent) 80%, transparent);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 30px 6px color-mix(in oklab, var(--accent) 75%, transparent);
   }
 }
 

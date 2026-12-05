@@ -42,6 +42,10 @@ const PHASES = [
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
+// Raise this as weeks pass their check; the roadmap lights up to match.
+const WEEKS_BUILT = 1
+const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
+
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
     <div className={`${wrap} grid gap-12 lg:grid-cols-12 lg:gap-x-10`}>
@@ -179,13 +183,13 @@ export default function Landing() {
         <Reveal id="roadmap" className={section}>
           <div className={wrap}>
             <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in four phases, one checkpoint at a time.</h2>
-            <div role="img" aria-label="1 of 19 weeks built" className="mt-14 flex gap-3">
+            <div role="img" aria-label={`${WEEKS_BUILT} of ${WEEKS} weeks built`} className="mt-14 flex gap-3">
               {PHASES.map((phase, p) => {
                 const before = PHASES.slice(0, p).reduce((sum, x) => sum + x.weeks, 0)
                 return (
                   <div key={phase.name} className="flex gap-1" style={{ flex: phase.weeks }}>
                     {Array.from({ length: phase.weeks }, (_, w) => (
-                      <span key={w} style={step(before + w)} className={`tick h-10 flex-1 rounded-sm ${before + w === 0 ? 'bg-accent' : 'border border-line bg-card'}`} />
+                      <span key={w} style={step(before + w)} className={`tick h-10 flex-1 rounded-sm ${before + w < WEEKS_BUILT ? 'done bg-accent' : 'border border-line bg-card'}`} />
                     ))}
                   </div>
                 )
