@@ -155,6 +155,40 @@
   box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
+.veil {
+  display: none;
+}
+
+.veil svg {
+  position: fixed;
+  top: calc(50% - 30vmin);
+  left: calc(50% - 30vmin);
+  z-index: 50;
+  width: 60vmin;
+  height: 60vmin;
+  overflow: visible;
+  pointer-events: none;
+  fill: color-mix(in oklab, var(--accent) 8%, transparent);
+  stroke: var(--series-1);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 14px var(--accent));
+}
+
+.veil svg:nth-child(1) {
+  view-transition-name: veil-1;
+}
+
+.veil svg:nth-child(2) {
+  view-transition-name: veil-2;
+  stroke: var(--series-2);
+}
+
+.veil svg:nth-child(3) {
+  view-transition-name: veil-3;
+  stroke: var(--series-3);
+}
+
 .showcase {
   box-shadow: 0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent);
 }
@@ -208,20 +242,70 @@
     types: page;
   }
 
-  html:active-view-transition-type(page)::view-transition-old(root),
-  html:active-view-transition-type(page)::view-transition-new(root) {
+  html:active-view-transition-type(page) .veil {
+    display: block;
+  }
+
+  html:active-view-transition-type(page)::view-transition {
+    background: var(--page);
+  }
+
+  html:active-view-transition-type(page)::view-transition-old(*),
+  html:active-view-transition-type(page)::view-transition-new(*) {
     animation: none;
+    mix-blend-mode: normal;
   }
 
-  /* To the workspace: it opens out of a prism. */
+  /* Only the arriving page draws the flying prisms. */
+  html:active-view-transition-type(page)::view-transition-old(veil-1),
+  html:active-view-transition-type(page)::view-transition-old(veil-2),
+  html:active-view-transition-type(page)::view-transition-old(veil-3) {
+    display: none;
+  }
+
+  /* To the workspace: the landing page falls back, three prisms spin out, the workspace opens. */
+  html[data-page='app']:active-view-transition-type(page)::view-transition-old(root) {
+    animation: recede 900ms cubic-bezier(0.5, 0, 0.2, 1) both;
+  }
+
   html[data-page='app']:active-view-transition-type(page)::view-transition-new(root) {
-    animation: prism-open 750ms cubic-bezier(0.65, 0, 0.35, 1) both;
+    animation:
+      prism-open 900ms cubic-bezier(0.7, 0, 0.3, 1) 450ms both,
+      settle 900ms cubic-bezier(0.22, 1, 0.36, 1) 450ms both;
   }
 
-  /* Back to the landing page: the workspace closes into the prism. */
+  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-1) {
+    animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) both;
+  }
+
+  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-2) {
+    animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) 140ms both;
+  }
+
+  html[data-page='app']:active-view-transition-type(page)::view-transition-new(veil-3) {
+    animation: veil-fly 1100ms cubic-bezier(0.5, 0, 0.35, 1) 280ms both;
+  }
+
+  /* Back to the landing page: the same, run the other way. */
   html[data-page='landing']:active-view-transition-type(page)::view-transition-old(root) {
     z-index: 1;
-    animation: prism-open 600ms cubic-bezier(0.65, 0, 0.35, 1) reverse both;
+    animation: prism-open 800ms cubic-bezier(0.7, 0, 0.3, 1) reverse both;
+  }
+
+  html[data-page='landing']:active-view-transition-type(page)::view-transition-new(root) {
+    animation: recede 900ms cubic-bezier(0.5, 0, 0.2, 1) 250ms reverse both;
+  }
+
+  html[data-page='landing']:active-view-transition-type(page)::view-transition-new(veil-1) {
+    animation: veil-fly 950ms cubic-bezier(0.65, 0, 0.5, 1) 240ms reverse both;
+  }
+
+  html[data-page='landing']:active-view-transition-type(page)::view-transition-new(veil-2) {
+    animation: veil-fly 950ms cubic-bezier(0.65, 0, 0.5, 1) 120ms reverse both;
+  }
+
+  html[data-page='landing']:active-view-transition-type(page)::view-transition-new(veil-3) {
+    animation: veil-fly 950ms cubic-bezier(0.65, 0, 0.5, 1) reverse both;
   }
 
   .part {
@@ -360,6 +444,35 @@
   }
   to {
     clip-path: polygon(50% -150%, -150% 130%, 250% 130%);
+  }
+}
+
+@keyframes recede {
+  to {
+    scale: 0.86;
+    filter: blur(10px) brightness(0.45);
+  }
+}
+
+@keyframes settle {
+  from {
+    scale: 1.12;
+  }
+}
+
+@keyframes veil-fly {
+  from {
+    opacity: 0;
+    scale: 0.04;
+    rotate: -300deg;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 5;
+    rotate: 0deg;
   }
 }
 
