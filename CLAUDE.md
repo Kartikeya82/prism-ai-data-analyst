@@ -47,7 +47,9 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 ## Models
 
 - Tier 3 (explanation): `gemini-3.6-flash`. Replaces `gemini-2.0-flash` everywhere in the plan.
-- Tier 2 (tool selection): Groq; model pending (see open issues).
+- Tier 2 (tool selection): `openai/gpt-oss-120b` on Groq.
+- OpenRouter is also available as a provider; select it in `.env`.
+- All providers are called with the `openai` SDK on their OpenAI-compatible endpoints.
 
 ## Project rules
 
@@ -66,14 +68,18 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 
 | Issue | Affects |
 |---|---|
-| Tier 2 model undecided. The user's revised note keeps `llama-3.3-70b-versatile`, but Groq's deprecations page says it shut down 16 Aug 2026 for free and developer tiers (replacement: `openai/gpt-oss-120b`). Checked 5 Dec 2026. | Pre-code 4-5, Week 4 |
 | Groq free-tier limits: confirm on the account after sign-up. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Pre-code 5 |
-| CI must be green from day one, but `pytest` exits non-zero with no tests, and the fixture and acceptance tests are written to fail at first. | Pre-code 7, 9, 10 |
 | The sandbox memory limit uses the `resource` module, which is unavailable on Windows. Plan allows a job object or timeout only. | Week 3 |
 | "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
 | "Section 11 of the master plan" (demo flows) and the "4 test categories" are not defined in the plan. The master plan is not in this folder. | Week 18 |
 
 ## Status
 
-Local git repository created with the folder structure and README (pre-code step 2).
-The other pre-code steps and Phases 1-4 are not yet approved. No application code yet.
+Pre-code steps 1-10 are written (approved 5 Dec 2026). Still unverified: step 5 (live
+tool-calling test, needs API keys) and step 9 on GitHub (needs a repository and a push).
+Phases 1-4 are not approved.
+
+Run tests: `.venv/Scripts/python -m pytest -rxXs`
+
+Provisional until designed: EDA tool schemas and test targets (Week 6), API payloads in the
+acceptance test (Weeks 2 and 4). Responses have four sections, including validation.

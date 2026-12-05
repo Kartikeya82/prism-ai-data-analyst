@@ -5,8 +5,8 @@ English, and get a validated result with an explanation of the method used. The 
 from a fixed catalogue of tools instead of generating code, and statistical methods are
 selected by explicit rules.
 
-> **Status:** project setup. The application is not built yet; everything below marked
-> "planned" describes the target.
+> **Status:** setup stage. Interfaces, demo data and tests exist; the application is not
+> built yet. Sections marked "planned" describe the target.
 
 ## Response format (planned)
 
@@ -26,7 +26,7 @@ Every answer contains:
 | Orchestration | LangGraph | Interprets instructions, selects tools, explains results |
 
 Models are called only through one provider interface and configured in `.env`: Groq for
-tool selection and Google Gemini for explanations. Data files stay on your machine; the
+tool selection and Google Gemini for explanations by default, with OpenRouter as an option. Data files stay on your machine; the
 dataset schema is sent to the model providers.
 
 ## Repository layout
@@ -45,7 +45,7 @@ dataset schema is sent to the model providers.
 
 | Stage | Weeks | Goal | Status |
 |---|---|---|---|
-| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | In progress |
+| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Built; model test and CI run pending |
 | 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Not started |
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |
@@ -58,13 +58,23 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 - Python 3.12
 - Node.js 22 LTS or later
 - Git
-- API keys for Groq and Google AI Studio
+- API keys for Groq and Google AI Studio (or OpenRouter)
 
 ## Setup
 
-There is nothing to install or run yet. Instructions for the backend and frontend will be
-added in Week 1.
+The backend and frontend are not built yet. You can set up the environment and run the tests.
 
 ```bash
 git clone <repository-url>
+cd <repository-folder>
+python -m venv .venv
+source .venv/Scripts/activate    # Windows Git Bash; on Linux or macOS: .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env             # then add your API keys
+pytest -rxXs
 ```
+
+Tests that need an API key are skipped without one. Tests for features that are not built
+yet are marked as expected failures.
+
+To regenerate the demo dataset: `python scripts/generate_demo_data.py`
