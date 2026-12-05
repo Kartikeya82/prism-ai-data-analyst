@@ -45,7 +45,7 @@ dataset schema is sent to the model providers.
 
 | Stage | Weeks | Goal | Status |
 |---|---|---|---|
-| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Built and model test passed; CI run pending |
+| Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Complete |
 | 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Not started |
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |
@@ -65,8 +65,8 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 The backend and frontend are not built yet. You can set up the environment and run the tests.
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/Kartikeya82/prism-ai-data-analyst.git
+cd prism-ai-data-analyst
 python -m venv .venv
 source .venv/Scripts/activate    # Windows Git Bash; on Linux or macOS: .venv/bin/activate
 pip install -r requirements.txt

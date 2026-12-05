@@ -76,7 +76,8 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 ## Status
 
 Pre-code steps 1-10 are written (approved 5 Dec 2026). Step 5 passed for Groq and Gemini on 6 Dec 2026.
-Still unverified: step 9 on GitHub (needs a repository and a push).
+CI passed on GitHub (private repo `Kartikeya82/prism-ai-data-analyst`): the pre-code stage is
+complete. Ask before pushing.
 Phases 1-4 are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
