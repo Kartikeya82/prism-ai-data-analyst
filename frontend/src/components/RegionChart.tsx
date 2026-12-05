@@ -24,7 +24,7 @@ export function RegionChart() {
             {REGIONS.map((region) => (
               <div
                 key={region.name}
-                className="group relative w-[min(4.5rem,18%)] rounded-t-md transition-[filter] duration-150 hover:brightness-110"
+                className="chart-bar relative w-[min(4.5rem,18%)] rounded-t-md transition-[filter] duration-150 hover:brightness-110"
                 style={{
                   height: `${(region.revenue / MAX) * 100}%`,
                   background: region.color,

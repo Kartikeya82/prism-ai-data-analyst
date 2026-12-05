@@ -83,7 +83,9 @@ rejected. The current one follows the user's choice: columns left, results centr
 (approved change from the plan's chat-left layout), in the user's colours: charcoal and
 steel blue (dark, default), forest green on warm white (light). It awaits review; DESIGN.md and the finish review follow approval. The example data
 in `frontend/src/example.ts` is a review aid to remove when real data renders. Start the backend from the
-repository root: `uvicorn backend.main:app --reload`. Later weeks and phases are not approved.
+repository root: `uvicorn backend.main:app --reload`. A landing page (requested by the user, an addition to the plan) is at `/`; the workspace is at
+`/app`. It awaits review. Its claims about unbuilt features must stay worded as planned.
+Later weeks and phases are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

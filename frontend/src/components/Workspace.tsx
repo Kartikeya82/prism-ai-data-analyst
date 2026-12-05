@@ -18,7 +18,7 @@ export function Workspace() {
   ]
 
   return (
-    <main className="min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto">
+    <section aria-label="Results" className="min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto">
       <p className="text-sm text-muted">
         {QUESTION}. <span className="font-semibold text-ink">Example, not a live answer.</span>
       </p>
@@ -110,6 +110,6 @@ export function Workspace() {
           </p>
         </section>
       </div>
-    </main>
+    </section>
   )
 }

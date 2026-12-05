@@ -1,0 +1,230 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { Logo } from './components/Logo'
+import { Panels } from './components/Panels'
+import { PrismSplit } from './components/PrismSplit'
+import { Reveal } from './components/Reveal'
+import { ThemeSwitch } from './components/ThemeSwitch'
+import { useTheme } from './theme'
+
+const wrap = 'mx-auto w-full max-w-[76rem] px-5 md:px-10'
+const section = 'border-t border-line py-[clamp(6rem,12vw,11rem)]'
+const h2 = 'font-display text-[clamp(2rem,1.3rem+2.8vw,3.75rem)] leading-[1.04] tracking-[-0.015em]'
+const lead = 'mt-6 max-w-[54ch] text-[clamp(1.0625rem,1rem+0.35vw,1.25rem)] leading-relaxed text-muted'
+const primary =
+  'cta inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-7 font-semibold text-on-accent'
+const note = 'mt-5 text-sm text-muted'
+
+const step = (i: number) => ({ '--i': i }) as CSSProperties
+
+const TOOLS = [
+  ['run_sql_query', 'Run a SQL query on a dataset.'],
+  ['describe_dataset', 'Descriptive statistics per column.'],
+  ['detect_outliers', 'Find outliers in numeric columns.'],
+  ['compute_correlation', 'Correlation between two columns.'],
+  ['analyse_categorical', 'Value counts for categorical columns.'],
+]
+
+const RULES = [
+  ['Normality test', [['n under 5,000', 'Shapiro-Wilk'], ['n 5,000 or more', 'D’Agostino-Pearson']]],
+  ['Correlation', [['both columns roughly normal', 'Pearson'], ['otherwise', 'Spearman']]],
+  ['Two groups', [['normal, equal variance', 't-test'], ['otherwise', 'Mann-Whitney U']]],
+] as const
+
+const LEDGER = [
+  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
+  ['Sent to the model provider', ['Column names, types, row count and null rates, capped at 2,000 characters', 'A capped set of result rows, to write the explanation']],
+] as const
+
+const PHASES = [
+  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Week 1 built: the workspace layout, a backend health check and automated tests.' },
+  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Not started' },
+  { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
+  { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
+]
+
+function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+  return (
+    <div className={`${wrap} grid gap-12 lg:grid-cols-12 lg:gap-x-10`}>
+      <div className="lg:col-span-5" data-anim>
+        <h2 className={h2}>{title}</h2>
+        <p className={lead}>{body}</p>
+      </div>
+      <div className="lg:col-span-6 lg:col-start-7">{children}</div>
+    </div>
+  )
+}
+
+export default function Landing() {
+  const { dark, toggle } = useTheme()
+
+  return (
+    <div className="overflow-x-clip">
+      <title>Prism: an AI data analyst you can check</title>
+      <header className={`${wrap} flex items-center gap-3 py-6`}>
+        <Logo />
+        <div className="ml-auto">
+          <ThemeSwitch dark={dark} onToggle={toggle} />
+        </div>
+        <a href="/app" className="cta hidden min-h-10 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold sm:inline-flex">
+          Open the workspace
+        </a>
+      </header>
+
+      <main>
+        <section className="pt-[clamp(2.5rem,5vw,4.5rem)] pb-[clamp(6rem,10vw,9rem)]">
+          <div className={wrap}>
+            <h1 className="font-display text-[clamp(2.75rem,1.4rem+5.6vw,6.75rem)] leading-[0.98] font-[380] tracking-[-0.022em]">
+              <span className="intro block">Ask your data.</span>
+              <span className="intro block text-accent" style={step(1)}>
+                Check every answer.
+              </span>
+            </h1>
+            <div className="intro mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-x-10" style={step(2)}>
+              <p className="max-w-[54ch] text-[clamp(1.0625rem,1rem+0.35vw,1.25rem)] leading-relaxed text-muted lg:col-span-6">
+                Prism is an AI data analyst for files on your own machine. The aim: ask a question in
+                plain English, and get the finding, the method, the query and the check behind it.
+              </p>
+              <div className="lg:col-span-5 lg:col-start-8">
+                <div className="flex flex-wrap items-center gap-6">
+                  <a href="/app" className={primary}>
+                    Open the workspace
+                  </a>
+                  <a href="#roadmap" className="underline-draw font-semibold">
+                    See what is built
+                  </a>
+                </div>
+                <p className="mt-4 text-sm text-muted">
+                  Early build. Loading files and asking questions come next.
+                </p>
+              </div>
+            </div>
+            <div className="mt-14 lg:mt-8">
+              <PrismSplit />
+            </div>
+          </div>
+        </section>
+
+        <Reveal className={section}>
+          <div className={wrap} data-anim>
+            <h2 className={`${h2} max-w-[20ch]`}>This is the workspace, running on this page.</h2>
+            <p className={lead}>
+              Not a screenshot. Switch between the chart, the table and the SQL. The numbers are an
+              example computed from the demo file, not a live answer.
+            </p>
+          </div>
+          <figure className="mx-auto mt-14 w-full max-w-[96rem] px-3" data-anim style={step(2)}>
+            <div tabIndex={0} aria-label="Workspace preview" role="region" className="showcase flex max-h-[46rem] flex-col overflow-y-auto rounded-2xl lg:h-[46rem]">
+              <Panels />
+            </div>
+            <figcaption className="mt-5 text-center text-sm text-muted">
+              Example data: retail_sales.csv, a synthetic file of 50,000 orders.
+            </figcaption>
+          </figure>
+        </Reveal>
+
+        <Reveal className={section}>
+          <Split title="The model picks the tool. It never writes the code." body="Instead of writing fresh code for each question, Prism’s model may only choose from a fixed catalogue of tools, so an answer can be traced to a named tool and its query.">
+            <ul className="border-t border-line">
+              {TOOLS.map(([name, description], i) => (
+                <li key={name} data-anim style={step(i)} className="row-hover grid gap-1 border-b border-line py-5 sm:grid-cols-[13rem_1fr] sm:items-baseline">
+                  <code className="font-mono text-sm font-medium">{name}</code>
+                  <span className="text-muted">{description}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={note}>These five are registered today. None runs yet; run_sql_query comes first, in Week 4.</p>
+          </Split>
+        </Reveal>
+
+        <Reveal className={section}>
+          <Split title="The method is chosen by rules you can read." body="Which test fits your data will not be the model’s call. Prism is designed to check the data first, then follow written rules, and to show p-value, effect size and sample size with any significance claim.">
+            <dl>
+              {RULES.map(([group, rows], g) => (
+                <div key={group} data-anim style={step(g * 2)} className="border-t border-line py-6">
+                  <dt className="text-lg font-semibold">{group}</dt>
+                  {rows.map(([condition, method]) => (
+                    <dd key={method} className="row-hover mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="font-mono text-[0.8125rem] text-muted sm:w-64">{condition}</span>
+                      <span className="rule-line hidden h-px w-10 bg-accent sm:block" aria-hidden />
+                      <span className="font-semibold">{method}</span>
+                    </dd>
+                  ))}
+                </div>
+              ))}
+            </dl>
+            <p className={note}>Planned for Phases 2 and 3.</p>
+          </Split>
+        </Reveal>
+
+        <Reveal className={section}>
+          <Split title="Your file stays where it is." body="Prism is built around DuckDB reading the file on your own computer, with database connections kept read-only.">
+            <div className="grid gap-10 sm:grid-cols-2">
+              {LEDGER.map(([title, items], column) => (
+                <div key={title} data-anim style={step(column * 3)}>
+                  <h3 className="font-display text-2xl">{title}</h3>
+                  <ul className="mt-4">
+                    {items.map((item) => (
+                      <li key={item} className="border-t border-line py-4 leading-relaxed text-muted">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className={note}>You choose the provider in a settings file: Groq, Google Gemini or OpenRouter.</p>
+          </Split>
+        </Reveal>
+
+        <Reveal id="roadmap" className={section}>
+          <div className={wrap}>
+            <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in four phases, one checkpoint at a time.</h2>
+            <div role="img" aria-label="1 of 19 weeks built" className="mt-14 flex gap-3">
+              {PHASES.map((phase, p) => {
+                const before = PHASES.slice(0, p).reduce((sum, x) => sum + x.weeks, 0)
+                return (
+                  <div key={phase.name} className="flex gap-1" style={{ flex: phase.weeks }}>
+                    {Array.from({ length: phase.weeks }, (_, w) => (
+                      <span key={w} style={step(before + w)} className={`tick h-10 flex-1 rounded-sm ${before + w === 0 ? 'bg-accent' : 'border border-line bg-card'}`} />
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+            <ol className="mt-12">
+              {PHASES.map((phase, i) => (
+                <li key={phase.name} data-anim style={step(i)} className="row-hover grid gap-3 border-t border-line py-8 lg:grid-cols-12 lg:gap-x-10">
+                  <div className="flex gap-5 lg:col-span-5">
+                    <span className="font-display text-4xl leading-none text-accent">{i + 1}</span>
+                    <div>
+                      <h3 className="text-lg font-semibold">{phase.name}</h3>
+                      <p className="text-sm text-muted">{phase.when}</p>
+                    </div>
+                  </div>
+                  <p className="font-mono text-[0.8125rem] lg:col-span-3">{phase.goal}</p>
+                  <p className="text-muted lg:col-span-4">{phase.status}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </Reveal>
+
+        <Reveal className={`${section} text-center`}>
+          <div className={wrap} data-anim>
+            <h2 className="font-display text-[clamp(2.75rem,1.5rem+5vw,6rem)] leading-none tracking-[-0.02em]">Have a look around.</h2>
+            <p className={`${lead} mx-auto`}>
+              The workspace is an early shell, filled with an example from the demo file.
+            </p>
+            <a href="/app" className={`${primary} mt-10`}>
+              Open the workspace
+            </a>
+          </div>
+        </Reveal>
+      </main>
+
+      <footer className={`${wrap} border-t border-line py-10 text-sm text-muted`}>
+        Prism. Phase 1 of 4. Example figures come from a synthetic demo file.
+      </footer>
+    </div>
+  )
+}

@@ -53,6 +53,7 @@
   --color-pass-soft: var(--pass-soft);
   --font-sans: 'Inter Tight Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --font-display: 'Newsreader Variable', Georgia, serif;
 }
 
 @layer base {
@@ -106,5 +107,156 @@
   }
   to {
     clip-path: circle(150% at var(--switch-x) var(--switch-y));
+  }
+}
+
+/* Landing page */
+.glow {
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 22%, transparent), transparent);
+}
+
+.cta {
+  transition:
+    translate 200ms ease-out,
+    box-shadow 200ms ease-out,
+    filter 200ms ease-out;
+}
+
+.cta:hover {
+  translate: 0 -2px;
+  filter: brightness(1.08);
+  box-shadow: 0 14px 30px -14px color-mix(in oklab, var(--accent) 70%, transparent);
+}
+
+.cta:active {
+  translate: 0 0;
+}
+
+.underline-draw {
+  background: linear-gradient(var(--accent), var(--accent)) left bottom / 0 2px no-repeat;
+  padding-block: 0.25rem;
+  transition: background-size 300ms ease-out;
+}
+
+.underline-draw:hover {
+  background-size: 100% 2px;
+}
+
+.row-hover {
+  transition: translate 250ms ease-out;
+}
+
+.row-hover:hover {
+  translate: 6px 0;
+}
+
+.showcase {
+  box-shadow: 0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
+/* Motion only for people who have not asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .intro {
+    animation: rise 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 130ms);
+  }
+
+  .beam {
+    animation: wipe 600ms cubic-bezier(0.22, 1, 0.36, 1) 350ms both;
+  }
+
+  .prism {
+    animation: prism-in 900ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
+  }
+
+  .glow {
+    animation: glow-in 1600ms ease-out 700ms both;
+  }
+
+  .rays {
+    animation: wipe 900ms cubic-bezier(0.22, 1, 0.36, 1) 900ms both;
+  }
+
+  .output {
+    animation: slide 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(1450ms + var(--i) * 140ms);
+  }
+
+  .typed {
+    animation: wipe 1400ms steps(48) 2000ms both;
+  }
+
+  [data-seen] [data-anim] {
+    animation: rise 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 100ms);
+  }
+
+  [data-seen] .chart-bar {
+    transform-origin: bottom;
+    animation: grow 1100ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both;
+  }
+
+  [data-seen] .rule-line {
+    transform-origin: left;
+    animation: draw 700ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
+  }
+
+  [data-seen] .tick {
+    animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i) * 55ms);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    translate: -18px 0;
+  }
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+
+@keyframes prism-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    rotate: -14deg;
+  }
+}
+
+@keyframes glow-in {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+
+@keyframes grow {
+  from {
+    scale: 1 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    scale: 0 1;
   }
 }

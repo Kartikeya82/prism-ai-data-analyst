@@ -5,8 +5,8 @@ English, and get a validated result with an explanation of the method used. The 
 from a fixed catalogue of tools instead of generating code, and statistical methods are
 selected by explicit rules.
 
-> **Status:** setup stage. Interfaces, demo data and tests exist; the application is not
-> built yet. Sections marked "planned" describe the target.
+> **Status:** early build. A landing page, the workspace shell (with example figures), a
+> backend health check and tests exist; loading files and asking questions are not built yet. Sections marked "planned" describe the target.
 
 ## Response format (planned)
 
@@ -83,6 +83,9 @@ cd frontend
 npm ci
 npm run dev                          # http://localhost:5173
 ```
+
+The landing page is at `/` and the workspace at `/app`. The Vite dev and preview servers
+serve both; a static host would need a rule that rewrites `/app` to `index.html`.
 
 Tests that need an API key are skipped without one. Tests for features that are not built
 yet are marked as expected failures.
