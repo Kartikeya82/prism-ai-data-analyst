@@ -202,6 +202,28 @@
     scroll-behavior: smooth;
   }
 
+  /* Between the landing page and the workspace. */
+  @view-transition {
+    navigation: auto;
+    types: page;
+  }
+
+  html:active-view-transition-type(page)::view-transition-old(root),
+  html:active-view-transition-type(page)::view-transition-new(root) {
+    animation: none;
+  }
+
+  /* To the workspace: it opens out of a prism. */
+  html[data-page='app']:active-view-transition-type(page)::view-transition-new(root) {
+    animation: prism-open 750ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+
+  /* Back to the landing page: the workspace closes into the prism. */
+  html[data-page='landing']:active-view-transition-type(page)::view-transition-old(root) {
+    z-index: 1;
+    animation: prism-open 600ms cubic-bezier(0.65, 0, 0.35, 1) reverse both;
+  }
+
   .part {
     transition:
       translate 450ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -329,6 +351,15 @@
 @keyframes grow {
   from {
     scale: 1 0;
+  }
+}
+
+@keyframes prism-open {
+  from {
+    clip-path: polygon(50% 50%, 50% 50%, 50% 50%);
+  }
+  to {
+    clip-path: polygon(50% -150%, -150% 130%, 250% 130%);
   }
 }
 
