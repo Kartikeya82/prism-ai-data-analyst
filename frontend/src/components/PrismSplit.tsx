@@ -1,15 +1,14 @@
 import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { QUESTION, REGIONS, SQL, TOTAL, millions, share } from '../example'
+import { Pyramid } from './Pyramid'
 
 const [top] = REGIONS
 
-// One part of the prism per output. `shift` is how far that part moves when the prism opens.
-const OUTPUTS: { name: string; text: string; code?: boolean; part: string; shift: [number, number]; detail: ReactNode }[] = [
+// One face of the pyramid per output, in the same order.
+const OUTPUTS: { name: string; text: string; code?: boolean; detail: ReactNode }[] = [
   {
     name: 'Finding',
     text: `${top.name} leads with ${millions(top.revenue)}, ${share(top.revenue)} of ${millions(TOTAL)} total revenue.`,
-    part: 'M50 8 72 47H28Z',
-    shift: [0, -5],
     detail: (
       <ul className="grid gap-1 text-xs">
         {REGIONS.map((region) => (
@@ -30,8 +29,6 @@ const OUTPUTS: { name: string; text: string; code?: boolean; part: string; shift
   {
     name: 'Method',
     text: 'A SQL GROUP BY, run by DuckDB on the local file.',
-    part: 'M28 47H72L50 86Z',
-    shift: [0, 0],
     detail: (
       <p className="text-sm leading-relaxed">
         The 50,000 rows are grouped by region and their revenue is summed, giving one row per region.
@@ -43,15 +40,11 @@ const OUTPUTS: { name: string; text: string; code?: boolean; part: string; shift
     name: 'Query',
     text: SQL.replace(/\n/g, ' '),
     code: true,
-    part: 'M72 47 94 86H50Z',
-    shift: [4.5, 2.5],
     detail: <pre className="font-mono text-xs leading-[1.125rem] whitespace-pre-wrap text-ink">{SQL}</pre>,
   },
   {
     name: 'Check',
     text: 'The query ran safely and returned rows. An independent recount is planned for Phase 2.',
-    part: 'M28 47 50 86H6Z',
-    shift: [-4.5, 2.5],
     detail: (
       <ul className="grid gap-1.5 text-sm">
         <li>
@@ -108,22 +101,7 @@ export function PrismSplit() {
           </p>
           <div className="order-1 grid place-items-center lg:absolute lg:top-1/2 lg:left-1/2 lg:-translate-1/2">
             <div className="glow pointer-events-none absolute size-[22rem] max-w-[90vw] rounded-full" aria-hidden />
-            <svg viewBox="0 0 100 100" className="prism relative size-24 overflow-visible lg:size-36" aria-hidden>
-              {OUTPUTS.map((output, i) => (
-                <path
-                  key={output.name}
-                  d={output.part}
-                  className="part cursor-pointer"
-                  style={{ '--dx': `${output.shift[0]}px`, '--dy': `${output.shift[1]}px` } as CSSProperties}
-                  fill={`var(--series-${i + 1})`}
-                  fillOpacity="0.88"
-                  stroke="var(--ink)"
-                  strokeOpacity="0.45"
-                  strokeLinejoin="round"
-                  {...open(i)}
-                />
-              ))}
-            </svg>
+            <Pyramid active={active} onPick={setActive} />
           </div>
         </div>
         <dl
@@ -164,7 +142,7 @@ export function PrismSplit() {
         </dl>
       </div>
       <figcaption className="mt-8 text-sm text-muted">
-        Point at, tap or tab to a part of the prism to open it. An example computed from the demo file;
+        Point at, tap or tab to a part to unfold the pyramid. An example computed from the demo file;
         Prism does not answer questions yet.
       </figcaption>
     </figure>
