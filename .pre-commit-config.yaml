@@ -7,3 +7,11 @@ repos:
     rev: 9.0.2
     hooks:
       - id: isort
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js)$
+        pass_filenames: false

@@ -1,6 +1,19 @@
 name: CI
 on: push
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
   test:
     runs-on: ubuntu-latest
     steps:
@@ -10,4 +23,6 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: pre-commit run --all-files
+        env:
+          SKIP: eslint
       - run: pytest tests/ -rxXs

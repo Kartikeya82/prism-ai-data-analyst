@@ -46,7 +46,7 @@ dataset schema is sent to the model providers.
 | Stage | Weeks | Goal | Status |
 |---|---|---|---|
 | Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Complete |
-| 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Not started |
+| 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Week 1 built |
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |
 | 4. Polish | 17-19 | Reports, demos, technical write-up | Not started |
@@ -56,14 +56,13 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 ## Requirements
 
 - Python 3.12
-- Node.js 22 LTS or later
+- Node.js 26 LTS
 - Git
 - API keys for Groq and Google AI Studio (or OpenRouter)
 
 ## Setup
 
-The frontend is not built yet. You can set up the environment, run the tests and start the
-backend.
+The app is a shell so far: file loading and questions are not built yet.
 
 ```bash
 git clone https://github.com/Kartikeya82/prism-ai-data-analyst.git
@@ -75,6 +74,14 @@ cp .env.example .env             # then add your API keys
 pre-commit install
 pytest -rxXs
 uvicorn backend.main:app --reload    # http://127.0.0.1:8000/health
+```
+
+In a second terminal, start the frontend:
+
+```bash
+cd frontend
+npm ci
+npm run dev                          # http://localhost:5173
 ```
 
 Tests that need an API key are skipped without one. Tests for features that are not built

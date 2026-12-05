@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+/* Calibration-certificate palette. Green is reserved for a passed check. */
+:root {
+  color-scheme: light;
+  --ground: oklch(0.962 0.01 240);
+  --sheet: oklch(0.994 0.003 240);
+  --panel: oklch(0.93 0.022 250);
+  --ink: oklch(0.24 0.05 264);
+  --muted: oklch(0.45 0.045 260);
+  --rule: oklch(0.84 0.032 252);
+  --head: oklch(0.33 0.12 267);
+  --on-head: oklch(0.98 0.008 250);
+  --accent: oklch(0.45 0.17 266);
+  --on-accent: oklch(0.99 0.005 250);
+  --pass: oklch(0.45 0.115 153);
+  --pass-tint: oklch(0.945 0.045 155);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: oklch(0.17 0.028 264);
+  --sheet: oklch(0.215 0.033 264);
+  --panel: oklch(0.195 0.045 265);
+  --ink: oklch(0.93 0.016 245);
+  --muted: oklch(0.75 0.035 250);
+  --rule: oklch(0.36 0.05 262);
+  --head: oklch(0.27 0.095 267);
+  --on-head: oklch(0.96 0.012 250);
+  --accent: oklch(0.77 0.11 258);
+  --on-accent: oklch(0.18 0.045 264);
+  --pass: oklch(0.8 0.13 156);
+  --pass-tint: oklch(0.28 0.055 157);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-sheet: var(--sheet);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-head: var(--head);
+  --color-on-head: var(--on-head);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-pass: var(--pass);
+  --color-pass-tint: var(--pass-tint);
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  header :focus-visible {
+    outline-color: var(--on-head);
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  textarea {
+    caret-color: var(--accent);
+  }
+
+  * {
+    scrollbar-color: var(--rule) transparent;
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed;
+}
+
+@utility btn-primary {
+  @apply btn bg-accent text-on-accent hover:brightness-110 active:brightness-95 disabled:border disabled:border-rule disabled:bg-transparent disabled:text-muted disabled:hover:brightness-100;
+}
+
+@utility btn-secondary {
+  @apply btn border border-accent text-accent hover:bg-accent hover:text-on-accent;
+}
