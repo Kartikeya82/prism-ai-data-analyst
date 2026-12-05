@@ -155,12 +155,8 @@
   box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
-.opening-back {
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 14%, var(--page)), var(--page));
-}
-
-.opening-dot {
-  filter: drop-shadow(0 0 10px var(--accent));
+.opening-ray {
+  filter: drop-shadow(0 0 6px currentColor);
 }
 
 .showcase {
