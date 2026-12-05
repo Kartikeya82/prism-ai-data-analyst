@@ -163,6 +163,19 @@
   box-shadow: 0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
+/* Below wide desktop the landing preview drops the extras, and on narrow screens the side columns too. */
+@media (width < 80rem) {
+  .showcase [data-extra] {
+    display: none;
+  }
+}
+
+@media (width < 64rem) {
+  .showcase > div > :not([data-land-clip]) {
+    display: none;
+  }
+}
+
 /* The hero pyramid unfolds into four parts; the chosen part, ray and row stand out. */
 [data-active] .part {
   translate: var(--dx) var(--dy);

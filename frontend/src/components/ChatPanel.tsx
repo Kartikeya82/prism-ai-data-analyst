@@ -21,11 +21,10 @@ export function ChatPanel() {
           method and query are in the workspace.
         </p>
         <h3 className="mt-8 font-semibold">Follow-up ideas</h3>
-        <ul className="mt-2 space-y-2">
+        <p className="mt-1 text-xs text-muted">Examples only. They cannot be asked yet.</p>
+        <ul className="mt-3 list-disc space-y-2 pl-4 text-muted">
           {FOLLOW_UPS.map((question) => (
-            <li key={question} className="rounded-lg border border-line px-3 py-2.5">
-              {question}
-            </li>
+            <li key={question}>{question}</li>
           ))}
         </ul>
       </div>

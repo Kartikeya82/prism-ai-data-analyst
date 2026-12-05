@@ -92,7 +92,9 @@ export function Opening({ onDone }: { onDone: () => void }) {
         const at = locate(target.key, i)
         const core = all('core')[i] as unknown as SVGPathElement
         // Leaves the prism steeply and arrives upright at the corner where the outline begins.
-        const d = `M${x} ${y}C${x + (at.x - x) * 0.12} ${y + (at.y - y) * 0.55} ${at.x} ${at.y - (at.y - y) * 0.4} ${at.x} ${at.y}`
+        // A ray to something above the prism stops at its lower edge, so it never crosses the text.
+        const end = at.seen && at.y + at.height < y ? at.y + at.height : at.y
+        const d = `M${x} ${y}C${x + (at.x - x) * 0.12} ${y + (end - y) * 0.55} ${at.x} ${end - (end - y) * 0.4} ${at.x} ${end}`
         const travelled = during(t, 1350 + i * 90, 1800 + i * 90)
         for (const path of [core, all('halo')[i]]) {
           path.setAttribute('d', d)
@@ -115,7 +117,7 @@ export function Opening({ onDone }: { onDone: () => void }) {
         all('hole')[i].setAttribute('fill-opacity', String(during(t, 2300, 2650)))
 
         const label = all('label')[i]
-        label.textContent = at.seen ? target.name : `${at.above ? '↑' : '↓'} ${target.name.split(' ')[0]}`
+        label.textContent = at.seen ? target.name : `${target.name.split(' ')[0]}, ${at.above ? 'above' : 'below'}`
         label.setAttribute('x', String(at.seen ? at.x + 12 : at.x))
         label.setAttribute('y', String(at.seen ? Math.max(at.y - 7, 14) : at.y + (at.above ? 18 : -10)))
         label.setAttribute('text-anchor', at.seen ? 'start' : 'middle')

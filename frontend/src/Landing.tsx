@@ -32,8 +32,8 @@ const RULES = [
 ] as const
 
 const LEDGER = [
-  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
-  ['Sent to the model provider', ['Column names, types, row count and null rates, capped at 2,000 characters', 'A capped set of result rows, to write the explanation']],
+  ['Will stay on your machine', ['The file itself', 'Every query, run locally']],
+  ['Will be sent to the model provider', ['Column names, types, row count and null rates, capped at 2,000 characters', 'A capped set of result rows, to write the explanation']],
 ] as const
 
 const PHASES = [
@@ -78,7 +78,7 @@ export default function Landing() {
       <main>
         <section className="pt-[clamp(2.5rem,5vw,4.5rem)] pb-[clamp(6rem,10vw,9rem)]">
           <div className={wrap}>
-            <h1 className="font-display text-[clamp(2.75rem,1.4rem+5.6vw,6.75rem)] leading-[0.98] font-[380] tracking-[-0.022em]">
+            <h1 className="font-display text-[clamp(2.4rem,1rem+6vw,6rem)] leading-[0.98] font-[380] tracking-[-0.022em]">
               <span className="intro block">Ask your data.</span>
               <span className="intro block text-accent" style={step(1)}>
                 Check every answer.
@@ -118,7 +118,7 @@ export default function Landing() {
             </p>
           </div>
           <figure className="mx-auto mt-14 w-full max-w-[96rem] px-3" data-anim style={step(2)}>
-            <div tabIndex={0} aria-label="Workspace preview" role="region" className="showcase flex max-h-[46rem] flex-col overflow-y-auto rounded-2xl lg:h-[46rem]">
+            <div className="showcase flex flex-col rounded-2xl">
               <Panels />
             </div>
             <figcaption className="mt-5 text-center text-sm text-muted">
@@ -162,7 +162,7 @@ export default function Landing() {
         </Reveal>
 
         <Reveal className={section}>
-          <Split title="Your file stays where it is." body="Prism is built around DuckDB reading the file on your own computer, with database connections kept read-only.">
+          <Split title="Your file stays where it is." body="Prism is designed for DuckDB to read the file on your own computer, with database connections kept read-only.">
             <div className="grid gap-10 sm:grid-cols-2">
               {LEDGER.map(([title, items], column) => (
                 <div key={title} data-anim style={step(column * 3)}>
@@ -177,7 +177,7 @@ export default function Landing() {
                 </div>
               ))}
             </div>
-            <p className={note}>You choose the provider in a settings file: Groq, Google Gemini or OpenRouter.</p>
+            <p className={note}>Planned: loading files is not built yet. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
           </Split>
         </Reveal>
 
@@ -206,7 +206,7 @@ export default function Landing() {
                       <p className="text-sm text-muted">{phase.when}</p>
                     </div>
                   </div>
-                  <p className="font-mono text-[0.8125rem] lg:col-span-3">{phase.goal}</p>
+                  <p className={`lg:col-span-3 ${phase.goal.startsWith('“') ? 'font-mono text-[0.8125rem]' : 'text-sm'}`}>{phase.goal}</p>
                   <p className="text-muted lg:col-span-4">{phase.status}</p>
                 </li>
               ))}

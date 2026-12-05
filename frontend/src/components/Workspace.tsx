@@ -18,20 +18,20 @@ export function Workspace() {
   ]
 
   return (
-    <section aria-label="Results" data-land-clip className="min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto">
+    <section aria-label="Results" data-land-clip className="@container min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto">
       <p className="text-sm text-muted">
         {QUESTION}. <span className="font-semibold text-ink">Example, not a live answer.</span>
       </p>
-      <h2 data-land="finding" className="mt-2 max-w-[24ch] text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl">
+      <h2 data-land="finding" className="mt-2 max-w-[24ch] text-3xl leading-[1.1] font-bold tracking-tight @lg:text-4xl">
         {top.name} leads with {millions(top.revenue)}, {share(top.revenue)} of {millions(TOTAL)} total
         revenue.
       </h2>
 
-      <dl className="mt-5 grid gap-3 sm:grid-cols-3">
+      <dl data-extra className="mt-5 grid gap-3 @sm:grid-cols-3">
         {metrics.map(([label, value]) => (
-          <div key={label} className="card p-4">
+          <div key={label} className="card flex flex-col p-4">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className="mt-1 text-2xl font-bold tracking-tight tabular-nums">{value}</dd>
+            <dd className="mt-auto pt-1 text-2xl font-bold tracking-tight tabular-nums">{value}</dd>
           </div>
         ))}
       </dl>
@@ -91,12 +91,11 @@ export function Workspace() {
         <ShareDonut />
       </div>
 
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <div className="mt-3 grid gap-3 @lg:grid-cols-2">
         <section data-land="method" className="card p-5">
           <h3 className="font-semibold">Method</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            I ran a SQL GROUP BY query using DuckDB directly on your local file. This example
-            includes the file's 500 duplicate rows.
+            Example method: a SQL GROUP BY over the demo file, including its 500 duplicate rows.
           </p>
         </section>
         <section data-land="check" className="card p-5">

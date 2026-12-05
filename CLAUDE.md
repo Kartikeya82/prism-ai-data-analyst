@@ -81,11 +81,13 @@ complete. Ask before pushing.
 Phase 1 Week 1 approved 6 Dec 2026 and built. The first design (calibration certificate) was
 rejected. The current one follows the user's choice: columns left, results centre, chat right
 (approved change from the plan's chat-left layout), in the user's colours: charcoal and
-steel blue (dark, default), forest green on warm white (light). It awaits review; DESIGN.md and the finish review follow approval. The example data
-in `frontend/src/example.ts` is a review aid to remove when real data renders. Start the backend from the
-repository root: `uvicorn backend.main:app --reload`. A landing page (requested by the user, an addition to the plan) is at `/`; the workspace is at
-`/app`. It awaits review. Its claims about unbuilt features must stay worded as planned.
-Later weeks and phases are not approved.
+steel blue (dark, default), forest green on warm white (light). A landing page (requested by the user, an addition to the plan) is at `/`; the workspace is at
+`/app`. Its claims about unbuilt features must stay worded as planned.
+Week 1 is complete (the user asked on 6 Dec 2026 to complete it): finish review done, the
+design system is in `DESIGN.md`. The example data in `frontend/src/example.ts` is a review aid
+to remove when real data renders. Start the backend from the repository root:
+`uvicorn backend.main:app --reload`.
+Week 2 and later are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

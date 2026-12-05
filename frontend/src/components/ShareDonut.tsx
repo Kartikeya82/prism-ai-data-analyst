@@ -8,7 +8,7 @@ const STOPS = REGIONS.map((region, index) => {
 
 export function ShareDonut() {
   return (
-    <section className="card p-5" aria-labelledby="share-heading">
+    <section data-extra className="card p-5" aria-labelledby="share-heading">
       <h3 id="share-heading" className="font-semibold">
         Share of revenue
       </h3>

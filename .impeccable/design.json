@@ -1,0 +1,700 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T22:41:20+00:00",
+  "title": "Design System: Prism",
+  "extensions": {
+    "colorMeta": {
+      "page": {
+        "role": "neutral",
+        "displayName": "Page",
+        "canonical": "#0d1218",
+        "tonalRamp": [
+          "oklch(15.0% 0.010 253)",
+          "oklch(26.4% 0.014 253)",
+          "oklch(37.9% 0.015 253)",
+          "oklch(49.3% 0.015 253)",
+          "oklch(60.7% 0.015 253)",
+          "oklch(72.1% 0.015 253)",
+          "oklch(83.6% 0.014 253)",
+          "oklch(95.0% 0.010 253)"
+        ]
+      },
+      "frame": {
+        "role": "neutral",
+        "displayName": "Frame",
+        "canonical": "#121821",
+        "tonalRamp": [
+          "oklch(15.0% 0.014 258)",
+          "oklch(26.4% 0.020 258)",
+          "oklch(37.9% 0.020 258)",
+          "oklch(49.3% 0.020 258)",
+          "oklch(60.7% 0.020 258)",
+          "oklch(72.1% 0.020 258)",
+          "oklch(83.6% 0.020 258)",
+          "oklch(95.0% 0.014 258)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card",
+        "canonical": "#1b232f",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 258)",
+          "oklch(26.4% 0.025 258)",
+          "oklch(37.9% 0.026 258)",
+          "oklch(49.3% 0.026 258)",
+          "oklch(60.7% 0.026 258)",
+          "oklch(72.1% 0.026 258)",
+          "oklch(83.6% 0.025 258)",
+          "oklch(95.0% 0.018 258)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Soft",
+        "canonical": "#161d27",
+        "tonalRamp": [
+          "oklch(15.0% 0.016 257)",
+          "oklch(26.4% 0.022 257)",
+          "oklch(37.9% 0.022 257)",
+          "oklch(49.3% 0.022 257)",
+          "oklch(60.7% 0.022 257)",
+          "oklch(72.1% 0.022 257)",
+          "oklch(83.6% 0.022 257)",
+          "oklch(95.0% 0.016 257)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#f2f3ee",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 116)",
+          "oklch(26.4% 0.007 116)",
+          "oklch(37.9% 0.007 116)",
+          "oklch(49.3% 0.007 116)",
+          "oklch(60.7% 0.007 116)",
+          "oklch(72.1% 0.007 116)",
+          "oklch(83.6% 0.007 116)",
+          "oklch(95.0% 0.005 116)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#a3b1c4",
+        "tonalRamp": [
+          "oklch(15.0% 0.022 256)",
+          "oklch(26.4% 0.031 256)",
+          "oklch(37.9% 0.032 256)",
+          "oklch(49.3% 0.032 256)",
+          "oklch(60.7% 0.032 256)",
+          "oklch(72.1% 0.032 256)",
+          "oklch(83.6% 0.031 256)",
+          "oklch(95.0% 0.022 256)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#2d3a4c",
+        "tonalRamp": [
+          "oklch(15.0% 0.025 257)",
+          "oklch(26.4% 0.035 257)",
+          "oklch(37.9% 0.036 257)",
+          "oklch(49.3% 0.036 257)",
+          "oklch(60.7% 0.036 257)",
+          "oklch(72.1% 0.036 257)",
+          "oklch(83.6% 0.035 257)",
+          "oklch(95.0% 0.025 257)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Steel Blue",
+        "canonical": "#9bb8d9",
+        "tonalRamp": [
+          "oklch(15.0% 0.040 252)",
+          "oklch(26.4% 0.056 252)",
+          "oklch(37.9% 0.057 252)",
+          "oklch(49.3% 0.057 252)",
+          "oklch(60.7% 0.057 252)",
+          "oklch(72.1% 0.057 252)",
+          "oklch(83.6% 0.056 252)",
+          "oklch(95.0% 0.040 252)"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Accent",
+        "canonical": "#121821",
+        "tonalRamp": [
+          "oklch(15.0% 0.014 258)",
+          "oklch(26.4% 0.020 258)",
+          "oklch(37.9% 0.020 258)",
+          "oklch(49.3% 0.020 258)",
+          "oklch(60.7% 0.020 258)",
+          "oklch(72.1% 0.020 258)",
+          "oklch(83.6% 0.020 258)",
+          "oklch(95.0% 0.014 258)"
+        ]
+      },
+      "pass": {
+        "role": "tertiary",
+        "displayName": "Check Green",
+        "canonical": "#7fd6ac",
+        "tonalRamp": [
+          "oklch(15.0% 0.073 162)",
+          "oklch(26.4% 0.102 162)",
+          "oklch(37.9% 0.104 162)",
+          "oklch(49.3% 0.104 162)",
+          "oklch(60.7% 0.104 162)",
+          "oklch(72.1% 0.104 162)",
+          "oklch(83.6% 0.102 162)",
+          "oklch(95.0% 0.073 162)"
+        ]
+      },
+      "pass-soft": {
+        "role": "tertiary",
+        "displayName": "Check Green Ground",
+        "canonical": "#17332a",
+        "tonalRamp": [
+          "oklch(15.0% 0.027 171)",
+          "oklch(26.4% 0.037 171)",
+          "oklch(37.9% 0.038 171)",
+          "oklch(49.3% 0.038 171)",
+          "oklch(60.7% 0.038 171)",
+          "oklch(72.1% 0.038 171)",
+          "oklch(83.6% 0.037 171)",
+          "oklch(95.0% 0.027 171)"
+        ]
+      },
+      "series-1": {
+        "role": "data",
+        "displayName": "Series 1",
+        "canonical": "#c2d6ee",
+        "tonalRamp": [
+          "oklch(15.0% 0.028 253)",
+          "oklch(26.4% 0.039 253)",
+          "oklch(37.9% 0.040 253)",
+          "oklch(49.3% 0.040 253)",
+          "oklch(60.7% 0.040 253)",
+          "oklch(72.1% 0.040 253)",
+          "oklch(83.6% 0.039 253)",
+          "oklch(95.0% 0.028 253)"
+        ]
+      },
+      "series-2": {
+        "role": "data",
+        "displayName": "Series 2",
+        "canonical": "#92b3d9",
+        "tonalRamp": [
+          "oklch(15.0% 0.046 252)",
+          "oklch(26.4% 0.064 252)",
+          "oklch(37.9% 0.066 252)",
+          "oklch(49.3% 0.066 252)",
+          "oklch(60.7% 0.066 252)",
+          "oklch(72.1% 0.066 252)",
+          "oklch(83.6% 0.064 252)",
+          "oklch(95.0% 0.046 252)"
+        ]
+      },
+      "series-3": {
+        "role": "data",
+        "displayName": "Series 3",
+        "canonical": "#5b84b1",
+        "tonalRamp": [
+          "oklch(15.0% 0.058 252)",
+          "oklch(26.4% 0.081 252)",
+          "oklch(37.9% 0.083 252)",
+          "oklch(49.3% 0.083 252)",
+          "oklch(60.7% 0.083 252)",
+          "oklch(72.1% 0.083 252)",
+          "oklch(83.6% 0.081 252)",
+          "oklch(95.0% 0.058 252)"
+        ]
+      },
+      "series-4": {
+        "role": "data",
+        "displayName": "Series 4",
+        "canonical": "#3f5c80",
+        "tonalRamp": [
+          "oklch(15.0% 0.048 254)",
+          "oklch(26.4% 0.067 254)",
+          "oklch(37.9% 0.068 254)",
+          "oklch(49.3% 0.068 254)",
+          "oklch(60.7% 0.068 254)",
+          "oklch(72.1% 0.068 254)",
+          "oklch(83.6% 0.067 254)",
+          "oklch(95.0% 0.048 254)"
+        ]
+      },
+      "page-light": {
+        "role": "neutral",
+        "displayName": "Page (light)",
+        "canonical": "#f6f2e9",
+        "tonalRamp": [
+          "oklch(15.0% 0.009 87)",
+          "oklch(26.4% 0.012 87)",
+          "oklch(37.9% 0.013 87)",
+          "oklch(49.3% 0.013 87)",
+          "oklch(60.7% 0.013 87)",
+          "oklch(72.1% 0.013 87)",
+          "oklch(83.6% 0.012 87)",
+          "oklch(95.0% 0.009 87)"
+        ]
+      },
+      "frame-light": {
+        "role": "neutral",
+        "displayName": "Frame (light)",
+        "canonical": "#eee9dc",
+        "tonalRamp": [
+          "oklch(15.0% 0.013 89)",
+          "oklch(26.4% 0.018 89)",
+          "oklch(37.9% 0.018 89)",
+          "oklch(49.3% 0.018 89)",
+          "oklch(60.7% 0.018 89)",
+          "oklch(72.1% 0.018 89)",
+          "oklch(83.6% 0.018 89)",
+          "oklch(95.0% 0.013 89)"
+        ]
+      },
+      "card-light": {
+        "role": "neutral",
+        "displayName": "Card (light)",
+        "canonical": "#fffdf8",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 89)",
+          "oklch(26.4% 0.007 89)",
+          "oklch(37.9% 0.007 89)",
+          "oklch(49.3% 0.007 89)",
+          "oklch(60.7% 0.007 89)",
+          "oklch(72.1% 0.007 89)",
+          "oklch(83.6% 0.007 89)",
+          "oklch(95.0% 0.005 89)"
+        ]
+      },
+      "soft-light": {
+        "role": "neutral",
+        "displayName": "Soft (light)",
+        "canonical": "#f9f6ee",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 90)",
+          "oklch(26.4% 0.011 90)",
+          "oklch(37.9% 0.011 90)",
+          "oklch(49.3% 0.011 90)",
+          "oklch(60.7% 0.011 90)",
+          "oklch(72.1% 0.011 90)",
+          "oklch(83.6% 0.011 90)",
+          "oklch(95.0% 0.008 90)"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Ink (light)",
+        "canonical": "#14261d",
+        "tonalRamp": [
+          "oklch(15.0% 0.021 161)",
+          "oklch(26.4% 0.029 161)",
+          "oklch(37.9% 0.030 161)",
+          "oklch(49.3% 0.030 161)",
+          "oklch(60.7% 0.030 161)",
+          "oklch(72.1% 0.030 161)",
+          "oklch(83.6% 0.029 161)",
+          "oklch(95.0% 0.021 161)"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Muted (light)",
+        "canonical": "#4b5e52",
+        "tonalRamp": [
+          "oklch(15.0% 0.021 157)",
+          "oklch(26.4% 0.029 157)",
+          "oklch(37.9% 0.030 157)",
+          "oklch(49.3% 0.030 157)",
+          "oklch(60.7% 0.030 157)",
+          "oklch(72.1% 0.030 157)",
+          "oklch(83.6% 0.029 157)",
+          "oklch(95.0% 0.021 157)"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Line (light)",
+        "canonical": "#ddd7c5",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 92)",
+          "oklch(26.4% 0.024 92)",
+          "oklch(37.9% 0.025 92)",
+          "oklch(49.3% 0.025 92)",
+          "oklch(60.7% 0.025 92)",
+          "oklch(72.1% 0.025 92)",
+          "oklch(83.6% 0.024 92)",
+          "oklch(95.0% 0.018 92)"
+        ]
+      },
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Forest Green",
+        "canonical": "#1f5c43",
+        "tonalRamp": [
+          "oklch(15.0% 0.053 163)",
+          "oklch(26.4% 0.074 163)",
+          "oklch(37.9% 0.076 163)",
+          "oklch(49.3% 0.076 163)",
+          "oklch(60.7% 0.076 163)",
+          "oklch(72.1% 0.076 163)",
+          "oklch(83.6% 0.074 163)",
+          "oklch(95.0% 0.053 163)"
+        ]
+      },
+      "on-accent-light": {
+        "role": "primary",
+        "displayName": "On Accent (light)",
+        "canonical": "#fffdf8",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 89)",
+          "oklch(26.4% 0.007 89)",
+          "oklch(37.9% 0.007 89)",
+          "oklch(49.3% 0.007 89)",
+          "oklch(60.7% 0.007 89)",
+          "oklch(72.1% 0.007 89)",
+          "oklch(83.6% 0.007 89)",
+          "oklch(95.0% 0.005 89)"
+        ]
+      },
+      "pass-light": {
+        "role": "tertiary",
+        "displayName": "Check Green (light)",
+        "canonical": "#12663f",
+        "tonalRamp": [
+          "oklch(15.0% 0.070 157)",
+          "oklch(26.4% 0.097 157)",
+          "oklch(37.9% 0.100 157)",
+          "oklch(49.3% 0.100 157)",
+          "oklch(60.7% 0.100 157)",
+          "oklch(72.1% 0.100 157)",
+          "oklch(83.6% 0.097 157)",
+          "oklch(95.0% 0.070 157)"
+        ]
+      },
+      "pass-soft-light": {
+        "role": "tertiary",
+        "displayName": "Check Green Ground (light)",
+        "canonical": "#e1f0df",
+        "tonalRamp": [
+          "oklch(15.0% 0.019 142)",
+          "oklch(26.4% 0.027 142)",
+          "oklch(37.9% 0.028 142)",
+          "oklch(49.3% 0.028 142)",
+          "oklch(60.7% 0.028 142)",
+          "oklch(72.1% 0.028 142)",
+          "oklch(83.6% 0.027 142)",
+          "oklch(95.0% 0.019 142)"
+        ]
+      },
+      "series-1-light": {
+        "role": "data",
+        "displayName": "Series 1 (light)",
+        "canonical": "#14432f",
+        "tonalRamp": [
+          "oklch(15.0% 0.044 162)",
+          "oklch(26.4% 0.061 162)",
+          "oklch(37.9% 0.062 162)",
+          "oklch(49.3% 0.062 162)",
+          "oklch(60.7% 0.062 162)",
+          "oklch(72.1% 0.062 162)",
+          "oklch(83.6% 0.061 162)",
+          "oklch(95.0% 0.044 162)"
+        ]
+      },
+      "series-2-light": {
+        "role": "data",
+        "displayName": "Series 2 (light)",
+        "canonical": "#2b6a49",
+        "tonalRamp": [
+          "oklch(15.0% 0.060 158)",
+          "oklch(26.4% 0.083 158)",
+          "oklch(37.9% 0.085 158)",
+          "oklch(49.3% 0.085 158)",
+          "oklch(60.7% 0.085 158)",
+          "oklch(72.1% 0.085 158)",
+          "oklch(83.6% 0.083 158)",
+          "oklch(95.0% 0.060 158)"
+        ]
+      },
+      "series-3-light": {
+        "role": "data",
+        "displayName": "Series 3 (light)",
+        "canonical": "#528f69",
+        "tonalRamp": [
+          "oklch(15.0% 0.061 155)",
+          "oklch(26.4% 0.084 155)",
+          "oklch(37.9% 0.087 155)",
+          "oklch(49.3% 0.087 155)",
+          "oklch(60.7% 0.087 155)",
+          "oklch(72.1% 0.087 155)",
+          "oklch(83.6% 0.084 155)",
+          "oklch(95.0% 0.061 155)"
+        ]
+      },
+      "series-4-light": {
+        "role": "data",
+        "displayName": "Series 4 (light)",
+        "canonical": "#8fb597",
+        "tonalRamp": [
+          "oklch(15.0% 0.042 151)",
+          "oklch(26.4% 0.058 151)",
+          "oklch(37.9% 0.059 151)",
+          "oklch(49.3% 0.059 151)",
+          "oklch(60.7% 0.059 151)",
+          "oklch(72.1% 0.059 151)",
+          "oklch(83.6% 0.058 151)",
+          "oklch(95.0% 0.042 151)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Landing section headings."
+      },
+      "headline-small": {
+        "displayName": "Headline Small",
+        "purpose": "Headings inside a landing section."
+      },
+      "finding": {
+        "displayName": "Finding",
+        "purpose": "The answer in the workspace."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Headline numbers."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel and result headings."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Landing introductions."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Workspace text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Axis ticks and notes."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Queries, tool names, rule conditions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "button-lift",
+        "value": "0 14px 30px -14px color-mix(in oklab, var(--accent) 70%, transparent)",
+        "purpose": "Hover on landing buttons."
+      },
+      {
+        "name": "showcase-underglow",
+        "value": "0 40px 90px -45px color-mix(in oklab, var(--accent) 55%, transparent)",
+        "purpose": "Beneath the embedded workspace on the landing page."
+      },
+      {
+        "name": "built-week",
+        "value": "0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent)",
+        "purpose": "Completed roadmap segments."
+      },
+      {
+        "name": "ray-light",
+        "value": "drop-shadow(0 0 6px currentColor)",
+        "purpose": "Filter on the rays in the opening."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-prism",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Entrances, unfolding, theme reveal."
+      },
+      {
+        "name": "unfold",
+        "value": "450ms",
+        "purpose": "Pyramid parts, rays and output rows."
+      },
+      {
+        "name": "theme-reveal",
+        "value": "600ms",
+        "purpose": "Circular theme change from the switch."
+      },
+      {
+        "name": "section-rise",
+        "value": "800ms, staggered 100ms",
+        "purpose": "Landing sections scrolling into view."
+      },
+      {
+        "name": "opening",
+        "value": "3000ms",
+        "purpose": "Arrival sequence into the workspace."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "description": "The main action on the landing page.",
+      "html": "<button class=\"ds-btn\">Open the workspace</button>",
+      "css": ".ds-btn { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; font-size: 1rem; font-weight: 600; min-height: 48px; padding: 0 28px; border: 0; border-radius: 8px; background: var(--accent, #9bb8d9); color: var(--on-accent, #121821); cursor: pointer; transition: translate .2s ease-out, box-shadow .2s ease-out, filter .2s ease-out; } .ds-btn:hover { translate: 0 -2px; filter: brightness(1.08); box-shadow: 0 14px 30px -14px color-mix(in oklab, var(--accent, #9bb8d9) 70%, transparent); } .ds-btn:active { translate: 0 0; } .ds-btn:focus-visible { outline: 2px solid var(--accent, #9bb8d9); outline-offset: 2px; }",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "description": "Secondary action, such as the header link to the workspace.",
+      "html": "<button class=\"ds-quiet\">Open the workspace</button>",
+      "css": ".ds-quiet { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; font-weight: 600; min-height: 40px; padding: 0 16px; border: 1px solid var(--line, #2d3a4c); border-radius: 8px; background: var(--card, #1b232f); color: var(--ink, #f2f3ee); cursor: pointer; } .ds-quiet:focus-visible { outline: 2px solid var(--accent, #9bb8d9); outline-offset: 2px; }",
+      "refersTo": "button-quiet"
+    },
+    {
+      "name": "Segmented View Switch",
+      "kind": "custom",
+      "description": "Switches one result between chart, table and SQL.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Result view\"><button aria-pressed=\"true\">Chart</button><button aria-pressed=\"false\">Table</button><button aria-pressed=\"false\">SQL</button></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line, #2d3a4c); border-radius: 8px; background: var(--soft, #161d27); } .ds-seg button { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; font-weight: 600; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink, #f2f3ee); cursor: pointer; } .ds-seg button:hover { color: var(--accent, #9bb8d9); } .ds-seg button[aria-pressed=true] { background: var(--accent, #9bb8d9); color: var(--on-accent, #121821); } .ds-seg button:focus-visible { outline: 2px solid var(--accent, #9bb8d9); outline-offset: 2px; }",
+      "refersTo": "segment-selected"
+    },
+    {
+      "name": "Metric Tile",
+      "kind": "card",
+      "description": "A headline number with its label.",
+      "html": "<dl class=\"ds-metric\"><dt>Rows analysed</dt><dd>1,000</dd></dl>",
+      "css": ".ds-metric { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; background: var(--card, #1b232f); color: var(--ink, #f2f3ee); border: 1px solid var(--line, #2d3a4c); border-radius: 12px; margin: 0; padding: 16px; min-width: 160px; } .ds-metric dt { color: var(--muted, #a3b1c4); } .ds-metric dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }",
+      "refersTo": "metric-tile"
+    },
+    {
+      "name": "Validation Indicator",
+      "kind": "chip",
+      "description": "Reports a passed query check and states its limit.",
+      "html": "<div class=\"ds-check\"><span class=\"ds-check-badge\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" aria-hidden=\"true\"><path d=\"m3 8.5 3.5 3.5L13 4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Query check passed</span><p>A pass means a safe query returned results. It is not an independent verification.</p></div>",
+      "css": ".ds-check { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; background: var(--card, #1b232f); color: var(--ink, #f2f3ee); border: 1px solid var(--line, #2d3a4c); border-radius: 12px; padding: 20px; } .ds-check-badge { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 6px; background: var(--pass-soft, #17332a); color: var(--pass, #7fd6ac); font-weight: 700; } .ds-check p { margin: 8px 0 0; line-height: 1.625; color: var(--muted, #a3b1c4); }",
+      "refersTo": "check-badge"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "description": "The question field. Shown disabled, the only state that ships.",
+      "html": "<div class=\"ds-composer\"><textarea rows=\"2\" disabled placeholder=\"Ask a follow-up\" aria-label=\"Your question\"></textarea><div><span>Asking is not built yet.</span><button disabled>Ask</button></div></div>",
+      "css": ".ds-composer { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; padding: 12px; border: 1px solid var(--line, #2d3a4c); border-radius: 12px; background: var(--soft, #161d27); } .ds-composer textarea { width: 100%; resize: none; border: 0; background: transparent; color: var(--ink, #f2f3ee); font: inherit; caret-color: var(--accent, #9bb8d9); cursor: not-allowed; } .ds-composer textarea::placeholder { color: var(--muted, #a3b1c4); } .ds-composer div { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ds-composer span { font-size: .75rem; color: var(--muted, #a3b1c4); } .ds-composer button { font: inherit; font-weight: 700; padding: 8px 20px; border: 0; border-radius: 8px; background: var(--accent, #9bb8d9); color: var(--on-accent, #121821); opacity: .6; cursor: not-allowed; }",
+      "refersTo": "composer"
+    },
+    {
+      "name": "Chat Bubbles",
+      "kind": "custom",
+      "description": "Question right in the accent, reply left in soft.",
+      "html": "<div class=\"ds-chat\"><p class=\"ds-user\">Show me total revenue by region</p><p class=\"ds-reply\">The chart, method and query are in the workspace.</p></div>",
+      "css": ".ds-chat { font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: .875rem; display: flex; flex-direction: column; gap: 16px; color: var(--ink, #f2f3ee); } .ds-chat p { margin: 0; padding: 12px 16px; border-radius: 12px; max-width: 85%; line-height: 1.625; } .ds-user { align-self: flex-end; border-bottom-right-radius: 4px !important; background: var(--accent, #9bb8d9); color: var(--on-accent, #121821); font-weight: 500; } .ds-reply { align-self: flex-start; border-bottom-left-radius: 4px !important; background: var(--soft, #161d27); }",
+      "refersTo": "bubble-user"
+    },
+    {
+      "name": "Wordmark Navigation",
+      "kind": "nav",
+      "description": "The home link: two-tone triangle and lowercase name.",
+      "html": "<a class=\"ds-logo\" href=\"#\"><svg viewBox=\"0 0 32 32\" width=\"32\" height=\"32\" aria-hidden=\"true\"><path class=\"ds-r\" d=\"M16 3 30 28H16Z\"/><path class=\"ds-l\" d=\"M16 3 2 28h14Z\"/></svg>prism</a>",
+      "css": ".ds-logo { display: inline-flex; align-items: center; gap: 10px; font-family: 'Inter Tight Variable', system-ui, sans-serif; font-size: 1.5rem; font-weight: 700; letter-spacing: -.025em; color: var(--ink, #f2f3ee); text-decoration: none; border-radius: 6px; } .ds-r { fill: var(--series-2, #92b3d9); } .ds-l { fill: var(--series-3, #5b84b1); } .ds-logo:focus-visible { outline: 2px solid var(--accent, #9bb8d9); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ruled Ledger Row",
+      "kind": "custom",
+      "description": "Landing list row: literal name in mono, description beside it.",
+      "html": "<div class=\"ds-row\"><code>run_sql_query</code><span>Run a SQL query on a dataset.</span></div>",
+      "css": ".ds-row { display: grid; grid-template-columns: 13rem 1fr; gap: 4px; align-items: baseline; padding: 20px 0; border-top: 1px solid var(--line, #2d3a4c); border-bottom: 1px solid var(--line, #2d3a4c); font-family: 'Inter Tight Variable', system-ui, sans-serif; color: var(--ink, #f2f3ee); transition: translate .25s ease-out; } .ds-row:hover { translate: 6px 0; } .ds-row code { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: .875rem; font-weight: 500; } .ds-row span { color: var(--muted, #a3b1c4); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Checkable Prism",
+    "overview": "**Creative North Star: \"The Checkable Prism\"**\n\nOne question goes in and comes apart into the pieces that let a reader check it: the finding, the method, the query and the check. The workspace is technical and minimal, a developer-oriented data tool: flat panels inside one bordered frame, thin lines, modest radius, tight bold sans headlines and tabular figures. Colour carries data and action, and little else.\n\nThe system has two themes with equal standing. Dark is the default: charcoal and steel blue. Light is forest green on warm white. Both use the same token names, so a component is written once. The landing page is the same world at a larger voice: a serif headline face, wide section spacing, triangles and pyramids, accent-tinted light, and motion that splits one line into four.",
+    "keyCharacteristics": [
+      "Two themes behind one set of token names; dark by default.",
+      "Flat, bordered, tonally layered surfaces.",
+      "One accent per theme, plus a four-step single-hue series ramp for data.",
+      "Inter Tight for the interface, Newsreader for landing headlines, JetBrains Mono for queries and conditions.",
+      "Light, not neutral shadow: glows are tinted with the accent.",
+      "Anything illustrative or unavailable says so in words next to it."
+    ],
+    "rules": [
+      {
+        "name": "The Same Name Rule",
+        "body": "Components reference a role, never a theme's literal value. A new surface works in both themes without a second set of styles.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ordered Ramp Rule",
+        "body": "Series colours are assigned in order, to ranked values or to the four answer parts in their fixed order: Finding, Method, Query, Check.",
+        "section": "colors"
+      },
+      {
+        "name": "The Labelled Mark Rule",
+        "body": "A series colour never carries identity alone. The lightest steps in light and the darkest in dark are faint against their ground, so every mark has a name or value in text beside it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Serif Stays Outside Rule",
+        "body": "Newsreader appears on the landing page. The workspace is set in Inter Tight and JetBrains Mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Numbers that are compared (tiles, axes, tables, legends) use tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Light, Not Shade Rule",
+        "body": "Shadows are accent-tinted light that marks action, progress or the prism. Panels are separated by tone and line.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use the role tokens so both themes follow, and check any new pairing in both.",
+      "Do keep the finding largest in the workspace, with its method, query and check on the same surface.",
+      "Do assign series colours in order and name every mark in text.",
+      "Do label examples and unavailable controls in plain words beside them.",
+      "Do separate surfaces with tone and a 1px line.",
+      "Do put new animation behind `prefers-reduced-motion: no-preference`, and leave content readable without it.",
+      "Do draw icons and marks as inline SVG."
+    ],
+    "donts": [
+      "Don't use check green for anything but a check result, or word it as more verification than was performed.",
+      "Don't add neutral drop shadows or lift workspace panels; light is accent-tinted and has a reason.",
+      "Don't set workspace text in Newsreader.",
+      "Don't add hues outside a theme's family for data; extend meaning with labels and order.",
+      "Don't carry the landing page's glows, serif headlines or section spacing into the workspace."
+    ]
+  }
+}

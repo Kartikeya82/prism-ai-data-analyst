@@ -44,7 +44,7 @@ const OUTPUTS: { name: string; text: string; code?: boolean; detail: ReactNode }
   },
   {
     name: 'Check',
-    text: 'The query ran safely and returned rows. An independent recount is planned for Phase 2.',
+    text: 'Safe query. Recount planned for Phase 2.',
     detail: (
       <ul className="grid gap-1.5 text-sm">
         <li>
@@ -96,10 +96,11 @@ export function PrismSplit() {
               )
             })}
           </svg>
-          <p className="beam order-2 font-mono text-sm lg:absolute lg:bottom-[calc(50%+0.75rem)] lg:left-0 lg:max-w-[13rem]">
+          <p className="beam order-1 font-mono text-sm lg:absolute lg:bottom-[calc(50%+0.75rem)] lg:left-0 lg:max-w-[13rem]">
             {QUESTION}
           </p>
-          <div className="order-1 grid place-items-center lg:absolute lg:top-1/2 lg:left-1/2 lg:-translate-1/2">
+          <span className="beam order-2 h-8 w-px bg-ink/50 lg:hidden" aria-hidden />
+          <div className="order-3 grid place-items-center lg:absolute lg:top-1/2 lg:left-1/2 lg:-translate-1/2">
             <div className="glow pointer-events-none absolute size-[22rem] max-w-[90vw] rounded-full" aria-hidden />
             <Pyramid active={active} onPick={setActive} />
           </div>
@@ -111,8 +112,8 @@ export function PrismSplit() {
           {OUTPUTS.map((output, i) => (
             <div
               key={output.name}
-              className="output relative flex min-h-11 flex-col justify-center overflow-hidden rounded-r-lg border-l-2 py-1 pr-4 pl-5 data-on:bg-card lg:rounded-lg lg:border-l-0 lg:py-0"
-              style={{ '--i': i, borderColor: `var(--series-${i + 1})` } as CSSProperties}
+              className="output relative flex min-h-11 flex-col justify-center overflow-hidden rounded-lg py-1 pr-4 pl-5 data-on:bg-card lg:py-0"
+              style={{ '--i': i } as CSSProperties}
               {...open(i)}
             >
               <dt className="text-lg font-semibold">
