@@ -22,8 +22,12 @@ def test_tool_satisfies_interface(name):
     assert tool.description
     assert is_typeddict(tool.input_schema)
     assert is_typeddict(tool.output_schema)
+
+
+@pytest.mark.parametrize("name", [n for n in TOOLS if n != "run_sql_query"])
+def test_unbuilt_tool_says_so(name):
     with pytest.raises(NotImplementedError):
-        tool.fn({})
+        TOOLS[name].fn({})
 
 
 def test_duplicate_name_rejected():

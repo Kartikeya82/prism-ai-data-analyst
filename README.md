@@ -5,30 +5,36 @@ English, and get a validated result with an explanation of the method used. The 
 from a fixed catalogue of tools instead of generating code, and statistical methods are
 selected by explicit rules.
 
-> **Status:** early build. You can load a CSV, Excel (.xlsx), Parquet or JSON file and see its
-> columns and first 100 rows. Asking questions is not built yet; the example answer appears only
-> in the landing page preview. Sections marked "planned" describe the target.
+> **Status:** Phase 1 is built. You can load a CSV, Excel (.xlsx), Parquet or JSON file, ask
+> about it in plain English, and get a finding, the result table, the method, the SQL and a basic
+> check. You can also browse the tables of a SQLite or PostgreSQL database (read-only). Analysis,
+> cleaning, statistics and models are not built yet.
 
-## Response format (planned)
+## Response format
 
 Every answer contains:
 
-1. **Finding:** the result in plain language
-2. **Method citation:** what was run, and why that method
-3. **Code block:** the query or code behind the result
-4. **Validation indicator:** whether an independent check agrees
+1. **Finding:** the result in plain language, worded by the model
+2. **Method citation:** what was run
+3. **Code block:** the SQL behind the result
+4. **Validation indicator:** what was checked. In Phase 1, that one read-only query ran and
+   returned rows; an independent recount of the figures is planned for Phase 2
 
-## Architecture (planned)
+## Architecture
 
 | Layer | Technology | Role |
 |---|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind, react-plotly.js | Chat panel and workspace |
-| Backend | FastAPI, DuckDB, Pandas, SQLite | Data access, analytics, sandboxed execution |
-| Orchestration | LangGraph | Interprets instructions, selects tools, explains results |
+| Frontend | React, Vite, TypeScript, Tailwind (charts with react-plotly.js are planned) | Chat panel and workspace |
+| Backend | FastAPI, DuckDB, Pandas, SQLite | Data access and sandboxed query execution |
+| Orchestration | LangGraph | Turns a question into one query and words the finding |
 
 Models are called only through one provider interface and configured in `.env`: Groq for
-tool selection and Google Gemini for explanations by default, with OpenRouter as an option. Data files stay on your machine; the
-dataset schema is sent to the model providers.
+tool selection and Google Gemini for the finding by default, with OpenRouter as an option.
+
+**What leaves your machine** when you ask a question: the question, the column names, types, row
+count and null rates, your last three questions with their SQL, and up to 50 result rows. Loading a
+file or browsing a database sends nothing. Free provider tiers have low rate limits; when the
+finding model is over its limit, the result is still shown without a worded finding.
 
 ## Repository layout
 
@@ -47,7 +53,7 @@ dataset schema is sent to the model providers.
 | Stage | Weeks | Goal | Status |
 |---|---|---|---|
 | Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Complete |
-| 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Weeks 1-2 built |
+| 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Complete |
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |
 | 4. Polish | 17-19 | Reports, demos, technical write-up | Not started |
@@ -63,7 +69,7 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 
 ## Setup
 
-File loading works; questions are not built yet. Uploaded files are copied to `.prism/` in the
+Uploaded files are copied to `.prism/` in the
 project folder (ignored by git); delete that folder to reset.
 
 ```bash

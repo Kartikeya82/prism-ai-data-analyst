@@ -144,7 +144,7 @@ export function PrismSplit() {
       </div>
       <figcaption className="mt-8 text-sm text-muted">
         Point at, tap or tab to a part to unfold the pyramid. An example computed from the demo file;
-        Prism does not answer questions yet.
+        Ask your own questions in the workspace.
       </figcaption>
     </figure>
   )

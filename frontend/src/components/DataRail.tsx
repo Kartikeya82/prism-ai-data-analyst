@@ -1,6 +1,7 @@
 import { COLUMNS } from '../example'
 import { fileSize } from '../format'
 import { markOpening } from '../opening'
+import { ConnectionForm } from './ConnectionForm'
 import { FileUpload, type Dataset } from './FileUpload'
 import { SchemaTable } from './SchemaTable'
 
@@ -9,7 +10,7 @@ const count = new Intl.NumberFormat('en-US')
 // Without `onLoad` this is the preview on the landing page, which cannot load files itself.
 export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?: (dataset: Dataset) => void }) {
   return (
-    <aside aria-labelledby="data-heading" className="flex flex-col p-2 lg:order-first lg:min-h-0">
+    <aside aria-labelledby="data-heading" className="flex flex-col p-2 lg:order-first lg:min-h-0 lg:overflow-y-auto">
       <h2 id="data-heading" className="font-semibold">
         Your data
       </h2>
@@ -32,7 +33,7 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
           </>
         )}
       </div>
-      <div className="mt-3 flex-1 lg:min-h-0 lg:overflow-y-auto">
+      <div className="mt-3 flex-1 lg:min-h-40 lg:overflow-y-auto">
         {dataset && <SchemaTable schema={dataset.schema} />}
         {!onLoad && (
           <ul className="text-sm">
@@ -53,6 +54,7 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
           Load a file
         </a>
       )}
+      {onLoad && <ConnectionForm />}
     </aside>
   )
 }

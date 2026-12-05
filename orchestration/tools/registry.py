@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Callable, TypedDict
 
+from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
+
 
 @dataclass(frozen=True)
 class Tool:
@@ -20,17 +22,6 @@ def register(tool: Tool) -> None:
     if tool.name in TOOLS:
         raise ValueError(f"tool already registered: {tool.name}")
     TOOLS[tool.name] = tool
-
-
-class SqlQueryInput(TypedDict):
-    query: str
-    dataset_id: str
-
-
-class SqlQueryOutput(TypedDict):
-    rows: list
-    columns: list
-    row_count: int
 
 
 # The EDA schemas below are provisional until the interface is designed in Week 6.
@@ -51,8 +42,17 @@ def _not_implemented(args: dict) -> dict:
     raise NotImplementedError
 
 
+register(
+    Tool(
+        "run_sql_query",
+        "Run a SQL query on a dataset.",
+        SqlQueryInput,
+        SqlQueryOutput,
+        run_sql_query,
+    )
+)
+
 for _name, _description, _input, _output in [
-    ("run_sql_query", "Run a SQL query on a dataset.", SqlQueryInput, SqlQueryOutput),
     ("describe_dataset", "Descriptive statistics per column.", DatasetInput, ResultOutput),
     ("detect_outliers", "Find outliers in numeric columns.", ColumnsInput, ResultOutput),
     ("compute_correlation", "Correlation between two columns.", ColumnsInput, ResultOutput),

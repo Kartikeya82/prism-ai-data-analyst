@@ -1,0 +1,50 @@
+import socket
+import time
+from pathlib import Path
+
+import pytest
+
+from backend.data.duckdb_runner import run_sql
+from backend.execution import sandbox
+
+CSV = str(Path(__file__).parent.parent / "data" / "retail_sales.csv")
+
+
+def test_returns_result_and_output():
+    assert sandbox.run(sum, [1, 2])["result"] == 3
+    done = sandbox.run(print, "hi")
+    assert done["stdout"] == "hi\n" and done["seconds"] > 0
+
+
+def test_failure_is_reported():
+    with pytest.raises(sandbox.ExecutionError, match="ValueError"):
+        sandbox.run(int, "x")
+
+
+def test_short_timeout():
+    with pytest.raises(sandbox.ExecutionTimeout):
+        sandbox.run(time.sleep, 30, timeout=2)
+
+
+def test_sleep_120_times_out_at_60():
+    """The plan's Week 3 check, with the real limit."""
+    started = time.monotonic()
+    with pytest.raises(sandbox.ExecutionTimeout):
+        sandbox.run(time.sleep, 120)
+    assert 60 <= time.monotonic() - started < 75
+
+
+@pytest.mark.skipif(sandbox.resource is None, reason="no memory limit on Windows")
+def test_memory_limit():
+    with pytest.raises(sandbox.ExecutionMemoryExceeded):
+        sandbox.run(bytearray, 3 * 1024**3)
+
+
+def test_network_refused():
+    with pytest.raises(sandbox.ExecutionError, match="Network access is disabled"):
+        sandbox.run(socket.create_connection, ("127.0.0.1", 9))
+
+
+def test_runs_sql():
+    result = sandbox.run(run_sql, "SELECT COUNT(*) AS n FROM data", CSV)["result"]
+    assert result["n"][0] == 50000

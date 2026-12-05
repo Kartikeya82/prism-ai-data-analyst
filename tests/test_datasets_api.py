@@ -11,7 +11,7 @@ from backend.db import sqlite
 from backend.main import app
 
 CSV = Path(__file__).parent.parent / "data" / "retail_sales.csv"
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)
@@ -110,7 +110,7 @@ def test_upload_and_preview_make_no_network_calls(monkeypatch):
     def refuse(*args):
         raise AssertionError("network call")
 
-    with TestClient(app) as offline:
+    with TestClient(app, base_url="http://localhost") as offline:
         monkeypatch.setattr(socket.socket, "connect", refuse)
         response = offline.post("/datasets/upload", files={"file": ("a.csv", b"a\n1\n")})
         assert response.status_code == 201

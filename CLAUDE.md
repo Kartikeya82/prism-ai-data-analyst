@@ -68,9 +68,8 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 
 | Issue | Affects |
 |---|---|
-| DuckDB cannot read .xlsx without an extension, and its type and missing-value inference differs from `backend/data/schema.py` (leading zeros, "NA", repeated column names). | Week 3 |
+| Gemini free tier allows 20 `gemini-3.6-flash` requests per day (seen 6 Dec 2026). Beyond that, answers show no worded finding. | Tier 3 |
 | Groq free-tier limits: not yet confirmed on the account. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Week 4 |
-| The sandbox memory limit uses the `resource` module, which is unavailable on Windows. Plan allows a job object or timeout only. | Week 3 |
 | "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
 | "Section 11 of the master plan" (demo flows) and the "4 test categories" are not defined in the plan. The master plan is not in this folder. | Week 18 |
 
@@ -91,7 +90,10 @@ Week 2 (approved 6 Dec 2026) is built: upload, rule-based schema detection, SQLi
 preview. Uploads are kept in `.prism/` (user's choice, instead of a session temp folder); Excel
 files with several sheets are rejected. `/app` starts completely empty (user's choice, 6 Dec 2026); the
 example data in `frontend/src/example.ts` appears only on the landing page.
-Push only when all of Phase 1 is complete. Week 3 and later are not approved.
+Phase 1 (Weeks 1-5) is built (approved 6 Dec 2026). Decisions are in `docs/phase1-decisions.md`.
+User choices: queries run on Prism's own typed reading of the file; the citation says GROUP BY
+only when the query has one; the backend refuses other websites and unknown host names.
+Push only when the user says so; ask first. Phase 2 and later are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

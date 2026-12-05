@@ -294,7 +294,7 @@ A pill holding sun and moon drawings, with a round accent thumb that slides betw
 A compact badge: drawn tick and bold text in check green on its soft ground, with a muted sentence underneath that states what the check covers and what it does not.
 
 ### Inputs / Fields
-The composer is a soft, line-bordered, 12px box holding a borderless textarea, a hidden but present label, a short note and the submit button. The caret is the accent. Only the disabled state ships today.
+The composer is a soft, line-bordered, 12px box holding a borderless textarea, a hidden but present label, a short note and the submit button. The caret is the accent.
 
 ### File control, errors and preview
 A full-width quiet button opens the file picker, with a muted note beneath naming the formats, the limit and where the copy goes. While a file is read the button is disabled and the note names the file. A failure appears under it as a line-bordered card: a bold sentence naming the file, then the reason in muted text, with no error hue. A loaded file shows its columns in a compact table (name, type, share of missing values) and its first rows in a scrolling table with a sticky muted header, right-aligned numbers and missing values written as a muted "null".
@@ -311,7 +311,13 @@ Column rows pair a name with a muted type, with a card fill on hover. Tables are
 Solid bars in series order with a dark-on-light or light-on-dark value chip above each, dashed gridlines and a labelled axis. Share is a ring with the total in its centre and a legend listing each name and percentage. Bars brighten on hover.
 
 ### Chat
-The user's message is an accent bubble aligned right; the reply is a soft bubble aligned left. Suggestions are a plain bulleted list.
+The user's message is an accent bubble aligned right; the reply is a soft bubble aligned left that holds the finding and says the full answer is in the results panel. A failure is the same line-bordered error card used for files. The composer is enabled once a file is loaded; Enter sends and Shift+Enter adds a line; its note says what is sent to the model provider. The landing preview shows a disabled composer and a bulleted list of example follow-ups.
+
+### Answer
+Above the file preview: the question in muted text; the finding, set as a headline only when the model wrote it (otherwise a smaller notice); the result table; then a method card, with the query in a collapsed block, beside the check card. A passed check uses the check badge; "No rows returned" and "Query did not run" use a neutral bordered badge.
+
+### Database connection
+A collapsed "Connect a database" control at the foot of the data column. The connection string field is masked. A connected database lists its tables, each opening to its columns and types.
 
 ### The prism figure
 The landing signature. A line carries a mono question into a spinning four-faced pyramid; four rays in series colours run to four rows. Choosing a part by pointer, tap or keyboard unfolds the pyramid, raises that part as a larger small pyramid, thickens its ray and opens its row while the others dim to 35%. Escape or leaving with the mouse closes it.

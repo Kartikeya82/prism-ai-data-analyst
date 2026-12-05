@@ -29,6 +29,7 @@ class DatasetSchema(TypedDict):
 SUFFIXES = {".csv", ".xlsx", ".parquet", ".json"}
 # Compressed formats are refused if they would unpack to more than this.
 MAX_EXPANDED_BYTES = 2 * 1024**3
+TRUE_WORDS = ["true", "yes", "y", "t", "1"]
 BOOLEAN_WORDS = [{"true", "false"}, {"yes", "no"}, {"y", "n"}, {"t", "f"}]
 
 
@@ -50,7 +51,8 @@ def read_table(path: Path, nrows: int | None = None) -> pd.DataFrame:
     frame.columns = frame.columns.map(str)
     if frame.columns.empty:
         raise ValueError("The file has no columns.")
-    if frame.columns.duplicated().any():
+    # Without regard to capitals, as SQL treats names.
+    if frame.columns.str.lower().duplicated().any():
         raise ValueError("Two columns have the same name.")
     frame = frame.infer_objects()
     for name in frame.columns[frame.dtypes == object]:
@@ -145,6 +147,30 @@ def column_type(values: pd.Series) -> ColumnType:
 
 def _all_dates(text: pd.Series) -> bool:
     return bool(pd.to_datetime(text, format="mixed", errors="coerce", utc=True).notna().all())
+
+
+def typed_table(path: Path) -> pd.DataFrame:
+    """The file as its schema describes it: every column converted to its detected type."""
+    frame = read_table(path)
+    for name in frame.columns:
+        column, kind = frame[name], column_type(frame[name])
+        if kind == "numeric":
+            frame[name] = pd.to_numeric(column)
+        elif kind == "datetime" and not types.is_datetime64_any_dtype(column):
+            # The same parsing as the detection; times with an offset become UTC.
+            parsed = pd.to_datetime(column.astype("string").str.strip(), format="mixed", utc=True)
+            frame[name] = parsed.dt.tz_localize(None)
+        elif kind == "boolean":
+            if types.is_bool_dtype(column) or types.is_numeric_dtype(column):
+                frame[name] = column.astype("boolean")
+            else:
+                text = column.astype("string").str.strip().str.lower()
+                frame[name] = (
+                    text.isin(TRUE_WORDS).astype("boolean").mask(text.isna() | (text == ""))
+                )
+        elif kind == "categorical":
+            frame[name] = column.astype("string")
+    return frame
 
 
 def detect_schema(path: Path) -> DatasetSchema:

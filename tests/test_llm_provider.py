@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from orchestration.llm.provider import complete, provider_for
+from orchestration.llm.provider import MissingApiKey, complete, provider_for
 
 SQL_TOOL = {
     "type": "function",
@@ -45,3 +45,10 @@ def test_provider_selected_from_env(monkeypatch, provider, base_url, key_env):
     monkeypatch.setenv("LLM_TIER2_PROVIDER", provider)
     monkeypatch.setenv("LLM_TIER2_MODEL", "some-model")
     assert provider_for("light") == ("some-model", base_url, key_env)
+
+
+def test_missing_key_is_named(monkeypatch):
+    _, _, key_env = provider_for("light")
+    monkeypatch.delenv(key_env, raising=False)
+    with pytest.raises(MissingApiKey, match=key_env):
+        complete([], [], "light")

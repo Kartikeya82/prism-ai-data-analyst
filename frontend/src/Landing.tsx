@@ -32,19 +32,19 @@ const RULES = [
 ] as const
 
 const LEDGER = [
-  ['Will stay on your machine', ['The file itself', 'Every query, run locally']],
-  ['Will be sent to the model provider', ['Column names, types, row count and null rates, capped at 2,000 characters', 'A capped set of result rows, to write the explanation']],
+  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
+  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 50 result rows, to word the finding']],
 ] as const
 
 const PHASES = [
-  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Weeks 1 and 2 built: the workspace, loading a file, and its columns and first rows.' },
+  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Not started' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 2
+const WEEKS_BUILT = 5
 const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
@@ -99,7 +99,7 @@ export default function Landing() {
                   </a>
                 </div>
                 <p className="mt-4 text-sm text-muted">
-                  Early build. Loading files works; asking questions comes next.
+                  Early build. Load a file and ask about it; deeper analysis comes next.
                 </p>
               </div>
             </div>
@@ -111,10 +111,10 @@ export default function Landing() {
 
         <Reveal className={section}>
           <div className={wrap} data-anim>
-            <h2 className={`${h2} max-w-[20ch]`}>This is the workspace, running on this page.</h2>
+            <h2 className={`${h2} max-w-[20ch]`}>A preview of the workspace, running on this page.</h2>
             <p className={lead}>
-              Not a screenshot. Switch between the chart, the table and the SQL. The numbers are an
-              example computed from the demo file, not a live answer.
+              Switch between the chart, the table and the SQL. This is an example computed from the
+              demo file. Today the workspace answers with a table; charts are planned for Phase 2.
             </p>
           </div>
           <figure className="mx-auto mt-14 w-full max-w-[96rem] px-3" data-anim style={step(2)}>
@@ -137,7 +137,7 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <p className={note}>These five are registered today. None runs yet; run_sql_query comes first, in Week 4.</p>
+            <p className={note}>run_sql_query works today. The other four are registered and planned from Week 6.</p>
           </Split>
         </Reveal>
 
@@ -162,7 +162,7 @@ export default function Landing() {
         </Reveal>
 
         <Reveal className={section}>
-          <Split title="Your file stays where it is." body="Prism is designed for DuckDB to read the file on your own computer, with database connections kept read-only.">
+          <Split title="Your file stays where it is." body="DuckDB runs each query on your own computer, and database connections are read-only.">
             <div className="grid gap-10 sm:grid-cols-2">
               {LEDGER.map(([title, items], column) => (
                 <div key={title} data-anim style={step(column * 3)}>
@@ -177,7 +177,7 @@ export default function Landing() {
                 </div>
               ))}
             </div>
-            <p className={note}>Loading files works today and sends nothing. Queries and questions are not built yet. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
+            <p className={note}>Loading a file sends nothing; asking a question sends what is listed here. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
           </Split>
         </Reveal>
 

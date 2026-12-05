@@ -1,4 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react'
+import { request } from '../api'
+import { ErrorCard } from './ErrorCard'
 
 export type ColumnType = 'numeric' | 'categorical' | 'datetime' | 'boolean'
 
@@ -16,14 +18,6 @@ export type Dataset = {
 }
 
 const MAX_BYTES = 200 * 1024 * 1024
-
-// Resolves with the response body, or throws a sentence that can be shown to the user.
-async function request(url: string, init?: RequestInit) {
-  const response = await fetch(url, init).catch(() => null)
-  const body = await response?.json().catch(() => null)
-  if (response?.ok && body) return body
-  throw new Error(body?.detail ?? 'The backend did not respond. Start it with: uvicorn backend.main:app --reload')
-}
 
 export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset: Dataset) => void }) {
   const input = useRef<HTMLInputElement>(null)
@@ -65,12 +59,7 @@ export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset
       <p aria-live="polite" className="mt-2 text-center text-xs break-words text-muted">
         {busy ? `Reading ${busy}…` : 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB. Copied to .prism/ in the project folder, nowhere else.'}
       </p>
-      {error && (
-        <div role="alert" className="card mt-2 max-h-40 overflow-y-auto p-3 text-xs leading-relaxed break-words">
-          <p className="font-bold">Couldn’t load {error.name}</p>
-          <p className="mt-1 text-muted">{error.message}</p>
-        </div>
-      )}
+      {error && <ErrorCard title={`Couldn’t load ${error.name}`} message={error.message} />}
     </div>
   )
 }

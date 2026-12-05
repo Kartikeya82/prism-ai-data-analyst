@@ -8,7 +8,7 @@ related_targets: []
 # Prism app shell
 
 Mode: Operate. Audience: data-literate analysts. Job: load local data, ask, check the answer.
-Constraints: light and dark themes, WCAG AA, files can be loaded (Week 2); questions cannot be asked yet, and the workspace is empty until a file is loaded.
+Constraints: light and dark themes, WCAG AA, the workspace is empty until a file is loaded; questions are answered with a finding, table, method, query and a structural check (Phase 1).
 
 ## Direction contract
 

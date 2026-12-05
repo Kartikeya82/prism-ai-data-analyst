@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from backend.data import schema
-from backend.data.schema import column_type, detect_schema, read_table
+from backend.data.schema import column_type, detect_schema, read_table, typed_table
 
 CSV = Path(__file__).parent.parent / "data" / "retail_sales.csv"
 
@@ -178,4 +178,34 @@ def test_expanded_size_cap(tmp_path, monkeypatch, suffix):
     frame.to_excel(path, index=False) if suffix == ".xlsx" else frame.to_parquet(path)
     monkeypatch.setattr(schema, "MAX_EXPANDED_BYTES", 10)
     with pytest.raises(ValueError, match="expands"):
+        read_table(path)
+
+
+def test_typed_table_matches_the_schema():
+    frame = typed_table(CSV)
+    checks = {
+        "numeric": pd.api.types.is_numeric_dtype,
+        "datetime": pd.api.types.is_datetime64_any_dtype,
+        "boolean": pd.api.types.is_bool_dtype,
+        "categorical": pd.api.types.is_string_dtype,
+    }
+    for column in detect_schema(CSV)["columns"]:
+        assert checks[column["type"]](frame[column["name"]]), column
+        assert frame[column["name"]].isna().sum() == column["null_count"]
+
+
+def test_typed_values(tmp_path):
+    path = tmp_path / "a.csv"
+    path.write_text("code,flag,bit,when\n007,Yes,0,2024-01-02\nNA,no,1,03/04/2024\n012,,1,\n")
+    frame = typed_table(path)
+    assert frame["code"].tolist()[::2] == ["007", "012"] and pd.isna(frame["code"][1])
+    assert frame["flag"].tolist()[:2] == [True, False] and pd.isna(frame["flag"][2])
+    assert frame["bit"].tolist() == [False, True, True]
+    assert frame["when"][1] == pd.Timestamp("2024-03-04")
+
+
+def test_names_differing_only_in_capitals_rejected(tmp_path):
+    path = tmp_path / "a.csv"
+    path.write_text("id,ID\n1,2\n")
+    with pytest.raises(ValueError, match="same name"):
         read_table(path)

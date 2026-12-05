@@ -1,18 +1,36 @@
 """Backend entry point. From the repository root: uvicorn backend.main:app --reload"""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.api.connections import router as connections_router
 from backend.api.datasets import router as datasets_router
 from backend.api.health import router as health_router
+from backend.api.sessions import router as sessions_router
+
+# The Vite dev and preview servers, under both spellings.
+ORIGINS = [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 4173)]
 
 app = FastAPI(title="Prism")
-app.add_middleware(
-    CORSMiddleware,
-    # Both spellings: the Vite dev server may be opened as either.
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+
+@app.middleware("http")
+async def refuse_other_sites(request: Request, call_next):
+    # A browser names the sending page on every cross-site POST. Tools such as curl send no Origin.
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin not in (None, *ORIGINS):
+        return JSONResponse(
+            {"detail": "Requests from other websites are refused."}, status_code=403
+        )
+    return await call_next(request)
+
+
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], allow_headers=["*"])
+# A hostile site can point its own domain at this machine; only these names are answered.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 app.include_router(health_router)
 app.include_router(datasets_router)
+app.include_router(connections_router)
+app.include_router(sessions_router)

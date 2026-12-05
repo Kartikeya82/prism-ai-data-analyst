@@ -23,6 +23,10 @@ TIERS = {
 }
 
 
+class MissingApiKey(RuntimeError):
+    pass
+
+
 def provider_for(tier: Literal["light", "reasoning"]) -> tuple[str, str, str]:
     """Return (model, base URL, API key variable) for a tier."""
     prefix, default_provider, default_model = TIERS[tier]
@@ -34,7 +38,10 @@ def provider_for(tier: Literal["light", "reasoning"]) -> tuple[str, str, str]:
 def complete(messages: list, tools: list, tier: Literal["light", "reasoning"]) -> dict:
     """Return {"content": str | None, "tool_calls": [{"name": str, "arguments": dict}]}."""
     model, base_url, key_env = provider_for(tier)
-    client = OpenAI(base_url=base_url, api_key=os.environ[key_env])
+    key = os.getenv(key_env)
+    if not key:
+        raise MissingApiKey(f"{key_env} is not set. Add it to .env and restart the backend.")
+    client = OpenAI(base_url=base_url, api_key=key, timeout=60, max_retries=2)
     extra = {"tools": tools} if tools else {}
     response = client.chat.completions.create(
         model=model, messages=messages, temperature=0, **extra
