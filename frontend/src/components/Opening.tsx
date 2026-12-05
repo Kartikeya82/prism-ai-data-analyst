@@ -3,14 +3,14 @@ import { QUESTION } from '../example'
 
 // Shown over the workspace when someone arrives from the landing page: the example question
 // goes into a prism as light, splits into the four parts of an answer, and each ray lands on
-// the part of the real workspace that it names.
+// the empty slot in the workspace that it names.
 const LENGTH_MS = 3000
 const SKIP_TO_MS = 2650
 // `key` matches a data-land attribute in the workspace.
 const TARGETS = [
   { key: 'finding', name: 'Finding' },
   { key: 'method', name: 'Method' },
-  { key: 'query', name: 'Query · SQL tab' },
+  { key: 'query', name: 'Query' },
   { key: 'check', name: 'Check' },
 ]
 

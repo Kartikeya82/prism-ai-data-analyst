@@ -25,7 +25,7 @@ async function request(url: string, init?: RequestInit) {
   throw new Error(body?.detail ?? 'The backend did not respond. Start it with: uvicorn backend.main:app --reload')
 }
 
-export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset: Dataset) => void }) {
+export function FileUpload({ again, explain = true, onLoad }: { again: boolean; explain?: boolean; onLoad: (dataset: Dataset) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<{ name: string; message: string } | null>(null)
@@ -63,7 +63,7 @@ export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset
         {again ? 'Load another file' : 'Load a file'}
       </button>
       <p aria-live="polite" className="mt-2 text-center text-xs break-words text-muted">
-        {busy ? `Reading ${busy}…` : 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB. Copied to .prism/ in the project folder, nowhere else.'}
+        {busy ? `Reading ${busy}…` : explain && 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB. Copied to .prism/ in the project folder, nowhere else.'}
       </p>
       {error && (
         <div role="alert" className="card mt-2 max-h-40 overflow-y-auto p-3 text-xs leading-relaxed break-words">

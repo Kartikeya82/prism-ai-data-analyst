@@ -299,6 +299,8 @@ The composer is a soft, line-bordered, 12px box holding a borderless textarea, a
 ### File control, errors and preview
 A full-width quiet button opens the file picker, with a muted note beneath naming the formats, the limit and where the copy goes. While a file is read the button is disabled and the note names the file. A failure appears under it as a line-bordered card: a bold sentence naming the file, then the reason in muted text, with no error hue. A loaded file shows its columns in a compact table (name, type, share of missing values) and its first rows in a scrolling table with a sticky muted header, right-aligned numbers and missing values written as a muted "null".
 
+With no file loaded the workspace is empty: a sentence and the file control in the centre, then, along the bottom, four bordered slots naming the parts every answer will have. No example data appears there.
+
 ### Navigation
 The wordmark (drawn triangle and lowercase "prism") links home. The headers are unboxed rows: wordmark left, theme switch right, and on the landing page a quiet button to the workspace, hidden below 640px.
 
@@ -315,7 +317,7 @@ The user's message is an accent bubble aligned right; the reply is a soft bubble
 The landing signature. A line carries a mono question into a spinning four-faced pyramid; four rays in series colours run to four rows. Choosing a part by pointer, tap or keyboard unfolds the pyramid, raises that part as a larger small pyramid, thickens its ray and opens its row while the others dim to 35%. Escape or leaving with the mouse closes it.
 
 ### The opening
-Shown once when arriving at the workspace from a landing link: the question becomes light, passes through an outlined prism, and each ray lands on the real panel part it names, which is revealed through a hole in the backdrop and outlined in its series colour. It lasts about three seconds, has a skip button and Escape, shows a thin progress line, and does not play under reduced motion.
+Shown once when arriving at the workspace from a landing link: the question becomes light, passes through an outlined prism, and each ray lands on the empty workspace slot it names, which is revealed through a hole in the backdrop and outlined in its series colour. It lasts about three seconds, has a skip button and Escape, shows a thin progress line, and does not play under reduced motion.
 
 ### Motion
 Entrances ease out on `cubic-bezier(0.22, 1, 0.36, 1)`: rise, wipe, slide and grow, staggered in order of reading. Landing sections animate once when scrolled into view, and content is visible if that never happens.

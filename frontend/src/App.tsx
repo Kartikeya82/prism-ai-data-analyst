@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Logo } from './components/Logo'
 import { Opening } from './components/Opening'
 import { Panels } from './components/Panels'
@@ -14,6 +14,13 @@ export default function App() {
     delete document.documentElement.dataset.opening
     setOpening(false)
     setArrived(true)
+  }, [])
+
+  // A page brought back by the Back button would still hold the last file; start empty instead.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => event.persisted && location.reload()
+    addEventListener('pageshow', onShow)
+    return () => removeEventListener('pageshow', onShow)
   }, [])
 
   return (

@@ -89,8 +89,8 @@ design system is in `DESIGN.md`. Start the backend from the repository root:
 `uvicorn backend.main:app --reload`.
 Week 2 (approved 6 Dec 2026) is built: upload, rule-based schema detection, SQLite registry and
 preview. Uploads are kept in `.prism/` (user's choice, instead of a session temp folder); Excel
-files with several sheets are rejected. The example data in `frontend/src/example.ts` shows only
-when no file is loaded, until real answers arrive in Weeks 4-5.
+files with several sheets are rejected. `/app` starts completely empty (user's choice, 6 Dec 2026); the
+example data in `frontend/src/example.ts` appears only on the landing page.
 Push only when all of Phase 1 is complete. Week 3 and later are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

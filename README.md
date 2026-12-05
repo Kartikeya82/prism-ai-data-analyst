@@ -6,8 +6,8 @@ from a fixed catalogue of tools instead of generating code, and statistical meth
 selected by explicit rules.
 
 > **Status:** early build. You can load a CSV, Excel (.xlsx), Parquet or JSON file and see its
-> columns and first 100 rows. Asking questions is not built yet; until it is, the workspace shows
-> example figures when no file is loaded. Sections marked "planned" describe the target.
+> columns and first 100 rows. Asking questions is not built yet; the example answer appears only
+> in the landing page preview. Sections marked "planned" describe the target.
 
 ## Response format (planned)
 

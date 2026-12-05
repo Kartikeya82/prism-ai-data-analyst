@@ -22,7 +22,7 @@ export function Workspace() {
       <p className="text-sm text-muted">
         {QUESTION}. <span className="font-semibold text-ink">Example, not a live answer.</span>
       </p>
-      <h2 data-land="finding" className="mt-2 max-w-[24ch] text-3xl leading-[1.1] font-bold tracking-tight @lg:text-4xl">
+      <h2 className="mt-2 max-w-[24ch] text-3xl leading-[1.1] font-bold tracking-tight @lg:text-4xl">
         {top.name} leads with {millions(top.revenue)}, {share(top.revenue)} of {millions(TOTAL)} total
         revenue.
       </h2>
@@ -47,7 +47,6 @@ export function Workspace() {
               <button
                 key={name}
                 type="button"
-                data-land={name === 'SQL' ? 'query' : undefined}
                 aria-pressed={view === name}
                 onClick={() => setView(name)}
                 className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-semibold hover:text-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
@@ -92,13 +91,13 @@ export function Workspace() {
       </div>
 
       <div className="mt-3 grid gap-3 @lg:grid-cols-2">
-        <section data-land="method" className="card p-5">
+        <section className="card p-5">
           <h3 className="font-semibold">Method</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Example method: a SQL GROUP BY over the demo file, including its 500 duplicate rows.
           </p>
         </section>
-        <section data-land="check" className="card p-5">
+        <section className="card p-5">
           <h3 className="inline-flex items-center gap-2 rounded-md bg-pass-soft px-3 py-1 text-sm font-bold text-pass">
             <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
               <path d="m3 8.5 3.500 3.500L13 4.500" strokeLinecap="round" strokeLinejoin="round" />

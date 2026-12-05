@@ -6,16 +6,16 @@ const FOLLOW_UPS = [
   'Which region has the most returns?',
 ]
 
-// `loaded` names the user's own file; the example conversation is about the demo file only.
-export function ChatPanel({ loaded }: { loaded?: string }) {
+// With a `note` this is the real workspace; without one, the example conversation is shown.
+export function ChatPanel({ note }: { note?: string }) {
   return (
     <section aria-labelledby="chat-heading" className="card flex min-w-0 flex-col lg:min-h-0">
       <h2 id="chat-heading" className="border-b border-line px-5 py-4 text-lg font-semibold">
         Conversation
       </h2>
       <div className="flex-1 p-5 text-sm lg:overflow-y-auto">
-        {loaded ? (
-          <p className="leading-relaxed break-words text-muted">Asking questions about {loaded} is not built yet.</p>
+        {note ? (
+          <p className="leading-relaxed break-words text-muted">{note}</p>
         ) : (
           <>
             <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-sm bg-accent px-4 py-3 font-medium text-on-accent">
@@ -44,7 +44,7 @@ export function ChatPanel({ loaded }: { loaded?: string }) {
             id="question"
             rows={2}
             disabled
-            placeholder={loaded ? 'Ask a question' : 'Ask a follow-up'}
+            placeholder={note ? 'Ask a question' : 'Ask a follow-up'}
             aria-describedby="question-note"
             className="w-full resize-none bg-transparent px-1 text-sm placeholder:text-muted disabled:cursor-not-allowed"
           />

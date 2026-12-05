@@ -14,16 +14,27 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
         Your data
       </h2>
       <div className="card mt-3 p-3">
-        <p className="font-semibold break-all">{dataset ? dataset.name : 'retail_sales.csv'}</p>
-        <p className="mt-1 text-sm text-muted">
-          {dataset ? `${count.format(dataset.schema.row_count)} rows, ${dataset.schema.columns.length} columns` : '50,000 rows, 11 columns'}
-        </p>
-        <p className="text-sm text-muted">{dataset ? fileSize(dataset.schema.file_size) : 'Demo file, shown as an example'}</p>
+        {dataset ? (
+          <>
+            <p className="font-semibold break-all">{dataset.name}</p>
+            <p className="mt-1 text-sm text-muted">
+              {count.format(dataset.schema.row_count)} rows, {dataset.schema.columns.length} columns
+            </p>
+            <p className="text-sm text-muted">{fileSize(dataset.schema.file_size)}</p>
+          </>
+        ) : onLoad ? (
+          <p className="text-sm text-muted">No file loaded</p>
+        ) : (
+          <>
+            <p className="font-semibold break-all">retail_sales.csv</p>
+            <p className="mt-1 text-sm text-muted">50,000 rows, 11 columns</p>
+            <p className="text-sm text-muted">Demo file, shown as an example</p>
+          </>
+        )}
       </div>
       <div className="mt-3 flex-1 lg:min-h-0 lg:overflow-y-auto">
-        {dataset ? (
-          <SchemaTable schema={dataset.schema} />
-        ) : (
+        {dataset && <SchemaTable schema={dataset.schema} />}
+        {!onLoad && (
           <ul className="text-sm">
             {COLUMNS.map(([name, type]) => (
               <li key={name} className="flex justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-card">
@@ -34,8 +45,9 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
           </ul>
         )}
       </div>
+      {/* The empty centre already explains what can be loaded. */}
       {onLoad ? (
-        <FileUpload again={dataset !== null} onLoad={onLoad} />
+        <FileUpload again={dataset !== null} explain={dataset !== null} onLoad={onLoad} />
       ) : (
         <a href="/app" onClick={markOpening} className="cta mt-3 grid min-h-11 place-items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold">
           Load a file
