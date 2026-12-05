@@ -1,0 +1,25 @@
+"""Small DataFrames whose statistics are known in advance."""
+
+import numpy as np
+import pandas as pd
+
+
+def known_means() -> pd.DataFrame:
+    """Means: a = 3.0, b = 25.0."""
+    return pd.DataFrame({"a": [1, 2, 3, 4, 5], "b": [10, 20, 30, 40, 25]})
+
+
+def known_pearson() -> pd.DataFrame:
+    """Normally distributed x and y with Pearson r = 0.75 by construction."""
+    rng = np.random.default_rng(0)
+    x, noise = rng.standard_normal((2, 200))
+    x = (x - x.mean()) / x.std()
+    noise = noise - noise.mean()
+    noise -= x * (noise @ x) / (x @ x)  # make the noise uncorrelated with x
+    noise /= noise.std()
+    return pd.DataFrame({"x": x, "y": 0.75 * x + np.sqrt(1 - 0.75**2) * noise})
+
+
+def known_distribution() -> pd.DataFrame:
+    """Classes: a = 50%, b = 30%, c = 20%."""
+    return pd.DataFrame({"label": ["a"] * 5 + ["b"] * 3 + ["c"] * 2})
