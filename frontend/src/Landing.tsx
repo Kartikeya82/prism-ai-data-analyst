@@ -37,14 +37,14 @@ const LEDGER = [
 ] as const
 
 const PHASES = [
-  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Week 1 built: the workspace layout, a backend health check and automated tests.' },
+  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Weeks 1 and 2 built: the workspace, loading a file, and its columns and first rows.' },
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Not started' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 1
+const WEEKS_BUILT = 2
 const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
@@ -99,7 +99,7 @@ export default function Landing() {
                   </a>
                 </div>
                 <p className="mt-4 text-sm text-muted">
-                  Early build. Loading files and asking questions come next.
+                  Early build. Loading files works; asking questions comes next.
                 </p>
               </div>
             </div>
@@ -177,7 +177,7 @@ export default function Landing() {
                 </div>
               ))}
             </div>
-            <p className={note}>Planned: loading files is not built yet. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
+            <p className={note}>Loading files works today and sends nothing. Queries and questions are not built yet. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
           </Split>
         </Reveal>
 
@@ -218,7 +218,7 @@ export default function Landing() {
           <div className={wrap} data-anim>
             <h2 className="font-display text-[clamp(2.75rem,1.5rem+5vw,6rem)] leading-none tracking-[-0.02em]">Have a look around.</h2>
             <p className={`${lead} mx-auto`}>
-              The workspace is an early shell, filled with an example from the demo file.
+              Load a file to see its columns and first rows. Until then, the workspace shows an example from the demo file.
             </p>
             <a href="/app" onClick={markOpening} className={`${primary} mt-10`}>
               Open the workspace

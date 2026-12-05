@@ -1,0 +1,163 @@
+"""Reading uploaded files and detecting their columns. Rule-based; no model is involved."""
+
+import codecs
+import csv
+import zipfile
+from pathlib import Path
+from typing import Literal, TypedDict
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+from pandas.api import types
+
+ColumnType = Literal["numeric", "categorical", "datetime", "boolean"]
+
+
+class ColumnSchema(TypedDict):
+    name: str
+    type: ColumnType
+    null_count: int
+
+
+class DatasetSchema(TypedDict):
+    columns: list[ColumnSchema]
+    row_count: int
+    file_size: int  # bytes
+
+
+SUFFIXES = {".csv", ".xlsx", ".parquet", ".json"}
+# Compressed formats are refused if they would unpack to more than this.
+MAX_EXPANDED_BYTES = 2 * 1024**3
+BOOLEAN_WORDS = [{"true", "false"}, {"yes", "no"}, {"y", "n"}, {"t", "f"}]
+
+
+def read_table(path: Path, nrows: int | None = None) -> pd.DataFrame:
+    """The file as a table. Raises ValueError with a message meant for the user."""
+    if path.stat().st_size == 0:
+        raise ValueError("The file is empty.")
+    reader = {".csv": _csv, ".xlsx": _excel, ".parquet": _parquet, ".json": _json}
+    try:
+        frame = reader[path.suffix.lower()](path, nrows)
+    except ValueError:
+        raise
+    except Exception as error:  # the readers raise many unrelated types
+        raise ValueError(f"The file could not be parsed: {error}") from error
+
+    # A named index (kept by some Parquet files) is a column of the user's data.
+    if any(name is not None for name in frame.index.names):
+        frame = frame.reset_index()
+    frame.columns = frame.columns.map(str)
+    if frame.columns.empty:
+        raise ValueError("The file has no columns.")
+    if frame.columns.duplicated().any():
+        raise ValueError("Two columns have the same name.")
+    frame = frame.infer_objects()
+    for name in frame.columns[frame.dtypes == object]:
+        if frame[name].map(lambda v: isinstance(v, (dict, list, tuple, np.ndarray, bytes))).any():
+            raise ValueError(f"Column '{name}' holds nested or binary values. Flatten it first.")
+    return frame
+
+
+def _csv(path: Path, nrows: int | None) -> pd.DataFrame:
+    with path.open("rb") as file:
+        head = file.read(64 * 1024)
+    utf16 = head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+    # cp1252 is what Excel on Windows writes when asked for plain CSV.
+    for encoding in ["utf-16"] if utf16 else ["utf-8-sig", "cp1252"]:
+        sample = head.decode(encoding, errors="replace")
+        sample = sample[: sample.rfind("\n") + 1] or sample
+        try:
+            delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+        except csv.Error:
+            delimiter = ","
+        try:
+            # Text throughout, so that identifiers such as 007 keep their zeros.
+            return pd.read_csv(
+                path, dtype=str, sep=delimiter, encoding=encoding, nrows=nrows, index_col=False
+            )
+        except UnicodeError:
+            continue
+    raise ValueError("The text encoding was not recognised. Save the file as UTF-8.")
+
+
+def _excel(path: Path, nrows: int | None) -> pd.DataFrame:
+    with zipfile.ZipFile(path) as archive:
+        _check_expanded(sum(item.file_size for item in archive.infolist()))
+    with pd.ExcelFile(path) as book:
+        if len(book.sheet_names) > 1:
+            raise ValueError(
+                f"The workbook has several sheets ({', '.join(book.sheet_names)}). "
+                "Save the sheet to analyse as its own .xlsx or CSV."
+            )
+        # Cells keep their own type: text such as 007 is not turned into a number.
+        return pd.read_excel(book, dtype=object, nrows=nrows)
+
+
+def _parquet(path: Path, nrows: int | None) -> pd.DataFrame:
+    # Opened here so that the handle is released even when the file is not Parquet.
+    with path.open("rb") as handle, pq.ParquetFile(handle) as file:
+        meta = file.metadata
+        _check_expanded(sum(meta.row_group(i).total_byte_size for i in range(meta.num_row_groups)))
+        if nrows is not None:
+            batch = next(file.iter_batches(nrows), None)
+            return (batch or file.schema_arrow.empty_table()).to_pandas()
+    return pd.read_parquet(path)
+
+
+def _json(path: Path, nrows: int | None) -> pd.DataFrame:
+    # JSON cannot be read part-way, so the whole file is loaded even for a preview.
+    frame = pd.read_json(path, dtype=False, encoding="utf-8-sig")
+    return frame if nrows is None else frame.head(nrows)
+
+
+def _check_expanded(size: int) -> None:
+    if size > MAX_EXPANDED_BYTES:
+        raise ValueError("The file expands to more than Prism can load.")
+
+
+def column_type(values: pd.Series) -> ColumnType:
+    present = values.dropna()
+    if present.empty:
+        return "categorical"
+    if types.is_bool_dtype(present):
+        return "boolean"
+    if types.is_datetime64_any_dtype(present):
+        return "datetime"
+    if types.is_numeric_dtype(present):
+        return "boolean" if set(present.unique()) == {0, 1} else "numeric"
+
+    # Every rule below is of the form "all values", so distinct values are enough.
+    text = pd.Series(present.astype(str).str.strip().unique(), dtype=str)
+    text = text[text != ""]
+    if text.empty:
+        return "categorical"
+    words = set(text.str.lower())
+    if words == {"0", "1"} or any(words <= pair for pair in BOOLEAN_WORDS):
+        return "boolean"
+    if pd.to_numeric(text, errors="coerce").notna().all():
+        return "categorical" if text.str.match(r"[+-]?0\d").any() else "numeric"
+    # A date has a digit in it; without this, "May" or "today" would count as one.
+    if text.str.contains(r"\d").all() and _all_dates(text.head(1000)) and _all_dates(text):
+        return "datetime"
+    return "categorical"
+
+
+def _all_dates(text: pd.Series) -> bool:
+    return bool(pd.to_datetime(text, format="mixed", errors="coerce", utc=True).notna().all())
+
+
+def detect_schema(path: Path) -> DatasetSchema:
+    frame = read_table(path)
+    return {
+        "columns": [
+            {
+                "name": name,
+                "type": column_type(frame[name]),
+                "null_count": int(frame[name].isna().sum()),
+            }
+            for name in frame.columns
+        ],
+        "row_count": len(frame),
+        "file_size": path.stat().st_size,
+    }

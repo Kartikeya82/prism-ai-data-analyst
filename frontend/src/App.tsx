@@ -30,7 +30,7 @@ export default function App() {
         </div>
       </header>
       <main inert={opening} className="flex flex-1 flex-col lg:min-h-0">
-        <Panels />
+        <Panels live />
       </main>
     </div>
   )

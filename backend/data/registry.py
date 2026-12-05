@@ -1,0 +1,45 @@
+"""The list of uploaded datasets."""
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TypedDict
+
+from backend.data.schema import DatasetSchema
+from backend.db import sqlite
+
+
+class DatasetRecord(TypedDict):
+    id: str
+    name: str
+    path: str  # absolute
+    schema: DatasetSchema
+    created_at: str  # ISO 8601, UTC
+
+
+def _connect() -> sqlite3.Connection:
+    connection = sqlite.connect()
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
+        "path TEXT NOT NULL, schema TEXT NOT NULL, created_at TEXT NOT NULL)"
+    )
+    return connection
+
+
+def add(dataset_id: str, name: str, path: Path, schema: DatasetSchema) -> None:
+    created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with closing(_connect()) as connection, connection:
+        connection.execute(
+            "INSERT INTO datasets VALUES (?, ?, ?, ?, ?)",
+            (dataset_id, name, str(path), json.dumps(schema), created_at),
+        )
+
+
+def get(dataset_id: str) -> DatasetRecord | None:
+    with closing(_connect()) as connection:
+        row = connection.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
+    if row is None:
+        return None
+    return {**dict(row), "schema": json.loads(row["schema"])}

@@ -68,6 +68,7 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 
 | Issue | Affects |
 |---|---|
+| DuckDB cannot read .xlsx without an extension, and its type and missing-value inference differs from `backend/data/schema.py` (leading zeros, "NA", repeated column names). | Week 3 |
 | Groq free-tier limits: not yet confirmed on the account. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Week 4 |
 | The sandbox memory limit uses the `resource` module, which is unavailable on Windows. Plan allows a job object or timeout only. | Week 3 |
 | "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
@@ -84,12 +85,15 @@ rejected. The current one follows the user's choice: columns left, results centr
 steel blue (dark, default), forest green on warm white (light). A landing page (requested by the user, an addition to the plan) is at `/`; the workspace is at
 `/app`. Its claims about unbuilt features must stay worded as planned.
 Week 1 is complete (the user asked on 6 Dec 2026 to complete it): finish review done, the
-design system is in `DESIGN.md`. The example data in `frontend/src/example.ts` is a review aid
-to remove when real data renders. Start the backend from the repository root:
+design system is in `DESIGN.md`. Start the backend from the repository root:
 `uvicorn backend.main:app --reload`.
-Week 2 and later are not approved.
+Week 2 (approved 6 Dec 2026) is built: upload, rule-based schema detection, SQLite registry and
+preview. Uploads are kept in `.prism/` (user's choice, instead of a session temp folder); Excel
+files with several sheets are rejected. The example data in `frontend/src/example.ts` shows only
+when no file is loaded, until real answers arrive in Weeks 4-5.
+Push only when all of Phase 1 is complete. Week 3 and later are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 
-Provisional until designed: EDA tool schemas and test targets (Week 6), API payloads in the
-acceptance test (Weeks 2 and 4). Responses have four sections, including validation.
+Provisional until designed: EDA tool schemas and test targets (Week 6), the session and message
+payloads in the acceptance test (Week 4). Responses have four sections, including validation.

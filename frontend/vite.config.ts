@@ -4,4 +4,6 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The backend, run separately. `vite preview` uses the same proxy.
+  server: { proxy: { '/datasets': 'http://127.0.0.1:8000' } },
 })

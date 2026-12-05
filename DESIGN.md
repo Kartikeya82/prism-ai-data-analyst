@@ -296,6 +296,9 @@ A compact badge: drawn tick and bold text in check green on its soft ground, wit
 ### Inputs / Fields
 The composer is a soft, line-bordered, 12px box holding a borderless textarea, a hidden but present label, a short note and the submit button. The caret is the accent. Only the disabled state ships today.
 
+### File control, errors and preview
+A full-width quiet button opens the file picker, with a muted note beneath naming the formats, the limit and where the copy goes. While a file is read the button is disabled and the note names the file. A failure appears under it as a line-bordered card: a bold sentence naming the file, then the reason in muted text, with no error hue. A loaded file shows its columns in a compact table (name, type, share of missing values) and its first rows in a scrolling table with a sticky muted header, right-aligned numbers and missing values written as a muted "null".
+
 ### Navigation
 The wordmark (drawn triangle and lowercase "prism") links home. The headers are unboxed rows: wordmark left, theme switch right, and on the landing page a quiet button to the workspace, hidden below 640px.
 

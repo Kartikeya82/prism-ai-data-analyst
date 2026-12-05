@@ -16,17 +16,17 @@ GROUP BY region
 ORDER BY revenue DESC`
 
 export const COLUMNS = [
-  ['order_date', 'date'],
-  ['product_category', 'text'],
-  ['product_name', 'text'],
-  ['region', 'text'],
-  ['sales_rep', 'text'],
-  ['units_sold', 'number'],
-  ['unit_price', 'number'],
-  ['revenue', 'number'],
-  ['discount_pct', 'number'],
-  ['customer_segment', 'text'],
-  ['returned', 'yes/no'],
+  ['order_date', 'datetime'],
+  ['product_category', 'categorical'],
+  ['product_name', 'categorical'],
+  ['region', 'categorical'],
+  ['sales_rep', 'categorical'],
+  ['units_sold', 'numeric'],
+  ['unit_price', 'numeric'],
+  ['revenue', 'numeric'],
+  ['discount_pct', 'numeric'],
+  ['customer_segment', 'categorical'],
+  ['returned', 'boolean'],
 ]
 
 export const millions = (value: number) => `${(value / 1e6).toFixed(1)}M`
