@@ -45,9 +45,9 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
           </ul>
         )}
       </div>
-      {/* The empty centre already explains what can be loaded. */}
+      {/* While nothing is loaded, the only file control is the one in the centre. */}
       {onLoad ? (
-        <FileUpload again={dataset !== null} explain={dataset !== null} onLoad={onLoad} />
+        dataset && <FileUpload again onLoad={onLoad} />
       ) : (
         <a href="/app" onClick={markOpening} className="cta mt-3 grid min-h-11 place-items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold">
           Load a file
