@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+Prism: an AI Data Analyst. A user uploads local data, asks questions in natural language,
+and gets validated results with a method citation.
+
+Source of truth: `Implementation Plan AI Data Analyst.pdf` (referred to below as "the plan").
+
+## Approval rules (always apply)
+
+1. **Ask before starting any phase.** This includes the "Before You Write Code" steps and
+   Phases 1-4. State what the phase will do and its success criteria, then wait for an
+   explicit yes. Approval for one phase does not carry over to the next.
+2. **Ask for approval whenever confused.** If a requirement is unclear, contradictory,
+   outdated, or has more than one reasonable reading, stop, name the problem, give a
+   recommendation, and wait. Do not pick silently.
+3. **Ask before deviating from the plan**: different library, model, file layout, or scope.
+
+## Model usage
+
+Do planning with an Opus agent (`model: opus`). Do everything else in Sonnet.
+
+## Karpathy guidelines
+
+Invoke the `andrej-karpathy-skills:karpathy-guidelines` skill before writing, reviewing,
+or refactoring code.
+
+1. **Think before coding.** State assumptions. Surface tradeoffs. Push back when a simpler
+   approach exists.
+2. **Simplicity first.** Minimum code that solves the problem. No speculative features,
+   single-use abstractions, unrequested configurability, or handling of impossible errors.
+3. **Surgical changes.** Touch only what the task requires. Match existing style. Remove
+   only orphans your own change created; mention other dead code, don't delete it.
+4. **Goal-driven execution.** Turn each task into a verifiable check, and loop until it
+   passes. For multi-step work, list each step with its verification.
+
+## Architecture
+
+- Browser-based: React (Vite, TypeScript, Tailwind) frontend and FastAPI backend as
+  separate processes. (Confirmed by the user, 5 Dec 2026. Follow the plan.)
+- Orchestration: LangGraph, with a restricted tool catalogue. No LLM code generation.
+- Data: DuckDB, Pandas, SQLite registry. Charts: Plotly JSON rendered by react-plotly.js.
+
+```
+frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
+```
+
+## Models
+
+- Tier 3 (explanation): `gemini-3.6-flash`. Replaces `gemini-2.0-flash` everywhere in the plan.
+- Tier 2 (tool selection): Groq; model pending (see open issues).
+
+## Project rules
+
+- All model calls go through `complete()` in `orchestration/llm/provider.py`. Never call a
+  provider client directly. Provider and model come from `.env`.
+- Define the tool interface (name, description, input/output TypedDicts, callable) before
+  implementing a tool.
+- Every response has: Finding, Method citation, Code block, Validation indicator.
+- Numerical outputs are cross-checked by an independent verifier.
+- Statistical method selection and column type detection are rule-based, not LLM-based.
+- Always show p-value, effect size, and sample size with any significance claim.
+- Data stays local. Database connections are read-only. Never commit `.env` or API keys.
+- A phase is done only when its "Done when" check in the plan passes, verified by running it.
+
+## Open issues in the plan (resolve with the user before the affected step)
+
+| Issue | Affects |
+|---|---|
+| Tier 2 model undecided. The user's revised note keeps `llama-3.3-70b-versatile`, but Groq's deprecations page says it shut down 16 Aug 2026 for free and developer tiers (replacement: `openai/gpt-oss-120b`). Checked 5 Dec 2026. | Pre-code 4-5, Week 4 |
+| Groq free-tier limits: confirm on the account after sign-up. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Pre-code 5 |
+| CI must be green from day one, but `pytest` exits non-zero with no tests, and the fixture and acceptance tests are written to fail at first. | Pre-code 7, 9, 10 |
+| The sandbox memory limit uses the `resource` module, which is unavailable on Windows. Plan allows a job object or timeout only. | Week 3 |
+| "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
+| "Section 11 of the master plan" (demo flows) and the "4 test categories" are not defined in the plan. The master plan is not in this folder. | Week 18 |
+
+## Status
+
+Local git repository created with the folder structure and README (pre-code step 2).
+The other pre-code steps and Phases 1-4 are not yet approved. No application code yet.
