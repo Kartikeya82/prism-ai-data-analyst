@@ -165,6 +165,18 @@
   opacity: 1;
 }
 
+.part .hit {
+  pointer-events: none;
+}
+
+[data-active] .part path {
+  pointer-events: none;
+}
+
+[data-active] .part .hit {
+  pointer-events: all;
+}
+
 [data-active] .ray:not([data-on]),
 [data-active] .output:not([data-on]) .swatch {
   opacity: 0.35;
