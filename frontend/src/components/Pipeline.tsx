@@ -116,7 +116,9 @@ const dim = '[--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]'
 // screen and sends a pulse along the dotted line to the next. Pointing at a panel lifts its full account
 // into the middle; a click keeps it open.
 export function Pipeline() {
-  const [active, setActive] = useState(0)
+  const [lit, setLit] = useState({ active: 0, prev: -1 }) // the lit panel, and the one the light came from
+  const { active, prev } = lit
+  const go = (i: number) => setLit((s) => (s.active === i ? s : { active: i, prev: s.active }))
   const [auto, setAuto] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [visible, setVisible] = useState(false)
   const [hover, setHover] = useState(false)
@@ -133,7 +135,7 @@ export function Pipeline() {
 
   useEffect(() => {
     if (!auto || !visible || hover || shown !== null) return
-    const timer = setInterval(() => setActive((a) => (a + 1) % STAGES.length), STEP_MS)
+    const timer = setInterval(() => setLit((s) => ({ active: (s.active + 1) % STAGES.length, prev: s.active })), STEP_MS)
     return () => clearInterval(timer)
   }, [auto, visible, hover, shown])
 
@@ -150,7 +152,7 @@ export function Pipeline() {
   }, [pinned])
 
   const peek = (i: number) => {
-    setActive(i)
+    go(i)
     setShown(i)
   }
   const close = () => {
@@ -171,12 +173,12 @@ export function Pipeline() {
       onKeyDown={(event) => event.key === 'Escape' && close()}
       onBlur={(event) => !root.current?.contains(event.relatedTarget as Node) && !pinned && setShown(null)}
     >
-      <ol id="stage-list" className={`grid gap-6 transition-opacity duration-500 motion-reduce:transition-none lg:grid-cols-5 lg:gap-x-9 ${stage ? 'lg:opacity-35' : ''}`}>
+      <ol id="stage-list" className={`grid gap-6 transition-opacity duration-500 motion-reduce:transition-none lg:grid-cols-5 lg:gap-x-11 ${stage ? 'lg:opacity-35' : ''}`}>
         {STAGES.map((item, i) => {
           const on = i === active
           return (
             <li key={item.name} data-on={on || undefined} className="relative" onPointerEnter={(event) => event.pointerType === 'mouse' && peek(i)}>
-              <div className={`glass-panel h-full rounded-2xl p-5 transition-[opacity,translate] duration-700 ease-out motion-reduce:transition-none ${on ? '-translate-y-1.5 opacity-100' : 'opacity-70'}`}>
+              <div className="stage-card h-full p-5">
                 <h3>
                   <button
                     type="button"
@@ -205,10 +207,10 @@ export function Pipeline() {
               </div>
               {i < last && (
                 <>
-                  <span aria-hidden className="link absolute top-9 -right-9 hidden h-3 w-9 items-center lg:flex">
+                  <span aria-hidden data-pulse={(prev === i && active === i + 1) || undefined} className="link absolute top-[1.625rem] -right-11 hidden h-3 w-11 items-center px-2 lg:flex">
                     <span className={`dots-h w-full transition-opacity duration-700 ${on ? 'dots-fast [--dot:var(--accent)]' : `opacity-70 ${dim}`}`} />
-                    <span className="link-pulse absolute left-0 size-1.5 rounded-full bg-accent opacity-0" />
-                    <svg viewBox="0 0 12 12" className={`absolute -right-0.5 size-3 transition-colors duration-700 ${on ? 'text-accent' : 'text-muted/60'}`}>
+                    <span className="link-pulse absolute left-2 size-1.5 rounded-full bg-accent opacity-0" />
+                    <svg viewBox="0 0 12 12" className={`absolute right-1 size-3 transition-colors duration-700 ${on ? 'text-accent' : 'text-muted/60'}`}>
                       <path d="M3 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </span>

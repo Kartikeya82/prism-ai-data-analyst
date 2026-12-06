@@ -632,9 +632,9 @@
     animation: peek-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  /* One bright dot travels the dotted line to the next panel each time a panel is lit. */
-  [data-on] .link-pulse {
-    animation: link-pulse 1100ms cubic-bezier(0.45, 0, 0.25, 1) 350ms both;
+  /* The handoff: one bright dot runs along the dotted line from the panel that was lit to the next. */
+  [data-pulse] .link-pulse {
+    animation: link-pulse 520ms cubic-bezier(0.45, 0, 0.35, 1) both;
   }
 
   .road-label {
@@ -687,6 +687,59 @@
   }
   100% {
     opacity: 0;
-    translate: 1.7rem 0;
+    translate: 1.45rem 0;
+  }
+}
+
+/* The five panels of the checking section. A soft card; the lit one gains a faint highlight, an accent
+   edge and a glow under it. The light arrives a moment after the pulse leaves the panel before it. */
+.stage-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--card) 62%, transparent), color-mix(in oklab, var(--card) 34%, transparent));
+  opacity: 0.74;
+  transition:
+    opacity 450ms ease,
+    border-color 450ms ease,
+    box-shadow 450ms ease;
+}
+
+.stage-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(110% 70% at 12% 0%, rgb(255 255 255 / 0.16), transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 450ms ease;
+}
+
+/* The text sits above the highlight, never under it. */
+.stage-card > * {
+  position: relative;
+}
+
+:root:not([data-theme='dark']) .stage-card::before {
+  background: radial-gradient(110% 70% at 12% 0%, rgb(255 255 255 / 0.85), transparent 62%);
+}
+
+[data-on] > .stage-card {
+  opacity: 1;
+  border-color: color-mix(in oklab, var(--accent) 60%, var(--line));
+  box-shadow: 0 22px 36px -24px color-mix(in oklab, var(--accent) 55%, transparent);
+  transition-delay: 380ms;
+}
+
+[data-on] > .stage-card::before {
+  opacity: 1;
+  transition-delay: 380ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-card,
+  .stage-card::before {
+    transition: none;
   }
 }
