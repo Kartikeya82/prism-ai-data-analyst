@@ -40,6 +40,24 @@ const LEDGER = [
   ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 20 rows of the result, to word the finding']],
 ] as const
 
+const LIVE = [
+  {
+    name: 'A watched folder',
+    steps: ['You name a folder on this computer.', 'A CSV, Parquet or JSON file lands in it.', 'Prism waits until the file stops growing, loads it, and shows which columns were added, removed or changed.', 'You ask about it like any other file.'],
+    limit: 'Local folders only. Subfolders are not watched.',
+  },
+  {
+    name: 'A polled API',
+    steps: ['You give the address of a JSON API and how often to read it.', 'Prism makes a plain GET at that interval.', 'The reply becomes a table and a dataset.', 'If the columns change, you get an alert and a new version.'],
+    limit: 'One address you name. No login is sent and redirects are not followed. https, or http on localhost.',
+  },
+  {
+    name: 'A Kafka stream',
+    steps: ['Events go into a Kafka topic.', 'Spark reads them in 10-second batches and appends them to a Delta table.', 'The Live stream panel shows rows, latency and schema drift.', 'Each batch is logged to MLflow, and one click turns the table into a dataset to ask about.'],
+    limit: 'Runs on this computer in Docker. The events come from a simulated producer.',
+  },
+] as const
+
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
@@ -183,6 +201,31 @@ export default function Landing() {
             </div>
             <p className={note}>Loading a file sends nothing; asking a question sends what is listed here. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
           </Split>
+        </Reveal>
+
+        <Reveal id="live-data" className={section}>
+          <div className={wrap}>
+            <h2 className={`${h2} max-w-[20ch]`} data-anim>Data that arrives by itself.</h2>
+            <p className={lead} data-anim style={step(1)}>
+              Besides uploads, Prism can pick up new data on its own. Whatever arrives becomes an ordinary dataset, so the same checked answers work on every source.
+            </p>
+            <div className="mt-14 grid gap-14 lg:grid-cols-3 lg:gap-x-10">
+              {LIVE.map((source, column) => (
+                <div key={source.name} data-anim style={step(column * 2 + 2)}>
+                  <h3 className="font-display text-2xl">{source.name}</h3>
+                  <ol className="mt-6 grid gap-5 border-l border-line">
+                    {source.steps.map((text) => (
+                      <li key={text} className="relative pl-6 leading-relaxed text-muted">
+                        <span className="absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
+                        {text}
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-6 border-t border-line pt-4 text-sm text-muted">{source.limit}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </Reveal>
 
         <Reveal id="roadmap" className={section}>
