@@ -69,7 +69,9 @@ phase order; Phases 1 to 3 are the same). Decisions are in `docs/`.
 
 - **MLflow.** Every answer is recorded as a run in `.prism/mlflow`. View them in Prism (the Runs
   button compares runs) or in MLflow's own page:
-  `mlflow ui --backend-store-uri sqlite:///<repo>/.prism/mlflow/mlflow.db` (http://localhost:5000).
+  `MLFLOW_DISABLE_TELEMETRY=true DO_NOT_TRACK=1 mlflow ui --backend-store-uri sqlite:///.prism/mlflow/mlflow.db`
+  from the repository root (http://localhost:5000). The two variables keep MLflow's own page from
+  sending usage data; its built-in Assistant is not used by Prism.
 - **Watched folder.** In the workspace, Live sources, name a folder: CSV, Parquet and JSON files
   that land in it are loaded, and column changes are shown.
 - **API polling.** Live sources, give a JSON address and an interval. Prism makes a plain GET to

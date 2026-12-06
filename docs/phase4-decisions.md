@@ -17,7 +17,9 @@ plan and is not built.
 - Store: `.prism/mlflow/` holds `mlflow.db` (SQLite) and `artifacts/`. MLflow 3.18 refuses its old
   file store ("maintenance mode"), so SQLite is used; it is still local files only. View with
   `mlflow ui --backend-store-uri sqlite:///<repo>/.prism/mlflow/mlflow.db` (port 5000).
-- Telemetry is switched off (data stays local). Logging runs on one background thread; a failure is
+- Telemetry is switched off (data stays local) inside Prism. A separately started `mlflow ui` needs
+  `MLFLOW_DISABLE_TELEMETRY=true DO_NOT_TRACK=1` set in its own shell (the README says so); its
+  built-in Assistant is not used. Logging runs on one background thread; a failure is
   written to the log and never reaches the answer. Answers that skip the graph ("why did you use
   that method?", a question Prism cannot read) are not logged.
 - Plots: PNG through `kaleido` (needs Chrome or Edge). If the export fails, the Plotly JSON is
