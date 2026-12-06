@@ -53,6 +53,8 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
   a minute, 1,000 a day, 8,000 tokens a minute, 200,000 a day. Both tiers share them.
 - OpenRouter is also available as a provider; select it in `.env`. Free models only (names
   ending in `:free`), by the user's instruction; the code refuses others.
+- Azure (`azure` provider, user's request, 6 Dec 2026): Phi-4 through `AZURE_PHI4_ENDPOINT` and
+  `AZURE_PHI4_KEY`. It rejected tool calls when tested, so it can serve Tier 3 only.
 - All providers are called with the `openai` SDK on their OpenAI-compatible endpoints.
 
 ## Project rules

@@ -59,3 +59,21 @@ def test_paid_openrouter_model_refused(monkeypatch):
     monkeypatch.setenv("LLM_TIER2_MODEL", "openai/gpt-oss-120b")
     with pytest.raises(ValueError, match=":free"):
         provider_for("light")
+
+
+def test_azure_builds_its_address_from_the_endpoint(monkeypatch):
+    monkeypatch.setenv("LLM_TIER3_PROVIDER", "azure")
+    monkeypatch.setenv("LLM_TIER3_MODEL", "Phi-4")
+    monkeypatch.setenv("AZURE_PHI4_ENDPOINT", "https://demo.services.ai.azure.com/api/projects/p1")
+    assert provider_for("reasoning") == (
+        "Phi-4",
+        "https://demo.services.ai.azure.com/openai/v1/",
+        "AZURE_PHI4_KEY",
+    )
+
+
+def test_azure_without_an_endpoint_says_what_to_set(monkeypatch):
+    monkeypatch.setenv("LLM_TIER3_PROVIDER", "azure")
+    monkeypatch.setenv("AZURE_PHI4_ENDPOINT", "")
+    with pytest.raises(MissingApiKey, match="AZURE_PHI4_ENDPOINT"):
+        provider_for("reasoning")
