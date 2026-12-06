@@ -68,8 +68,8 @@ export function Panels({ live = false }: { live?: boolean }) {
   // Applies the ticked cleaning steps. The cleaned version replaces the chat's data from then on.
   const applyCleaning = async (chat: Chat, planId: string, approved: string[]) => {
     const session = sessionOf(chat.id)
-    if (!session) throw new Error('This plan has expired. Ask “clean this dataset” again.')
-    const question = `Apply ${approved.length} cleaning step${approved.length === 1 ? '' : 's'}`
+    if (!session) throw new Error('This plan has expired. Ask for it again.')
+    const question = `Apply ${approved.length} step${approved.length === 1 ? '' : 's'}`
     const response = await postJson(`/sessions/${session}/cleaning/${planId}`, { approved })
     const { dataset_id, name, schema } = response.dataset
     const preview = await request(`/datasets/${dataset_id}/preview`)

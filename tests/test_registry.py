@@ -17,6 +17,9 @@ def test_tools_registered():
         "run_full_eda",
         "detect_issues",
         "propose_cleaning_plan",
+        "encode_categorical",
+        "scale_numeric",
+        "create_features",
     }
 
 

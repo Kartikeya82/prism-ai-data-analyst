@@ -59,8 +59,54 @@ def _column(text: str, schema: dict, kinds: tuple) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+COLUMNS = r"(?:the |all |all the )?(?:categorical|text) (?:columns|variables|features)"
+NUMBERS = r"(?:the |all |all the )?(?:numeric|numerical) (?:columns|variables|features)"
+TRANSFORMS = [
+    ("encode_categorical", rf"(?:please )?(?:encode|one[- ]hot encode) {COLUMNS}", {}),
+    ("scale_numeric", rf"(?:please )?(?:scale|standardi[sz]e) {NUMBERS}", {"method": "standard"}),
+    (
+        "scale_numeric",
+        rf"(?:please )?(?:(?:normali[sz]e|min[- ]max scale|rescale) {NUMBERS}"
+        rf"|scale {NUMBERS} (?:with|using|by) min[- ]max)",
+        {"method": "minmax"},
+    ),
+    (
+        "create_features",
+        r"(?:please )?(?:(?:create|add|engineer|generate) (?:the |some |new )*features|extract (?:the )?date (?:features|parts))",
+        {},
+    ),
+]
+
+
+def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
+    for tool, pattern, arguments in TRANSFORMS:
+        if re.fullmatch(pattern, text):
+            return tool, dict(arguments)
+    if match := re.fullmatch(r"(one[- ]hot|label) encode (.+)", text):
+        if column := _column(match[2], schema, ("categorical",)):
+            return "encode_categorical", {
+                "column": column,
+                "method": "one_hot" if "hot" in match[1] else "label",
+            }
+    if match := re.fullmatch(r"(?:please )?log[- ]transform (.+)", text):
+        if column := _column(match[1], schema, ("numeric",)):
+            return "create_features", {"log": [column]}
+    if match := re.fullmatch(r"(?:please )?(?:polynomial|squared) features (?:of|for) (.+)", text):
+        if column := _column(match[1], schema, ("numeric",)):
+            return "create_features", {"polynomial": [column]}
+    if match := re.fullmatch(
+        r"(?:please )?(?:the )?interaction (?:between|of) (.+?) and (.+)", text
+    ):
+        a, b = (_column(match[i], schema, ("numeric",)) for i in (1, 2))
+        if a and b and a != b:
+            return "create_features", {"interaction": [a, b]}
+    return None
+
+
 def route(question: str, schema: dict) -> tuple[str, dict] | None:
     text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
+    if found := _transform(text, schema):
+        return found
     for tool, pattern in ROUTES:
         if re.fullmatch(pattern, text):
             return tool, {}

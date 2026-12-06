@@ -39,3 +39,28 @@ Checks: counts and fill values are recomputed with pandas; applying replays ever
 compares row counts, step figures, remaining gaps and the whole table, then reads the written file
 back. How many values a conversion cannot read comes from pandas alone and is labelled so. A failed
 check writes no version.
+
+## Week 11: encoding, scaling, new columns
+
+Same flow as Week 10: `encode_categorical`, `scale_numeric` and `create_features`
+(`orchestration/tools/transform_tools.py`) only propose steps; the user ticks, and the existing
+approval endpoint applies them with `apply_transformations`, writing a new `_vN` Parquet version.
+The server stores which tool made each plan, so the right applier runs.
+
+User's choices (6 Dec 2026):
+- A column with gaps is skipped and reported ("fill them first"); date parts keep a gap as missing.
+- One-hot keeps all k columns (no dropped first column). Scaling is standard by default; "normalise"
+  or "min-max" in the user's words gives 0-1; "one-hot encode x" / "label encode x" overrides the method.
+- No new library: numpy computes, pandas verifies. scikit-learn waits for Week 13.
+- A separate `tests/test_features.py` (the plan lists only encoding and scaling tests).
+
+Rules: text column with 10 or fewer distinct values becomes one column each, more become label codes
+in alphabetical order; a column whose values are all different is proposed but off. Numeric columns
+are standardised (population std) or rescaled; identifier-like columns (named id, whole numbers, all
+different) and label codes from an earlier version are off. Date parts for every date column; a log
+for each numeric column with skewness over 1 and all values above 0; squares and products only for
+columns the user names. A new column that would clash with an existing name is skipped.
+
+Tools offered to the model: the five data-preparation tools (Weeks 10-11) are shown to the model only
+when the question contains preparation words (clean, missing, encode, scale, feature, ...), so an
+ordinary question does not pay for them (`graph.offered`). Strict phrases still route without a model.

@@ -178,8 +178,8 @@ def test_rows_are_capped():
 def test_the_planner_is_offered_every_tool_and_no_source_or_method(model, session):
     ask(session)
     offered = model.calls[0][2]
-    assert [t["function"]["name"] for t in offered] == list(graph.TOOL_SPECS)
-    assert len(offered) == 10
+    assert [t["function"]["name"] for t in offered] == list(graph.offered(QUESTION))
+    assert len(offered) == 8
     properties = {p for t in offered for p in t["function"]["parameters"]["properties"]}
     assert properties == {"query", "columns", "x", "y", "column"}
     assert len(json.dumps(offered)) < 2500  # each question pays for these
@@ -335,3 +335,15 @@ def test_which_method_questions_are_answered_from_the_last_answer(model, session
 
     assert model.calls == [] and "Spearman correlation" in body["finding"]
     assert body["sections"] is None
+
+
+def test_data_preparation_tools_are_offered_only_for_such_questions():
+    ordinary, prep = graph.offered("total revenue by region"), graph.offered(
+        "fix the missing values"
+    )
+    assert len(ordinary) == 8 and len(prep) == 13
+    assert "create_features" not in ordinary and "create_features" in prep
+    assert len(json.dumps(list(ordinary.values()))) < 2500
+    assert "encode_categorical" in graph.prompt_for(
+        "encode this"
+    ) and "encode_categorical" not in graph.prompt_for(QUESTION)

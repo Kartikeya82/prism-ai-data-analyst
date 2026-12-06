@@ -100,6 +100,18 @@ def _issues(output: dict) -> str:
     return _issues_text(output)
 
 
+def _transform_plan(output: dict) -> str:
+    steps = output["steps"]
+    if not steps:
+        return "Nothing to do: " + (
+            output["flagged"][0] if output["flagged"] else "no column fits."
+        )
+    off = sum(1 for s in steps if not s["default_on"])
+    extra = f"; {off} switched off" if off else ""
+    left = f" {len(output['flagged'])} columns were left alone." if output["flagged"] else ""
+    return f"{len(steps)} steps proposed{extra}.{left} Choose the ones to apply."
+
+
 def _plan(output: dict) -> str:
     steps = output["steps"]
     if not steps:
@@ -112,6 +124,9 @@ def _plan(output: dict) -> str:
 WRITERS = {
     "detect_issues": _issues,
     "propose_cleaning_plan": _plan,
+    "encode_categorical": _transform_plan,
+    "scale_numeric": _transform_plan,
+    "create_features": _transform_plan,
     "describe_dataset": _describe,
     "detect_outliers": _outliers,
     "compute_correlation": _correlation,

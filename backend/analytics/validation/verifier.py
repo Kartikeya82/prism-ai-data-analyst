@@ -458,3 +458,111 @@ def verify_saved(after: pd.DataFrame, schema: dict) -> dict:
         checks.append((f"file.{name}.nulls", column["null_count"], int(after[name].isna().sum())))
         checks.append((f"file.{name}.type", column["type"], column_type(after[name])))
     return _verdict(checks)
+
+
+def verify_transform_plan(frame: pd.DataFrame, steps: list[dict]) -> dict:
+    """The figures a proposal states, recomputed with pandas."""
+    checks = []
+    for s in steps:
+        kind, c, p = s["kind"], s["column"], s["parameters"]
+        if kind == "one_hot":
+            checks.append(
+                (f"{c}.categories", p["categories"], sorted(frame[c].astype(str).unique()))
+            )
+        elif kind == "label":
+            checks.append((f"{c}.count", p["count"], int(frame[c].nunique())))
+        elif kind == "standard":
+            checks.append((f"{c}.mean", p["mean"], float(frame[c].mean()), RATIO))
+            checks.append((f"{c}.std", p["std"], float(frame[c].std(ddof=0)), RATIO))
+        elif kind == "minmax":
+            checks.append((f"{c}.min", p["min"], float(frame[c].min())))
+            checks.append((f"{c}.max", p["max"], float(frame[c].max())))
+        elif kind == "datetime_parts":
+            checks.append(
+                (f"{c}.is_datetime", bool(pd.api.types.is_datetime64_any_dtype(frame[c])), True)
+            )
+        elif kind == "log":
+            checks.append((f"{c}.min", p["min"], float(frame[c].min())))
+            if p.get("skewness") is not None:
+                checks.append((f"{c}.skewness", p["skewness"], float(frame[c].skew()), RATIO))
+    return _verdict(checks)
+
+
+def verify_transform(before: pd.DataFrame, applied: list[dict], after: pd.DataFrame) -> dict:
+    """Replays the applied steps with pandas, step by step, and compares each stored figure, the
+    properties each transform must have (rows of one-hot columns sum to 1, a standardised column has
+    mean 0 and standard deviation 1, the scaling can be undone) and then the whole table."""
+    ref, checks = before.copy(), []
+    for s in applied:
+        kind, c, p = s["kind"], s["column"], s["parameters"]
+        if kind == "one_hot":
+            dummies = pd.get_dummies(ref[c], prefix=c, dtype=int)
+            checks.append((f"{c}.new_columns", p["new_columns"], list(dummies.columns)))
+            checks.append((f"{c}.rows_sum_to_one", bool(dummies.sum(axis=1).eq(1).all()), True))
+            where = ref.columns.get_loc(c)
+            ref = pd.concat([ref.iloc[:, :where], dummies, ref.iloc[:, where + 1 :]], axis=1)
+        elif kind == "label":
+            category = ref[c].astype("category")
+            checks.append(
+                (f"{c}.map", p["map"], {v: i for i, v in enumerate(category.cat.categories)})
+            )
+            checks.append((f"{c}.count", p["count"], len(category.cat.categories)))
+            ref[c] = category.cat.codes.astype("int64")
+        elif kind in ("standard", "minmax"):
+            x = ref[c].astype(float)
+            if kind == "standard":
+                mean, std = float(x.mean()), float(x.std(ddof=0))
+                checks += [
+                    (f"{c}.mean", p["mean"], mean, RATIO),
+                    (f"{c}.std", p["std"], std, RATIO),
+                ]
+                scaled = (x - mean) / std
+                checks.append((f"{c}.scaled_mean", float(after[c].mean()), 0.0, 1e-9))
+                checks.append((f"{c}.scaled_std", float(after[c].std(ddof=0)), 1.0, 1e-9))
+                back = after[c] * p["std"] + p["mean"]
+            else:
+                low, high = float(x.min()), float(x.max())
+                checks += [(f"{c}.min", p["min"], low), (f"{c}.max", p["max"], high)]
+                scaled = (x - low) / (high - low)
+                checks.append((f"{c}.scaled_min", float(after[c].min()), 0.0, 1e-12))
+                checks.append((f"{c}.scaled_max", float(after[c].max()), 1.0, 1e-12))
+                back = after[c] * (p["max"] - p["min"]) + p["min"]
+            checks.append(
+                (f"{c}.reversible", bool(np.allclose(back, x, rtol=1e-9, atol=1e-9)), True)
+            )
+            ref[c] = scaled
+        elif kind == "datetime_parts":
+            d = ref[c].dt
+            weekday = d.day_of_week.astype("Int64")
+            parts = [
+                d.year,
+                d.month,
+                d.day,
+                d.day_of_week,
+                (weekday >= 5).astype("Int64").mask(weekday.isna()),
+            ]
+            for name, values in zip(p["new_columns"], parts):
+                ref[name] = values.astype("Int64")
+        elif kind == "log":
+            ref[f"{c}_log"] = ref[c].astype(float).map(math.log)
+            if p.get("skewness") is not None:
+                checks.append((f"{c}.skewness", p["skewness"], float(ref[c].skew()), RATIO))
+        elif kind == "squared":
+            ref[p["new_column"]] = ref[c].astype(float).pow(2)
+        else:
+            ref[p["new_column"]] = ref[c].astype(float).mul(ref[p["other"]].astype(float))
+    checks.append(("rows", len(after), len(ref)))
+    checks.append(("columns", list(after.columns), list(ref.columns)))
+    same = True
+    try:
+        pd.testing.assert_frame_equal(
+            after.reset_index(drop=True),
+            ref.reset_index(drop=True),
+            check_dtype=False,
+            check_exact=False,
+            rtol=1e-9,
+        )
+    except AssertionError:
+        same = False
+    checks.append(("transformed_table", same, True))
+    return _verdict(checks)

@@ -25,6 +25,15 @@ StepKind = Literal[
     "cast_datetime",
     "impute_median",
     "impute_mode",
+    # Week 11, proposed by transform_tools.py
+    "one_hot",
+    "label",
+    "standard",
+    "minmax",
+    "datetime_parts",
+    "log",
+    "squared",
+    "interaction",
 ]
 
 DATABASE_REFUSAL = (

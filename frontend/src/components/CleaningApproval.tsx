@@ -11,6 +11,14 @@ const names: Record<string, string> = {
   cast_datetime: 'Convert to dates',
   impute_median: 'Fill gaps with the median',
   impute_mode: 'Fill gaps with the most frequent value',
+  one_hot: 'One-hot encode',
+  label: 'Label encode',
+  standard: 'Standardise',
+  minmax: 'Rescale to 0–1',
+  datetime_parts: 'Add date parts',
+  log: 'Add the log',
+  squared: 'Add the square',
+  interaction: 'Add the product',
 }
 
 // The steps Prism proposes, each with its reason and a switch. Nothing changes until "Apply".

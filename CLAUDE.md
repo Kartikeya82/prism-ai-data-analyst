@@ -128,7 +128,9 @@ accounts), with search; the browser no longer stores them. Going online later is
 that needs the user's approval (it changes the "data stays local" rule).
 
 Phase 3 approved 6 Dec 2026, built one week at a time (decisions: `docs/phase3-decisions.md`). Week 10 (cleaning) is
-built: detect/propose/apply, versions as `_v2` Parquet datasets, approval checklist; awaiting the user's check before Week 11.
+built: detect/propose/apply, versions as `_v2` Parquet datasets, approval checklist. Week 11 (encode, scale, features)
+is built the same way (user's choices in `docs/phase3-decisions.md`); data-preparation tools are offered to the model only for
+preparation questions. Awaiting the user's check before Week 12.
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

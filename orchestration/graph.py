@@ -24,8 +24,32 @@ from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.registry import TOOLS
 from orchestration.tools.sql_tool import SPEC
+from orchestration.tools.transform_tools import SPECS as TRANSFORM_SPECS
 
-TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *CLEANING_SPECS]}
+PREP_SPECS = [*CLEANING_SPECS, *TRANSFORM_SPECS]
+TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *PREP_SPECS]}
+# The data preparation tools are shown to the model only for a question that is about preparing
+# data, so that an ordinary question does not pay for them.
+PREP_WORDS = re.compile(
+    r"\b(clean\w*|tidy|quality|issues?|problems?|duplicates?|missing|encod\w*|one[- ]hot|label|"
+    r"scal\w+|standardi[sz]\w*|normali[sz]\w*|features?|log|transform\w*|polynomial|squared?|"
+    r"interactions?|prepar\w*|dates? parts?)\b",
+    re.IGNORECASE,
+)
+PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
+- propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.
+- encode_categorical: encode text columns as numbers. scale_numeric: standardise or normalise numeric columns.
+- create_features: add date parts, log transforms, squares or interactions.
+"""
+
+
+def offered(question: str) -> dict:
+    """The tools the model may choose from for this question."""
+    if PREP_WORDS.search(question):
+        return TOOL_SPECS
+    return {k: v for k, v in TOOL_SPECS.items() if v not in PREP_SPECS}
+
+
 ZSCORE_WORDS = re.compile(r"\bz[- ]?scores?\b", re.IGNORECASE)
 
 # Data stays local: LangGraph's optional tracing service is never switched on.
@@ -48,9 +72,7 @@ Which tool:
 - compute_correlation_matrix: which columns are correlated.
 - analyse_distribution: the distribution or skew of one numeric column.
 - analyse_categorical: how often each value of one categorical column appears.
-- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
-- propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.
-Give column names exactly as listed. Rules for run_sql_query:
+<<PREP>>Give column names exactly as listed. Rules for run_sql_query:
 - Use only the table data and the columns listed below. Put every column name in double quotes.
 - One read-only SELECT (WITH ... SELECT is allowed). No other statements, no semicolons.
 - Return only the columns that answer the question: for "X by Y", return Y and the aggregate of X,
@@ -78,8 +100,15 @@ NOTES = {
 }
 
 
+PROPOSALS = ("propose_cleaning_plan", "encode_categorical", "scale_numeric", "create_features")
+
+
 class NoQuery(Exception):
     """The model did not answer with a query."""
+
+
+def prompt_for(question: str) -> str:
+    return PLANNER_PROMPT.replace("<<PREP>>", PREP_LINES if PREP_WORDS.search(question) else "")
 
 
 def schema_prompt(schema: DatasetSchema, limit: int = SCHEMA_LIMIT) -> str:
@@ -139,7 +168,7 @@ def _plan_key(state: OrchestrationState) -> tuple:
     )
     schema = hashlib.sha256(schema_prompt(state["dataset_schema"], 10**9).encode()).hexdigest()
     question = " ".join(state["question"].lower().split())
-    return question, schema, history, provider_for("light"), tuple(TOOL_SPECS)
+    return question, schema, history, provider_for("light"), tuple(offered(state["question"]))
 
 
 def plan_node(state: OrchestrationState) -> dict:
@@ -158,7 +187,10 @@ def _choose(state: OrchestrationState) -> tuple[str, dict]:
         name, arguments = PLANS[key]
         return name, dict(arguments)
     messages = [
-        {"role": "system", "content": PLANNER_PROMPT + schema_prompt(state["dataset_schema"])}
+        {
+            "role": "system",
+            "content": prompt_for(state["question"]) + schema_prompt(state["dataset_schema"]),
+        }
     ]
     for turn in state.get("conversation_history", [])[-HISTORY_TURNS:]:
         used = (
@@ -170,10 +202,10 @@ def _choose(state: OrchestrationState) -> tuple[str, dict]:
         messages.append({"role": "assistant", "content": used})
     messages.append({"role": "user", "content": state["question"]})
     try:
-        calls = complete(messages, list(TOOL_SPECS.values()), "light")["tool_calls"]
+        calls = complete(messages, list(offered(state["question"]).values()), "light")["tool_calls"]
     except json.JSONDecodeError:
         raise NoQuery from None
-    if not calls or calls[0]["name"] not in TOOL_SPECS:
+    if not calls or calls[0]["name"] not in offered(state["question"]):
         raise NoQuery
     name = calls[0]["name"]
     arguments = _arguments(TOOL_SPECS[name], calls[0]["arguments"])
@@ -318,7 +350,7 @@ def explain_node(state: OrchestrationState) -> dict:
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
     cleaning = (
         {"steps": results["output"]["steps"], "flagged": results["output"]["flagged"]}
-        if ran and tool == "propose_cleaning_plan"
+        if ran and tool in PROPOSALS
         else None
     )
     report = views.sections(results["output"]) if ran and tool == "run_full_eda" else None

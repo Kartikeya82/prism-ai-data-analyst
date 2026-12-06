@@ -35,6 +35,49 @@ def citation(kind: str, column: str | None, p: dict) -> str:
             f"Imputed {p['missing']:,} missing values in {column} with the median "
             f"({_value(p['value'])}) because the column is numeric; the median is not pulled by outliers."
         )
+    if kind == "one_hot":
+        names, k = p["new_columns"], len(p["new_columns"])
+        shown = ", ".join(names[:3]) + (f" and {k - 3} more" if k > 3 else "")
+        why = (
+            f"as you asked ({k} distinct values)"
+            if p.get("asked")
+            else f"because it has {k} distinct values (10 or fewer)"
+        )
+        return f"One-hot encoded {column} into {k} columns ({shown}), {why}."
+    if kind == "label":
+        k = p["count"]
+        why = (
+            f"as you asked ({k:,} distinct values)"
+            if p.get("asked")
+            else f"because it has {k:,} distinct values (more than 10)"
+        )
+        return (
+            f"Label encoded {column} as 0 to {k - 1:,} in alphabetical order, {why}; "
+            "the map is kept in the version history."
+        )
+    if kind == "standard":
+        return (
+            f"Standardised {column} with its mean ({_value(p['mean'])}) and standard deviation "
+            f"({_value(p['std'])}, population) to mean 0 and standard deviation 1; both are kept for reversing."
+        )
+    if kind == "minmax":
+        return (
+            f"Rescaled {column} to 0\u20131 with its minimum ({_value(p['min'])}) and maximum "
+            f"({_value(p['max'])}); both are kept for reversing."
+        )
+    if kind == "datetime_parts":
+        return f"Added {column}_year, _month, _day, _day_of_week (Monday = 0) and _is_weekend from {column}."
+    if kind == "log":
+        if p.get("asked"):
+            return f"Added {column}_log, the natural log of {column}, as you asked."
+        return (
+            f"Added {column}_log, the natural log, because {column} is right-skewed "
+            f"(skewness {p['skewness']:.2f}, over 1) and every value is above 0."
+        )
+    if kind == "squared":
+        return f"Added {p['new_column']} ({column} squared, degree 2), as you asked."
+    if kind == "interaction":
+        return f"Added {p['new_column']}, {column} times {p['other']}, as you asked."
     return (
         f"Imputed {p['missing']:,} missing values in {column} with the most frequent value "
         f"({_value(p['value'])}, {p['count']:,} rows) because the column is categorical."

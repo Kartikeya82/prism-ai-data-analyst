@@ -15,12 +15,12 @@ from backend.execution.sandbox import ExecutionError
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
 from orchestration.response import views, why
-from orchestration.tools import cleaning_tools
+from orchestration.tools import cleaning_tools, transform_tools
 
 router = APIRouter(prefix="/sessions")
 SESSIONS: dict[str, dict] = {}
 GONE = "That dataset is not here. Load the file again."
-PLAN_GONE = "This plan has expired. Ask “clean this dataset” again."
+PLAN_GONE = "This plan has expired. Ask for it again."
 DATABASE_GONE = "That database is not there any more. Connect to it again."
 
 
@@ -116,6 +116,7 @@ def message(session_id: str, request: MessageRequest):
         plan_id = uuid4().hex
         session.setdefault("plans", {})[plan_id] = {
             "dataset_id": source["dataset_id"],
+            "tool": response["tool"],
             "steps": response["cleaning"]["steps"],  # the server's copy: the browser sends only ids
         }
         response["plan_id"] = plan_id
@@ -151,12 +152,15 @@ def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
     target = sqlite.STORE / "uploads" / f"{new_id}.parquet"
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        out = cleaning_tools.apply_cleaning_plan(
-            {"dataset_id": parent, "steps": chosen, "target": str(target)}
+        apply = (
+            cleaning_tools.apply_cleaning_plan
+            if plan["tool"] == "propose_cleaning_plan"
+            else transform_tools.apply_transformations
         )
+        out = apply({"dataset_id": parent, "steps": chosen, "target": str(target)})
     except (ExecutionError, ValueError, LookupError) as error:
         target.unlink(missing_ok=True)
-        raise HTTPException(422, f"The cleaning did not run: {error}") from None
+        raise HTTPException(422, f"The steps did not run: {error}") from None
     verdict = out["validation"]
     if verdict["status"] == "fail":
         target.unlink(missing_ok=True)
@@ -197,8 +201,12 @@ def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
         "validation": verdict["status"],
         "validation_note": (
             f"{len(verdict['checked_values'])} checks passed: every step was replayed with pandas and "
-            "the cleaned table, the imputed values and the saved file matched. How many values a "
-            "conversion could not read comes from pandas alone and is not cross-checked."
+            "the resulting table, the figures of each step and the saved file matched."
+            + (
+                " How many values a conversion could not read comes from pandas alone and is not cross-checked."
+                if any(step["kind"].startswith("cast") for step in applied)
+                else ""
+            )
         ),
         "checks": {"checked": len(verdict["checked_values"]), "discrepancies": []},
         "result": table,

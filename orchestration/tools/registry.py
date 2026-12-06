@@ -5,6 +5,7 @@ from typing import Callable
 
 from orchestration.tools import cleaning_tools as cleaning
 from orchestration.tools import eda_tools as eda
+from orchestration.tools import transform_tools as transform
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
 
@@ -103,6 +104,31 @@ for _tool in [
         eda.SourceInput,
         cleaning.CleaningPlanOutput,
         cleaning.propose_cleaning_plan,
+    ),
+]:
+    register(_tool)
+
+for _tool in [
+    Tool(
+        "encode_categorical",
+        "Encode text columns as numbers.",
+        transform.EncodeInput,
+        transform.TransformPlanOutput,
+        transform.encode_categorical,
+    ),
+    Tool(
+        "scale_numeric",
+        "Scale numeric columns.",
+        transform.ScaleInput,
+        transform.TransformPlanOutput,
+        transform.scale_numeric,
+    ),
+    Tool(
+        "create_features",
+        "Add date parts, logs, squares and interactions.",
+        transform.FeaturesInput,
+        transform.TransformPlanOutput,
+        transform.create_features,
     ),
 ]:
     register(_tool)

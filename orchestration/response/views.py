@@ -102,6 +102,8 @@ def tables(tool: str, output: dict) -> list[dict]:
         ]
     if tool in ("detect_issues", "propose_cleaning_plan"):
         return _cleaning_tables(tool, output)
+    if tool in ("encode_categorical", "scale_numeric", "create_features"):
+        return [_transform_table(output)]
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -121,7 +123,34 @@ STEP_NAMES = {
     "cast_datetime": "convert to dates",
     "impute_median": "fill with the median",
     "impute_mode": "fill with the most frequent value",
+    "one_hot": "one-hot encode",
+    "label": "label encode",
+    "standard": "standardise",
+    "minmax": "rescale to 0-1",
+    "datetime_parts": "add date parts",
+    "log": "add the log",
+    "squared": "add the square",
+    "interaction": "add the product",
 }
+
+
+def _transform_table(output: dict) -> dict:
+    if not output["steps"]:
+        notes = output["flagged"] or ["Nothing to do on this data."]
+        return _table(["note"], [[text] for text in notes])
+    return _table(
+        ["step", "what", "column", "reason", "proposed"],
+        [
+            [
+                s["id"],
+                STEP_NAMES[s["kind"]],
+                s["column"],
+                s["citation"],
+                "on" if s["default_on"] else "off",
+            ]
+            for s in output["steps"]
+        ],
+    )
 
 
 def _cleaning_tables(tool: str, output: dict) -> list[dict]:
@@ -154,7 +183,12 @@ def _cleaning_tables(tool: str, output: dict) -> list[dict]:
 
 def cleaning_code(steps: list[dict]) -> str:
     """pandas that does what the steps did, from fixed templates, in the order they ran."""
-    lines = ["import pandas as pd", "", 'df = pd.read_csv("your_file.csv")  # the file you loaded']
+    lines = [
+        "import numpy as np",
+        "import pandas as pd",
+        "",
+        'df = pd.read_csv("your_file.csv")  # the file you loaded',
+    ]
     for s in steps:
         kind, c, p = s["kind"], repr(s["column"]), s["parameters"]
         if kind == "drop_duplicates":
@@ -167,8 +201,30 @@ def cleaning_code(steps: list[dict]) -> str:
             lines.append(f'df[{c}] = pd.to_datetime(df[{c}], format="mixed", errors="coerce")')
         elif kind == "impute_median":
             lines.append(f"df[{c}] = df[{c}].fillna(df[{c}].median())  # {p['value']:.6g}")
-        else:
+        elif kind == "impute_mode":
             lines.append(f"df[{c}] = df[{c}].fillna({p['value']!r})")
+        elif kind == "one_hot":
+            lines.append(f"df = pd.get_dummies(df, columns=[{c}], dtype=int)")
+        elif kind == "label":
+            lines.append(f'df[{c}] = df[{c}].astype("category").cat.codes')
+        elif kind == "standard":
+            lines.append(f"df[{c}] = (df[{c}] - df[{c}].mean()) / df[{c}].std(ddof=0)")
+        elif kind == "minmax":
+            lines.append(f"df[{c}] = (df[{c}] - df[{c}].min()) / (df[{c}].max() - df[{c}].min())")
+        elif kind == "datetime_parts":
+            name = s["column"]
+            lines += [
+                f"df[{c}] = pd.to_datetime(df[{c}])",
+                f'df["{name}_year"], df["{name}_month"], df["{name}_day"] = df[{c}].dt.year, df[{c}].dt.month, df[{c}].dt.day',
+                f'df["{name}_day_of_week"] = df[{c}].dt.dayofweek  # Monday = 0',
+                f'df["{name}_is_weekend"] = (df["{name}_day_of_week"] >= 5).astype(int)',
+            ]
+        elif kind == "log":
+            lines.append(f'df["{s["column"]}_log"] = np.log(df[{c}])')
+        elif kind == "squared":
+            lines.append(f"df[{p['new_column']!r}] = df[{c}] ** 2")
+        else:
+            lines.append(f"df[{p['new_column']!r}] = df[{c}] * df[{p['other']!r}]")
     return "\n".join(lines)
 
 
@@ -277,6 +333,10 @@ def sections(report: dict) -> list[dict]:
     return result
 
 
+def _minmax(output: dict) -> bool:
+    return any(s["kind"] == "minmax" for s in output["steps"])
+
+
 def citation(tool: str, output: dict, source: dict) -> str:
     place = where(source)
     if tool == "run_full_eda":
@@ -346,6 +406,28 @@ def citation(tool: str, output: dict, source: dict) -> str:
         return (
             f"I counted duplicate rows and missing values in {place} and checked which text "
             "columns are at least 95% numbers or dates. Counts were recomputed with pandas."
+        )
+    if tool == "encode_categorical":
+        return (
+            f"I applied fixed rules to the text columns of {place}: up to 10 distinct values become "
+            "one column each, more become numbered codes in alphabetical order. Columns with gaps are "
+            "left for cleaning first. Nothing changes until you approve steps."
+        )
+    if tool == "scale_numeric":
+        method = (
+            "rescaled to 0-1 (min-max)"
+            if _minmax(output)
+            else "standardised to mean 0 and standard deviation 1"
+        )
+        return (
+            f"I proposed that every numeric column of {place} is {method}. Identifier-like columns are "
+            "switched off, columns with gaps are left for cleaning first. Nothing changes until you approve steps."
+        )
+    if tool == "create_features":
+        return (
+            f"I applied fixed rules to {place}: date parts for date columns, and a log for each "
+            "right-skewed column whose values are all above 0, unless you named the columns. "
+            "Nothing changes until you approve steps."
         )
     if tool == "propose_cleaning_plan":
         return (
@@ -437,6 +519,8 @@ def code(tool: str, output: dict, source: dict) -> str:
             "for column in df.select_dtypes('object'):",
             "    print(df[column].value_counts().head(10))",
         ]
+    elif tool in ("encode_categorical", "scale_numeric", "create_features"):
+        lines += ["print(df.dtypes)", "print(df.nunique())", "print(df.describe().T)"]
     elif tool == "detect_issues":
         lines += ["print(df.duplicated().sum())", "print(df.isna().sum())", "print(df.dtypes)"]
     elif tool == "propose_cleaning_plan":
