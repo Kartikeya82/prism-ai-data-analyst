@@ -76,3 +76,16 @@ def linear_charts(fitted: np.ndarray, residuals: np.ndarray, predictors: int) ->
         qq_chart(residuals, parameters),
         scale_location_chart(fitted, residuals, parameters),
     ]
+
+
+def comparison_chart(models: list[dict], metric: str) -> dict:
+    """Cross-validation score of each model, with its standard deviation as the error bar."""
+    bars = {
+        "type": "bar",
+        "name": metric,
+        "x": [m["name"] for m in models],
+        "y": [m["cv_mean"] for m in models],
+        "error_y": {"type": "data", "array": [m["cv_std"] for m in models]},
+    }
+    label = "Accuracy (higher is better)" if metric == "accuracy" else "RMSE (lower is better)"
+    return _chart("comparison", f"Cross-validation {metric} by model", [bars], "Model", label)

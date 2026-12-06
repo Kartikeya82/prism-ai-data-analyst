@@ -114,3 +114,31 @@ the target and the predictors it names. The user approved the rules (6 Dec 2026)
 - New libraries: scikit-learn, statsmodels, xgboost (`xgboost-cpu` on Linux). The sandbox now caps
   OpenMP, MKL and numexpr threads too; a test fits all three libraries under the 2 GB limit
   (checked in Docker on Linux).
+
+## Week 14: model training and comparison
+
+`compare_models`, `train_classifier`, `train_regressor` (`orchestration/tools/ml_tools.py`,
+`backend/analytics/ml/{problem_detector,trainer,comparator,evaluator}.py`). The user approved the
+planner's decisions (6 Dec 2026).
+- Problem type by rule from the target: yes/no or two values = binary; 3 to 10 text values =
+  multiclass; a number = regression. A number with 3 to 10 whole values is ambiguous and is not
+  guessed: the answer asks for "classify X" or "predict X as a number" (both route without a model).
+  More than 10 classes, dates and one-value targets are refused.
+- Fixed menu, every seed 42: classifiers logistic regression (standardised first so that it
+  converges), random forest (100 trees), XGBoost; regressors linear regression (the plan's menu names
+  only logistic regression, which does not apply to a number), random forest, XGBoost.
+- 5-fold cross-validation, stratified for classifiers (each class needs at least 5 rows), plain for
+  regressors. Score: accuracy, or RMSE. Best = highest accuracy or lowest RMSE; when it is within 0.01
+  of always guessing the most common class (or no better than the mean's RMSE) the answer says so.
+- Held-out evaluation: the best model is refitted on 80 % of the rows and scored on the other 20 %
+  (stratified for classifiers): confusion matrix, accuracy (re-derived from the matrix, must agree
+  within 0.001), ROC AUC (one-vs-rest macro for more than two classes), per-class precision, recall
+  and F1; RMSE, MAE and R-squared for a regressor.
+- `evaluate_model` is the evaluation step inside every run rather than a tool of its own, so the model
+  has one tool to choose. At most 20,000 rows are used, a stratified random sample, and the answer states it. No
+  model is saved; Week 15 refits with the same seeds. The worst case measured (20,000 rows, 29
+  predictors) takes about 30 s of the 60 s limit, most of it the random forest.
+- Verifier: fold figures from the fold scores, the first (cheap) model's five folds replayed with a
+  separate loop, and the held-out figures derived again from a refit with pandas, scikit-learn and
+  ranks (AUC to 1e-6). A chart of cross-validation scores with their standard deviations is drawn and
+  checked. The confusion matrix, ROC curve and residual charts for models are Week 15, as in the plan.

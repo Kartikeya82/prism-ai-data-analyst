@@ -129,6 +129,22 @@ def _regression(output: dict) -> str:
     )
 
 
+def _ml(output: dict) -> str:
+    ev, best = output["evaluation"], output["best"]
+    kind = {
+        "binary": "binary classification",
+        "multiclass": "multiclass classification",
+        "regression": "regression",
+    }[output["problem"]]
+    top = next(m for m in output["models"] if m["name"] == best)
+    if output["metric"] == "rmse":
+        score = f"CV RMSE {top['cv_mean']:.3g} (std {top['cv_std']:.2g}); on held-out rows RMSE {ev['rmse']:.3g}, MAE {ev['mae']:.3g}"
+    else:
+        score = f"CV accuracy {top['cv_mean']:.1%} (std {top['cv_std']:.1%}); on held-out rows accuracy {ev['accuracy']:.1%}, ROC AUC {ev['roc_auc']:.2f}"
+    warn = " It is no better than guessing." if output["no_better_than_baseline"] else ""
+    return f"{kind.capitalize()} of {output['target']}: {best} did best, {score} (n={output['n_used']:,}).{warn}"
+
+
 def _transform_plan(output: dict) -> str:
     steps = output["steps"]
     if not steps:
@@ -154,6 +170,9 @@ WRITERS = {
     "detect_issues": _issues,
     "run_hypothesis_test": _hypothesis,
     "run_regression": _regression,
+    "compare_models": _ml,
+    "train_classifier": _ml,
+    "train_regressor": _ml,
     "propose_cleaning_plan": _plan,
     "encode_categorical": _transform_plan,
     "scale_numeric": _transform_plan,

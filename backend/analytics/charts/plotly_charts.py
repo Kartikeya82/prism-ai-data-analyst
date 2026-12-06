@@ -33,6 +33,7 @@ class Chart(TypedDict):
         "residuals",
         "qq",
         "scale_location",
+        "comparison",
     ]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}

@@ -125,6 +125,39 @@ def _regression(text: str, schema: dict) -> tuple[str, dict] | None:
     return None
 
 
+PREDICT = r"(?:can you |please )?(predict|classify) (.+)"
+MODELS = (
+    r"(?:compare models (?:for|to predict|that predict) (.+)"
+    r"|(?:which|what) model (?:best )?predicts (.+?)(?: best)?"
+    r"|train (?:a |some )?models? to predict (.+))"
+)
+WHETHER = r"(?:can you |please )?predict whether (?:an? |the )?(.+)"
+
+
+def _ml(text: str, schema: dict) -> tuple[str, dict] | None:
+    kinds = ("numeric", "boolean", "categorical")
+    if match := re.fullmatch(MODELS, text):
+        if target := _column(next(g for g in match.groups() if g), schema, kinds):
+            return "compare_models", {"target": target}
+    if match := re.fullmatch(r"(?:can you |please )?predict (.+?) as a number", text):
+        if target := _column(match[1], schema, ("numeric",)):
+            return "compare_models", {"target": target, "task": "regression"}
+    if match := re.fullmatch(PREDICT, text):
+        if target := _column(match[2], schema, kinds):
+            arguments = {"target": target}
+            if match[1] == "classify":
+                arguments["task"] = "classification"
+            return "compare_models", arguments
+    if match := re.fullmatch(WHETHER, text):
+        words = match[1].split()
+        for size in (1, 2, 3):  # the target is the last word or two: "an order will be returned"
+            if len(words) >= size and (
+                target := _column(" ".join(words[-size:]), schema, ("boolean", "categorical"))
+            ):
+                return "compare_models", {"target": target}
+    return None
+
+
 def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
     for tool, pattern, arguments in TRANSFORMS:
         if re.fullmatch(pattern, text):
@@ -152,7 +185,12 @@ def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
 
 def route(question: str, schema: dict) -> tuple[str, dict] | None:
     text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
-    if found := _transform(text, schema) or _hypothesis(text, schema) or _regression(text, schema):
+    if (
+        found := _transform(text, schema)
+        or _hypothesis(text, schema)
+        or _regression(text, schema)
+        or _ml(text, schema)
+    ):
         return found
     for tool, pattern in ROUTES:
         if re.fullmatch(pattern, text):

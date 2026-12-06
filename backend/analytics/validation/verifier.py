@@ -796,3 +796,131 @@ def verify_logistic(frame: pd.DataFrame, output: dict) -> dict:
             (f"{item['class']}.support", item["support"], int(support[i])),
         ]
     return _verdict(checks)
+
+
+def _ml_inputs(frame: pd.DataFrame, output: dict):
+    """The table and target of a model run, rebuilt with pandas, capped and split by the same fixed
+    rules (the cap and the seeds are rules of the method, not figures being checked)."""
+    from backend.analytics.ml import trainer
+
+    rows, X = _refit(frame, output)
+    if output["problem"] == "regression":
+        y = rows[output["target"]].to_numpy(dtype=float)
+    else:
+        y = np.searchsorted(output["classes"], rows[output["target"]].astype(str).to_numpy())
+    X, y, _ = trainer.cap(X, y, output["problem"])
+    return trainer, rows, X, y
+
+
+def _rank_auc(truth: np.ndarray, scores: np.ndarray) -> float:
+    ranks = stats.rankdata(scores)
+    positives = int(truth.sum())
+    return float(
+        (ranks[truth == 1].sum() - positives * (positives + 1) / 2)
+        / (positives * (len(truth) - positives))
+    )
+
+
+def verify_ml(frame: pd.DataFrame, output: dict) -> dict:
+    """Cross-validation figures from the fold scores, and the cheap first model's folds replayed
+    with a hand-written loop; the held-out figures from a refit of the chosen model, with the
+    confusion matrix, per-class figures and AUC derived again by pandas, scikit-learn and ranks."""
+    from sklearn import metrics
+
+    problem = output["problem"]
+    trainer, rows, X, y = _ml_inputs(frame, output)
+    regression = problem == "regression"
+    checks = [("n_used", output["n_used"], len(y))]
+    for item in output["models"]:
+        scores = item["fold_scores"]
+        name = item["name"]
+        checks += [
+            (f"{name}.cv_mean", item["cv_mean"], float(np.mean(scores)), 1e-12),
+            (f"{name}.cv_std", item["cv_std"], float(np.std(scores)), 1e-12),
+            (f"{name}.folds", len(scores), 5),
+        ]
+    first = output["models"][0]
+    replay = []
+    for train, test in trainer.folds(problem).split(X, y):
+        guess = (
+            trainer.make(first["name"], problem).fit(X.iloc[train], y[train]).predict(X.iloc[test])
+        )
+        replay.append(
+            float(np.sqrt(((y[test] - guess) ** 2).mean()))
+            if regression
+            else float((y[test] == guess).mean())
+        )
+    checks += [
+        (f"{first['name']}.fold_{i + 1}", ours, theirs, 1e-9)
+        for i, (ours, theirs) in enumerate(zip(first["fold_scores"], replay))
+    ]
+    best = (min if regression else max)(output["models"], key=lambda m: m["cv_mean"])
+    checks.append(("best_model", output["best"], best["name"]))
+    ev = output["evaluation"]
+    X_train, X_test, y_train, y_test = trainer.holdout(X, y, problem)
+    model = trainer.make(output["best"], problem).fit(X_train, y_train)
+    guess = model.predict(X_test)
+    checks += [("n_train", ev["n_train"], len(y_train)), ("n_test", ev["n_test"], len(y_test))]
+    if regression:
+        checks += [
+            ("rmse", ev["rmse"], float(np.sqrt(metrics.mean_squared_error(y_test, guess))), 1e-9),
+            ("mae", ev["mae"], float(metrics.mean_absolute_error(y_test, guess)), 1e-9),
+            ("r2", ev["r2"], float(metrics.r2_score(y_test, guess)), 1e-9),
+            ("baseline", output["baseline"], float(np.sqrt(((y - y.mean()) ** 2).mean())), 1e-9),
+        ]
+        return _verdict(checks)
+    k = len(output["classes"])
+    table = pd.crosstab(pd.Series(y_test, name="a"), pd.Series(guess, name="b")).reindex(
+        index=range(k), columns=range(k), fill_value=0
+    )
+    checks += [
+        ("confusion_matrix", ev["confusion_matrix"], table.to_numpy().tolist()),
+        (
+            "accuracy",
+            ev["accuracy"],
+            float(np.trace(table.to_numpy()) / table.to_numpy().sum()),
+            1e-9,
+        ),
+        (
+            "accuracy.matches_matrix",
+            abs(ev["accuracy"] - float((y_test == guess).mean())) <= 0.001,
+            True,
+        ),
+        ("baseline", output["baseline"], float(np.bincount(y).max() / len(y)), 1e-12),
+    ]
+    probabilities = model.predict_proba(X_test)
+    if k == 2:
+        auc = _rank_auc(y_test, probabilities[:, 1])
+    else:
+        auc = float(
+            np.mean([_rank_auc((y_test == i).astype(int), probabilities[:, i]) for i in range(k)])
+        )
+    checks.append(("roc_auc", ev["roc_auc"], auc, P_TOLERANCE))
+    precision, recall, f1, support = metrics.precision_recall_fscore_support(
+        y_test, guess, labels=list(range(k)), zero_division=0
+    )
+    for i, item in enumerate(ev["report"]):
+        c = item["class"]
+        checks += [
+            (f"{c}.precision", item["precision"], float(precision[i]), 1e-9),
+            (f"{c}.recall", item["recall"], float(recall[i]), 1e-9),
+            (f"{c}.f1", item["f1"], float(f1[i]), 1e-9),
+            (f"{c}.support", item["support"], int(support[i])),
+        ]
+    return _verdict(checks)
+
+
+def verify_comparison_chart(output: dict, chart: dict) -> dict:
+    """That the bars are the cross-validation means and the error bars their standard deviations."""
+    data = chart["figure"]["data"][0]
+    return _verdict(
+        [
+            (
+                "comparison.models",
+                [html.unescape(x) for x in data["x"]],
+                [m["name"] for m in output["models"]],
+            ),
+            ("comparison.means", data["y"], [m["cv_mean"] for m in output["models"]]),
+            ("comparison.std", data["error_y"]["array"], [m["cv_std"] for m in output["models"]]),
+        ]
+    )

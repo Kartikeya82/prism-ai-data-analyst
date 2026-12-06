@@ -5,6 +5,7 @@ from typing import Callable
 
 from orchestration.tools import cleaning_tools as cleaning
 from orchestration.tools import eda_tools as eda
+from orchestration.tools import ml_tools as ml
 from orchestration.tools import regression_tools as regression
 from orchestration.tools import stats_tools as stats
 from orchestration.tools import transform_tools as transform
@@ -154,3 +155,28 @@ register(
         regression.run_regression,
     )
 )
+
+for _tool in [
+    Tool(
+        "compare_models",
+        "Train and compare the model menu on one target column.",
+        ml.MlInput,
+        ml.MlOutput,
+        ml.compare_models,
+    ),
+    Tool(
+        "train_classifier",
+        "Cross-validate one classifier of the menu.",
+        ml.MlInput,
+        ml.MlOutput,
+        ml.train_classifier,
+    ),
+    Tool(
+        "train_regressor",
+        "Cross-validate one regressor of the menu.",
+        ml.MlInput,
+        ml.MlOutput,
+        ml.train_regressor,
+    ),
+]:
+    register(_tool)

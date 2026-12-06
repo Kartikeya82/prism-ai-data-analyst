@@ -108,6 +108,8 @@ def tables(tool: str, output: dict) -> list[dict]:
         return _hypothesis_tables(output)
     if tool == "run_regression":
         return _regression_tables(output)
+    if tool in ML_TOOLS:
+        return _ml_tables(output)
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -262,6 +264,132 @@ def _regression_tables(output: dict) -> list[dict]:
             )
         )
     return tables
+
+
+ML_TOOLS = ("compare_models", "train_classifier", "train_regressor")
+PROBLEM_NAMES = {
+    "binary": "binary classification",
+    "multiclass": "multiclass classification",
+    "regression": "regression",
+}
+
+
+def _ml_tables(output: dict) -> list[dict]:
+    ev, rmse = output["evaluation"], output["metric"] == "rmse"
+    head = [
+        ["problem type", PROBLEM_NAMES[output["problem"]]],
+        ["sample size", output["n_used"]],
+        ["rows left out (gaps)", output["n_dropped"]],
+        ["rows kept at random (cap 20,000)", output["n_used"] if output["sampled"] else None],
+        [f"{'RMSE' if rmse else 'accuracy'} of always guessing", output["baseline"]],
+        ["best model", output["best"]],
+    ]
+    if rmse:
+        head += [
+            ["RMSE, held-out rows", ev["rmse"]],
+            ["MAE, held-out rows", ev["mae"]],
+            ["R-squared, held-out rows", ev["r2"]],
+        ]
+    else:
+        head += [
+            ["accuracy, held-out rows", ev["accuracy"]],
+            ["ROC AUC, held-out rows", ev["roc_auc"]],
+        ]
+    tables = [
+        _table(["measure", "value"], [row for row in head if row[1] is not None]),
+        _table(
+            ["model", f"CV {'RMSE' if rmse else 'accuracy'}", "std", "time (s)", ""],
+            [
+                [
+                    m["name"],
+                    m["cv_mean"],
+                    m["cv_std"],
+                    m["train_seconds"],
+                    "best" if m["name"] == output["best"] else "",
+                ]
+                for m in output["models"]
+            ],
+            "Cross-validation (5 folds)",
+        ),
+    ]
+    if not rmse:
+        a = output["classes"]
+        tables.append(
+            _table(
+                ["actual \\ predicted", *a],
+                [[name, *row] for name, row in zip(a, ev["confusion_matrix"])],
+                "Confusion matrix (held-out rows)",
+            )
+        )
+        tables.append(
+            _table(
+                ["class", "precision", "recall", "F1", "rows"],
+                [
+                    [r["class"], r["precision"], r["recall"], r["f1"], r["support"]]
+                    for r in ev["report"]
+                ],
+                "Per class (held-out rows)",
+            )
+        )
+    if output["excluded"]:
+        tables.append(
+            _table(
+                ["column", "left out because"],
+                [[e["column"], e["reason"]] for e in output["excluded"]],
+                "Left out",
+            )
+        )
+    return tables
+
+
+def _ml_citation(output: dict, place: str) -> str:
+    rmse = output["metric"] == "rmse"
+    best = next(m for m in output["models"] if m["name"] == output["best"])
+    metric = "RMSE" if rmse else "accuracy"
+    others = [m["name"] for m in output["models"] if m["name"] != output["best"]]
+    text = (
+        f"The target {output['target']} in {place} is a {PROBLEM_NAMES[output['problem']]} problem "
+        "(decided by rule from its values). "
+        f"I selected {output['best']} as the best performer with CV {metric}={best['cv_mean']:.3f} "
+        f"(std={best['cv_std']:.3f}, 5-fold{'' if rmse else ' stratified'} cross-validation)."
+    )
+    if others:
+        text += f" {' and '.join(others)} {'was' if len(others) == 1 else 'were'} also evaluated; see the comparison table."
+    ev = output["evaluation"]
+    text += (
+        f" The held-out figures come from a model fitted on {ev['n_train']:,} rows and scored on "
+        f"the other {ev['n_test']:,} (a fixed 80/20 split)."
+    )
+    text += f" n={output['n_used']:,} rows"
+    text += f" (a random sample of {output['n_rows']:,})" if output["sampled"] else ""
+    text += f"; {output['n_dropped']:,} rows with a gap were left out and nothing was filled in."
+    if output["no_better_than_baseline"]:
+        text += (
+            " Warning: the best model is no better than always guessing"
+            f"{'' if rmse else ' the most common class'} ({output['baseline']:.3f}), so these columns do not predict it."
+        )
+    if output["dropped_rows_warning"]:
+        text += " Warning: " + output["dropped_rows_warning"]
+    return text
+
+
+def _ml_code(output: dict) -> list[str]:
+    rmse = output["metric"] == "rmse"
+    cols = output["columns"]
+    lines = [
+        "from sklearn.model_selection import cross_val_score, train_test_split",
+        "from sklearn.ensemble import RandomForest" + ("Regressor" if rmse else "Classifier"),
+        f"data = df[{[*cols, output['target']]!r}].dropna()",
+        f"X = pd.get_dummies(data[{cols!r}], drop_first=True, dtype=float)",
+        f"y = data[{output['target']!r}]" + ("" if rmse else ".astype(str)"),
+        "model = RandomForest" + ("Regressor" if rmse else "Classifier") + "(100, random_state=42)",
+    ]
+    lines.append(
+        "print(cross_val_score(model, X, y, cv=5, scoring='neg_root_mean_squared_error'))"
+        if rmse
+        else "print(cross_val_score(model, X, y, cv=5, scoring='accuracy'))  # stratified folds"
+    )
+    return lines
 
 
 def _transform_table(output: dict) -> dict:
@@ -674,6 +802,8 @@ def citation(tool: str, output: dict, source: dict) -> str:
         return _hypothesis_citation(output, place)
     if tool == "run_regression":
         return _regression_citation(output, place)
+    if tool in ML_TOOLS:
+        return _ml_citation(output, place)
     if tool == "encode_categorical":
         return (
             f"I applied fixed rules to the text columns of {place}: up to 10 distinct values become "
@@ -751,7 +881,9 @@ def note(output: dict) -> str:
         or output.get("distributions")
     ):
         text += " The normality test results come from scipy alone and are not cross-checked."
-    if "predictors" in output:
+    if "models" in output:
+        text += " The cross-validation folds of the first model were replayed with a separate loop, and the held-out figures were derived again from a refit with pandas, scikit-learn and ranks."
+    elif "predictors" in output:
         text += " The fit comes from statsmodels or scikit-learn; the check refitted it with numpy and statsmodels."
     if "distributions" in output:
         text += " Each section's checks are listed on the page."
@@ -797,6 +929,8 @@ def code(tool: str, output: dict, source: dict) -> str:
         lines += _hypothesis_code(output)
     elif tool == "run_regression":
         lines += _regression_code(output)
+    elif tool in ML_TOOLS:
+        lines += _ml_code(output)
     elif tool in ("encode_categorical", "scale_numeric", "create_features"):
         lines += ["print(df.dtypes)", "print(df.nunique())", "print(df.describe().T)"]
     elif tool == "detect_issues":
