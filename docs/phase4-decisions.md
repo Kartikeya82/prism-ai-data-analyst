@@ -84,3 +84,25 @@ plan and is not built.
   does not publish). Exits non-zero if the broker never answers.
 - Checked by sending 20 events and reading them back with `kafka-console-consumer`.
 - Added packages (user approved): `confluent-kafka`, and `deltalake` for Week 23.
+
+## Week 22: Spark consumer (Docker), Delta table
+
+- Spark runs only in Docker (user's choice, 6 Dec 2026: the host has Java 8 only, and Spark writing
+  Delta on Windows needs Hadoop's winutils). `streaming/Dockerfile` is `apache/spark:4.0.0-python3`
+  with the Kafka and Delta connectors (`spark-sql-kafka-0-10_2.13:4.0.0`, `delta-spark_2.13:4.0.0`)
+  resolved at build time, so running it downloads nothing. `.dockerignore` keeps the build context
+  to the three `streaming/` files.
+- `streaming/kafka_consumer.py`: Structured Streaming from `prism-events`, micro-batches every
+  `BATCH_SECONDS` (default 10, set in `.env` or the shell), appended to a Delta table at
+  `.prism/stream/delta/events`; a checkpoint beside it. `KIND=sensor|transaction` picks the fixed
+  schema (set `STREAM_KIND`); the optional drift columns (`firmware`, `channel`) are in the schema,
+  null until the stream sends them.
+- Each batch also appends one line to `.prism/stream/batches.jsonl`: batch id, time, rows, latency
+  (age of the newest event when the batch finished), whether the batch carried fields the stream is
+  not expected to (`schema_drift`) and their names. The logic is `streaming/batch_stats.py`, pure
+  Python and unit-tested without Spark. Prism reads this file in Week 23 and logs each line to MLflow
+  from the backend (one writer for the MLflow store, none inside the container).
+- Start: `docker compose up -d kafka`, then `docker compose --profile stream up -d consumer`, then
+  the producer. Checked: 30 events with drift after 15, then 100 live events at 5 a second gave
+  batches of 30 (drift flagged), 11, 50 and 39 rows, and 130 rows in the Delta table, read from the
+  host with `deltalake`.

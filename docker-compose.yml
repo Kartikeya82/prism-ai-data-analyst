@@ -26,3 +26,23 @@ services:
       interval: 5s
       timeout: 10s
       retries: 20
+
+  # Spark reads the topic in micro-batches and appends them to a Delta table in .prism/stream.
+  #   docker compose --profile stream up -d consumer
+  consumer:
+    profiles: ["stream"]
+    build:
+      context: .
+      dockerfile: streaming/Dockerfile
+    container_name: prism-consumer
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      TOPIC: prism-events
+      KIND: ${STREAM_KIND:-sensor}
+      BATCH_SECONDS: ${BATCH_SECONDS:-10}
+      DATA_DIR: /data
+    volumes:
+      - ./.prism/stream:/data

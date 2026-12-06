@@ -1,0 +1,5 @@
+*
+!streaming/
+!streaming/__init__.py
+!streaming/batch_stats.py
+!streaming/kafka_consumer.py
