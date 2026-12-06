@@ -77,6 +77,7 @@ def test_a_run_has_parameters_metrics_tags_and_a_plot(store, monkeypatch):
     assert run.data.metrics["r_price__units"] == -0.5
     assert "r_price__cost" not in run.data.metrics  # no spread, no coefficient
     assert run.data.tags["prism.method"] == "spearman"
+    assert run.info.run_name == "show the correlation matrix"
     assert run.data.tags["prism.validation"] == "pass"
     assert run.data.tags["prism.plot_format"] == "png"
     names = {a.path for a in client.list_artifacts(run.info.run_id, "plots")}

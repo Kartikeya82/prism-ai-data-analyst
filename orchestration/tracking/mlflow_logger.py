@@ -143,6 +143,7 @@ def record_batch(line: dict, store: Path | None = None) -> str:
     run = client.create_run(
         _experiment(client, store, STREAM_EXPERIMENT),
         tags={
+            "mlflow.runName": f"batch {line['batch_id']}",
             "prism.batch_id": str(line["batch_id"]),
             "prism.schema_drift": str(line["schema_drift"]).lower(),
             "prism.new_fields": ",".join(line["new_fields"]),
@@ -165,7 +166,13 @@ def record(final: dict, store: Path | None = None) -> str:
     store.mkdir(parents=True, exist_ok=True)
     client = MlflowClient(tracking_uri=uri(store))
     experiment = _experiment(client, store, EXPERIMENT)
-    run = client.create_run(experiment, tags={f"prism.{k}": v for k, v in tags.items()})
+    run = client.create_run(
+        experiment,
+        tags={
+            **{f"prism.{k}": v for k, v in tags.items()},
+            "mlflow.runName": params["query"][:80],  # the page lists runs by name
+        },
+    )
     run_id = run.info.run_id
     for name, value in params.items():
         client.log_param(run_id, name, value)
