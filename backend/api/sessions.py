@@ -67,7 +67,7 @@ def message(session_id: str, request: MessageRequest):
             raise HTTPException(404, DATABASE_GONE)
         schema = session["schema"]
     last = session.get("last")
-    if last and why.asks_why(request.message):
+    if last and why.asks_why(request.message, [c["name"] for c in schema["columns"]]):
         return why.explain(last)
     try:
         response = graph.run(

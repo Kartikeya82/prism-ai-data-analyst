@@ -307,3 +307,21 @@ def test_why_after_a_full_eda_explains_the_correlation_method(model, session, qu
     assert model.calls == []
     assert "Spearman correlation for every pair because" in body["finding"]
     assert body["finding_by_rule"] is False and body["sections"] is None
+
+
+@pytest.mark.parametrize("question", ["you used spearman or pearson", "was it Spearman?"])
+def test_a_bare_method_name_asks_about_the_last_answer(model, session, question):
+    ask(session, "what columns are most correlated?")
+
+    body = ask(session, question).json()
+
+    assert model.calls == [] and "Spearman correlation" in body["finding"]
+
+
+def test_a_method_name_with_a_column_is_still_a_data_question(model, session):
+    ask(session, "what columns are most correlated?")
+    model.tool = ("compute_correlation", {"x": "units_sold", "y": "revenue"})
+
+    body = ask(session, "pearson correlation of units_sold and revenue").json()
+
+    assert body["tool"] == "compute_correlation"

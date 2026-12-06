@@ -22,10 +22,17 @@ def _misspelt(question: str) -> bool:
     )
 
 
-def asks_why(question: str) -> bool:
-    return bool(
-        ASKS_WHY.search(question) and (NAMES_METHOD.search(question) or _misspelt(question))
-    )
+METHOD_NAMES = re.compile(r"\b(pearson|spearman|iqr|z[- ]?scores?)\b", re.IGNORECASE)
+
+
+def asks_why(question: str, columns: list[str] = ()) -> bool:
+    """A "why" about the method, or a bare question that names a method and no column of the
+    data ("you used spearman or pearson"): those ask about the last answer, not about the data."""
+    if ASKS_WHY.search(question) and (NAMES_METHOD.search(question) or _misspelt(question)):
+        return True
+    text = re.sub(r"[\s_]+", " ", question.lower())
+    named = any(re.sub(r"[\s_]+", " ", name.lower()) in text for name in columns)
+    return bool(METHOD_NAMES.search(question)) and not named
 
 
 def explain(last: dict) -> dict:
