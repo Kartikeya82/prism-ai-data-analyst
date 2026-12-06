@@ -49,6 +49,8 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 - Tier 3 (explanation): `openai/gpt-oss-120b` on Groq (user's choice, 6 Dec 2026, after Gemini's
   free tier proved to allow 20 requests a day). `gemini-3.6-flash` remains an option.
 - Tier 2 (tool selection): `openai/gpt-oss-120b` on Groq.
+- Groq limits for `openai/gpt-oss-120b`, from the account's limits page (6 Dec 2026): 30 requests
+  a minute, 1,000 a day, 8,000 tokens a minute, 200,000 a day. Both tiers share them.
 - OpenRouter is also available as a provider; select it in `.env`. Free models only (names
   ending in `:free`), by the user's instruction; the code refuses others.
 - All providers are called with the `openai` SDK on their OpenAI-compatible endpoints.
@@ -71,7 +73,6 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 | Issue | Affects |
 |---|---|
 | Gemini free tier allows 20 `gemini-3.6-flash` requests per day (seen 6 Dec 2026). Beyond that, answers show no worded finding. No longer the default. | If Tier 3 is moved back |
-| Groq free-tier limits: not yet confirmed on the account. If Groq is not free, use `gemini-3.6-flash` for both tiers. | Week 4 |
 | "5-fold stratified cross-validation" does not apply to regression targets. | Week 14 |
 | "Section 11 of the master plan" (demo flows) and the "4 test categories" are not defined in the plan. The master plan is not in this folder. | Week 18 |
 
