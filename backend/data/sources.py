@@ -110,6 +110,26 @@ def record_arrival(
     return found
 
 
+def latest(source_id: str) -> dict | None:
+    """The most recent event of a source, with its columns decoded."""
+    with closing(_connect()) as connection:
+        row = connection.execute(
+            "SELECT * FROM source_events WHERE source_id = ? ORDER BY id DESC LIMIT 1", (source_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    return {**dict(row), "columns": json.loads(row["columns"]) if row["columns"] else None}
+
+
+def touch(event_id: int, rows: int | None = None) -> None:
+    """The same thing arrived again: only the time (and row count) change."""
+    with closing(_connect()) as connection, connection:
+        connection.execute(
+            "UPDATE source_events SET at = ?, rows = COALESCE(?, rows) WHERE id = ?",
+            (_now(), rows, event_id),
+        )
+
+
 def record_error(source_id: str, name: str, error: str) -> None:
     with closing(_connect()) as connection, connection:
         connection.execute(

@@ -37,6 +37,14 @@ def add(dataset_id: str, name: str, path: Path, schema: DatasetSchema) -> None:
         )
 
 
+def update_schema(dataset_id: str, schema: DatasetSchema) -> None:
+    """A dataset whose file was replaced in place, such as a polled API's latest snapshot."""
+    with closing(_connect()) as connection, connection:
+        connection.execute(
+            "UPDATE datasets SET schema = ? WHERE id = ?", (json.dumps(schema), dataset_id)
+        )
+
+
 def get(dataset_id: str) -> DatasetRecord | None:
     with closing(_connect()) as connection:
         row = connection.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()

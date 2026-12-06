@@ -16,6 +16,7 @@ function Changes({ diff }: { diff: Diff | null }) {
   if (!added.length && !removed.length && !changed.length) return <span className="text-muted">Same columns as before</span>
   return (
     <span>
+      <strong>Columns changed.</strong>
       {added.length > 0 && <span> Added: {added.join(', ')}.</span>}
       {removed.length > 0 && <span> Removed: {removed.join(', ')}.</span>}
       {changed.map((c) => (
@@ -33,6 +34,8 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
   const [sources, setSources] = useState<Source[]>([])
   const [arrivals, setArrivals] = useState<Record<string, Arrival[]>>({})
   const [path, setPath] = useState('')
+  const [url, setUrl] = useState('')
+  const [interval, setInterval_] = useState(60)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -69,6 +72,20 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
       setBusy(false)
     }
   }
+  const poll = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await postJson('/sources/api', { url, interval })
+      setUrl('')
+      await load()
+    } catch (failure) {
+      setError((failure as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
   const stop = async (id: string) => {
     await request(`/sources/${id}`, { method: 'DELETE' }).catch(() => null)
     load()
@@ -96,14 +113,37 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
           Watch this folder
         </button>
       </form>
+      <p className="mt-4 text-xs text-muted">Or give the address of a JSON API. Prism reads it on a schedule with a plain GET, sends no login, and keeps the data on this computer.</p>
+      <form onSubmit={poll} className="mt-2 grid gap-2">
+        <label className="grid gap-1">
+          <span className="sr-only">API address</span>
+          <input required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/api/orders" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-xs" />
+        </label>
+        <label className="grid gap-1">
+          <span className="text-xs font-semibold text-muted">Read it every</span>
+          <select value={interval} onChange={(e) => setInterval_(Number(e.target.value))} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 text-sm">
+            {[10, 30, 60, 300, 3600].map((s) => (
+              <option key={s} value={s}>
+                {s < 60 ? `${s} seconds` : s < 3600 ? `${s / 60} ${s === 60 ? 'minute' : 'minutes'}` : '1 hour'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg border border-line bg-card px-3 font-semibold hover:border-accent disabled:cursor-wait disabled:opacity-60">
+          Poll this address
+        </button>
+      </form>
       {error && <ErrorCard title="That did not work" message={error} />}
 
       <ul className="mt-3 grid gap-3">
         {sources.map((source) => (
           <li key={source.id} className="rounded-lg border border-line bg-soft p-2">
             <div className="flex items-start gap-2">
-              <p className="min-w-0 flex-1 break-all font-mono text-xs">{source.target}</p>
-              <button type="button" onClick={() => stop(source.id)} aria-label={`Stop watching ${source.target}`} className="min-h-8 shrink-0 cursor-pointer rounded px-2 text-xs text-muted hover:text-ink">
+              <p className="min-w-0 flex-1 break-all font-mono text-xs">
+                {source.target}
+                {source.interval && <span className="block font-sans text-muted">every {source.interval} seconds</span>}
+              </p>
+              <button type="button" onClick={() => stop(source.id)} aria-label={`Stop ${source.kind === 'api' ? 'polling' : 'watching'} ${source.target}`} className="min-h-8 shrink-0 cursor-pointer rounded px-2 text-xs text-muted hover:text-ink">
                 Stop
               </button>
             </div>

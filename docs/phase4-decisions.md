@@ -54,3 +54,19 @@ plan and is not built.
   deletes its history, not the datasets that came from it.
 - UI: "Live sources" in the left rail; the list refreshes every 5 seconds; "Ask about this file"
   opens a chat on it. `GET /datasets/{id}` was added for that.
+
+## Week 20: REST API polling (the first outgoing request; approved by the user, 6 Dec 2026)
+
+- `backend/data/api_poller.py`, `POST /sources/api {url, interval}`. The user nominates the address;
+  Prism polls only that. Limits, all in code and tested: GET only; no login, cookies or body; no
+  redirects; https, or http to this computer only; no user name in the address; 10 second timeout;
+  answer capped at 50 MB; interval 10 seconds to 24 hours. Nothing is sent but the GET, and what
+  comes back is stored only in `.prism`. This is the one exception to "nothing leaves the machine".
+- The JSON becomes a table: a list of records, or the first list of records inside an object
+  (`pandas.json_normalize`; nested lists and objects stay as text). One dataset per schema version:
+  the same columns replace the dataset's file in place (no pile of snapshots); different columns
+  make a new dataset and an event that shows "Columns changed" with what was added, removed or
+  retyped.
+- A problem (unreachable, error status, not JSON, not records) is an event in the list; the same
+  problem again only refreshes its time. Polling resumes after a restart.
+- A nominated address that points at an internal machine is allowed: the user typed it.
