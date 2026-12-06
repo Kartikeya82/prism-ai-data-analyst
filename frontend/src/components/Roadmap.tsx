@@ -1,11 +1,8 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react'
-
-// Raise this as weeks pass their check; the bar fills to match.
-export const WEEKS_BUILT = 9
+import { useEffect, useRef } from 'react'
 
 type Phase = { name: string; goal: string; summary: string; weeks: [string, string][] }
 
-const PHASES: Phase[] = [
+const DETAILS: Phase[] = [
   {
     name: 'Foundation',
     goal: '“show me total revenue by region”',
@@ -55,98 +52,83 @@ const PHASES: Phase[] = [
   },
 ]
 
-const TOTAL = PHASES.reduce((sum, phase) => sum + phase.weeks.length, 0)
-const first = (p: number) => PHASES.slice(0, p).reduce((sum, phase) => sum + phase.weeks.length, 0)
+const TOTAL = DETAILS.reduce((sum, phase) => sum + phase.weeks.length, 0)
+const before = (p: number) => DETAILS.slice(0, p).reduce((sum, phase) => sum + phase.weeks.length, 0)
 
-export function Roadmap() {
-  const [open, setOpen] = useState<number | null>(null)
-  const panel = useId()
+// A glass panel for one phase. Its bar shows how much of the plan is behind the phase being
+// viewed, so it fills going forward and drains going back.
+export function PhaseDialog({ phase: p, open, built, onPhase, onClose }: { phase: number; open: boolean; built: number; onPhase: (p: number) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const detail = DETAILS[p]
 
   useEffect(() => {
-    const close = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(null)
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [])
+    const element = dialog.current
+    if (!element) return
+    if (open && !element.open) element.showModal()
+    if (!open && element.open) element.close()
+  }, [open])
 
-  const percent = Math.round((100 * WEEKS_BUILT) / TOTAL)
+  const reach = before(p) + detail.weeks.length
+  const percent = Math.round((100 * reach) / TOTAL)
   return (
-    <div className="relative mt-14">
-      {/* Something for the glass to blur: a soft light behind the built part of the bar. */}
-      <div aria-hidden className="pointer-events-none absolute -top-6 left-0 h-[26rem] rounded-full bg-accent opacity-25 blur-3xl" style={{ width: `${percent}%` }} />
-      <p className="relative mb-4 flex items-baseline justify-between gap-4 text-sm text-muted">
-        <span>
-          <strong className="font-display text-3xl text-ink">{percent}%</strong> built: {WEEKS_BUILT} of {TOTAL} weeks
-        </span>
-        <span>Select a phase for what it covers</span>
-      </p>
-      <div className="relative flex gap-2" role="group" aria-label="Phases">
-        {PHASES.map((phase, p) => {
-          const built = Math.min(Math.max(WEEKS_BUILT - first(p), 0), phase.weeks.length)
-          const share = built / phase.weeks.length
-          const label = share === 1 ? 'built' : share === 0 ? 'not started' : 'in progress'
-          return (
-            <button
-              key={phase.name}
-              type="button"
-              aria-expanded={open === p}
-              aria-controls={panel}
-              onClick={() => setOpen(open === p ? null : p)}
-              style={{ flex: phase.weeks.length, '--i': p } as CSSProperties}
-              className="roadmap-phase group min-w-0 cursor-pointer text-left"
-            >
-              <span className="mb-2 flex items-baseline gap-2 text-sm">
-                <span className="font-display text-xl text-accent">{p + 1}</span>
-                <span className="truncate font-semibold">{phase.name}</span>
-              </span>
-              <span className="glass-track relative block h-4 overflow-hidden rounded-full">
-                <span className="phase-fill absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${share * 100}%` }} />
-              </span>
-              <span className="mt-2 block text-xs text-muted">
-                {label}, {built} of {phase.weeks.length} weeks
-              </span>
-            </button>
-          )
-        })}
-      </div>
+    <dialog
+      ref={dialog}
+      aria-labelledby="phase-title"
+      onClose={onClose}
+      onClick={(event) => event.target === dialog.current && onClose()}
+      className="glass-dialog m-auto w-[min(46rem,calc(100vw-2rem))] rounded-3xl p-0 text-ink"
+    >
+      <div className="p-6 sm:p-9">
+        <div className="flex items-baseline justify-between gap-4 text-sm text-muted">
+          <span>
+            Phase {p + 1} of {DETAILS.length}
+          </span>
+          <span>
+            Weeks {before(p) + 1} to {reach}
+          </span>
+        </div>
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Plan covered up to this phase" className="glass-track mt-3 h-4 overflow-hidden rounded-full">
+          <div className="dialog-fill h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          {percent}% of the plan is covered up to the end of this phase; {Math.min(Math.max(built - before(p), 0), detail.weeks.length)} of its {detail.weeks.length} weeks are built.
+        </p>
 
-      <div id={panel} className="glass-drawer" data-open={open !== null} role="region" aria-label="What the phase covers">
-        <div className="overflow-hidden">
-          {open !== null && (
-            <div className="glass mt-6 rounded-2xl p-6 sm:p-8">
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h3 className="text-2xl font-semibold tracking-tight">
-                  Phase {open + 1}: {PHASES[open].name}
-                </h3>
-                <span className="text-sm text-muted">
-                  Weeks {first(open) + 1} to {first(open) + PHASES[open].weeks.length}
+        <h3 id="phase-title" className="mt-7 text-3xl font-semibold tracking-tight">
+          {detail.name}
+        </h3>
+        <p className="mt-2 max-w-[60ch] text-muted">{detail.summary}</p>
+        <p className="mt-3 font-mono text-[0.8125rem]">{detail.goal}</p>
+        <ol className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+          {detail.weeks.map(([title, text], w) => {
+            const done = before(p) + w < built
+            return (
+              <li key={title} className="flex gap-3">
+                <span aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${done ? 'bg-accent' : 'border border-muted'}`} />
+                <span>
+                  <span className="font-semibold">
+                    Week {before(p) + w + 1}: {title}
+                  </span>
+                  <span className="sr-only">{done ? ' (built)' : ' (planned)'}</span>
+                  <span className="block text-sm text-muted">{text}</span>
                 </span>
-              </div>
-              <p className="mt-2 max-w-[60ch] text-muted">{PHASES[open].summary}</p>
-              <p className="mt-3 font-mono text-[0.8125rem]">{PHASES[open].goal}</p>
-              <ol className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2">
-                {PHASES[open].weeks.map(([title, text], w) => {
-                  const done = first(open) + w < WEEKS_BUILT
-                  return (
-                    <li key={title} className="flex gap-3">
-                      <span aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${done ? 'bg-accent' : 'border border-muted'}`} />
-                      <span>
-                        <span className="font-semibold">
-                          Week {first(open) + w + 1}: {title}
-                        </span>
-                        <span className="sr-only">{done ? ' (built)' : ' (planned)'}</span>
-                        <span className="block text-sm text-muted">{text}</span>
-                      </span>
-                    </li>
-                  )
-                })}
-              </ol>
-              <button type="button" onClick={() => setOpen(null)} className="mt-6 cursor-pointer text-sm font-semibold text-accent underline underline-offset-4">
-                Close
-              </button>
-            </div>
-          )}
+              </li>
+            )
+          })}
+        </ol>
+
+        <div className="mt-8 flex items-center justify-between gap-3">
+          <button type="button" disabled={p === 0} onClick={() => onPhase(p - 1)} className="glass-button min-h-11 cursor-pointer rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+            Previous
+          </button>
+          <button type="button" onClick={onClose} className="cursor-pointer text-sm font-semibold text-accent underline underline-offset-4">
+            Close
+          </button>
+          <button type="button" disabled={p === DETAILS.length - 1} onClick={() => onPhase(p + 1)} className="glass-button min-h-11 cursor-pointer rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+            Next
+          </button>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
