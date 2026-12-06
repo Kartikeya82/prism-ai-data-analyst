@@ -211,7 +211,7 @@ export default function Landing() {
             <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:items-stretch">
               <ol className="lg:col-span-5">
                 {PHASES.map((phase, i) => (
-                  <li key={phase.name} data-anim style={step(i)} className="border-t border-line">
+                  <li key={phase.name} data-anim style={step(i)} className="py-1">
                     <button
                       type="button"
                       onMouseEnter={() => setHover(i)}
@@ -220,7 +220,7 @@ export default function Landing() {
                       onBlur={() => setHover(null)}
                       onClick={() => setPinned(pinned === i ? null : i)}
                       aria-pressed={pinned === i}
-                      className="row-hover flex w-full cursor-pointer gap-5 py-6 text-left"
+                      className="phase-card flex w-full cursor-pointer gap-5 rounded-2xl px-5 py-6 text-left"
                     >
                       <span className="font-display text-4xl leading-none text-accent">{i + 1}</span>
                       <span>

@@ -1,3 +1,4 @@
+import { ConnectionForm } from './ConnectionForm'
 import { FileUpload, type Dataset } from './FileUpload'
 
 // `key` is where the opening's rays land.
@@ -15,6 +16,7 @@ export function EmptyWorkspace({ onLoad }: { onLoad: (dataset: Dataset) => void 
         <h2 className="text-center text-lg font-semibold">Load a file, then ask about it.</h2>
         <div className="mx-auto max-w-xs">
           <FileUpload again={false} onLoad={onLoad} />
+          <ConnectionForm onOpen={onLoad} />
         </div>
       </div>
       {/* Kept low, clear of the opening's prism, so its rays fan down to them. */}

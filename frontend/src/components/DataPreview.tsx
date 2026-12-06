@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { fileSize } from '../format'
 import { DataTable } from './DataTable'
 import type { Dataset } from './FileUpload'
+import { SchemaTable } from './SchemaTable'
 
 const count = new Intl.NumberFormat('en-US')
 
@@ -35,6 +36,13 @@ export function DataPreview({ dataset, children }: { dataset: Dataset; children?
           </div>
         ))}
       </dl>
+
+      <details className="card mt-3 p-5">
+        <summary className="cursor-pointer text-lg font-semibold">Columns ({schema.columns.length})</summary>
+        <div className="mt-3">
+          <SchemaTable schema={schema} />
+        </div>
+      </details>
 
       <section className="card mt-3 min-w-0 p-5" aria-labelledby="preview-heading">
         <h3 id="preview-heading" className="text-lg font-semibold">

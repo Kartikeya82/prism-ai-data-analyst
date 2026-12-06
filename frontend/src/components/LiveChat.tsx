@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { postJson } from '../api'
-import type { Answer } from './AnswerView'
+import type { Turn } from '../chats'
 import { ChatShell, UserBubble, ReplyBubble } from './ChatShell'
 import { ErrorCard } from './ErrorCard'
 import type { Dataset } from './FileUpload'
 
-type Turn = { question: string; finding?: string; error?: string }
+// One backend conversation per chat, so that a chat reopened later carries on where it was.
+const sessions = new Map<string, string>()
 
 // The real conversation about one loaded file or database table. It is remounted when that changes.
-export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (answer: Answer) => void }) {
+export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string; dataset?: Dataset; turns: Turn[]; onTurns: (update: (before: Turn[]) => Turn[]) => void }) {
   const database = dataset?.database
   const about = database ? 'this table' : 'your file'
   const source = database ? `Answering from the table ${database.table} in ${database.name} (SQLite, read-only)` : dataset && `Answering from the file ${dataset.name}`
-  const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  const session = useRef<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -25,20 +24,19 @@ export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (
   const send = async (event: FormEvent) => {
     event.preventDefault()
     const question = text.trim()
-    if (!question || busy || !dataset) return
+    if (!question || busy || !dataset || !chatId) return
     setBusy(true)
     setText('')
-    setTurns((before) => [...before, { question }])
-    const settle = (turn: Turn) => setTurns((before) => [...before.slice(0, -1), turn])
+    onTurns((before) => [...before, { question }])
+    const settle = (turn: Turn) => onTurns((before) => [...before.slice(0, -1), turn])
     try {
       const body = database ? { database: database.path, table: database.table } : { dataset_id: dataset.dataset_id }
-      session.current ??= (await postJson('/sessions', body)).session_id as string
-      const response = await postJson(`/sessions/${session.current}/message`, { message: question })
-      settle({ question, finding: response.finding })
-      onAnswer({ ...response, question })
+      if (!sessions.has(chatId)) sessions.set(chatId, (await postJson('/sessions', body)).session_id as string)
+      const response = await postJson(`/sessions/${sessions.get(chatId)}/message`, { message: question })
+      settle({ question, finding: response.finding, answer: { ...response, question } })
     } catch (failure) {
       const { message, status } = failure as Error & { status?: number }
-      if (status === 404) session.current = null
+      if (status === 404) sessions.delete(chatId)
       settle({ question, error: message })
       setText(question) // kept, so that it can be sent again
     } finally {
