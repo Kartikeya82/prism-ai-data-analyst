@@ -98,9 +98,14 @@ User choices: queries run on Prism's own typed reading of the file; the citation
 only when the query has one; the backend refuses other websites and unknown host names.
 Questions on one SQLite table (an addition to Phase 1, approved 6 Dec 2026): read live and
 read-only, binary columns left out, no size limit beyond the time limit (user's choices).
-Push only when the user says so; ask first. Phase 2 and later are not approved.
+Phase 2 Week 6 (approved 6 Dec 2026) is built: `describe_dataset` and `detect_outliers`, each
+checked by an independent verifier; not yet reachable from the chat or screen (Week 7 on). The
+user agreed the interface (`orchestration/tools/eda_tools.py`) and chose: IQR unless code rules
+pick Z-score, never a model; numpy computes and pandas and scipy verify; the Week 9
+`ValidationResult` is used from now. Push only when the user says so; ask first. Weeks 7 on are
+not approved. Define each later tool's interface and agree it before computing.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 
-Provisional until designed: EDA tool schemas and test targets (Week 6), the session and message
+Provisional until designed: the Week 7 tool schemas and test targets, the session and message
 payloads in the acceptance test (Week 4). Responses have four sections, including validation.

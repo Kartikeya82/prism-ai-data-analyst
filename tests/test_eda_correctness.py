@@ -1,6 +1,6 @@
 """Correctness targets for the Phase 2 EDA engine, written before the engine.
 
-Function names and return shapes are provisional until the Week 6 interface design.
+The Week 7 function names and return shapes are provisional until their interface is designed.
 """
 
 import pytest
@@ -24,7 +24,6 @@ def test_fixture_distribution():
     assert shares == pytest.approx({"a": 0.5, "b": 0.3, "c": 0.2})
 
 
-@PHASE_2
 def test_describe_dataset_means():
     from backend.analytics.eda.describe import describe_dataset
 

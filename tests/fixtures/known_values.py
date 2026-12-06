@@ -23,3 +23,8 @@ def known_pearson() -> pd.DataFrame:
 def known_distribution() -> pd.DataFrame:
     """Classes: a = 50%, b = 30%, c = 20%."""
     return pd.DataFrame({"label": ["a"] * 5 + ["b"] * 3 + ["c"] * 2})
+
+
+def known_outliers() -> pd.DataFrame:
+    """One outlier by either method: 1000, at row 20. The empty first row still counts."""
+    return pd.DataFrame({"x": [np.nan, *range(1, 20), 1000]})

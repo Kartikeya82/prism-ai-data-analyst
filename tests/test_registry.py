@@ -24,7 +24,7 @@ def test_tool_satisfies_interface(name):
     assert is_typeddict(tool.output_schema)
 
 
-@pytest.mark.parametrize("name", [n for n in TOOLS if n != "run_sql_query"])
+@pytest.mark.parametrize("name", ["compute_correlation", "analyse_categorical"])
 def test_unbuilt_tool_says_so(name):
     with pytest.raises(NotImplementedError):
         TOOLS[name].fn({})

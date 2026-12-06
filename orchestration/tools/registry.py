@@ -3,6 +3,14 @@
 from dataclasses import dataclass
 from typing import Callable, TypedDict
 
+from orchestration.tools.eda_tools import (
+    DescribeDatasetOutput,
+    DetectOutliersInput,
+    DetectOutliersOutput,
+    SourceInput,
+    describe_dataset,
+    detect_outliers,
+)
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
 
@@ -24,11 +32,7 @@ def register(tool: Tool) -> None:
     TOOLS[tool.name] = tool
 
 
-# The EDA schemas below are provisional until the interface is designed in Week 6.
-class DatasetInput(TypedDict):
-    dataset_id: str
-
-
+# The schemas below are provisional until their tools are designed in Week 7.
 class ColumnsInput(TypedDict):
     dataset_id: str
     columns: list
@@ -52,9 +56,26 @@ register(
     )
 )
 
+register(
+    Tool(
+        "describe_dataset",
+        "Descriptive statistics per column.",
+        SourceInput,
+        DescribeDatasetOutput,
+        describe_dataset,
+    )
+)
+register(
+    Tool(
+        "detect_outliers",
+        "Find outliers in numeric columns.",
+        DetectOutliersInput,
+        DetectOutliersOutput,
+        detect_outliers,
+    )
+)
+
 for _name, _description, _input, _output in [
-    ("describe_dataset", "Descriptive statistics per column.", DatasetInput, ResultOutput),
-    ("detect_outliers", "Find outliers in numeric columns.", ColumnsInput, ResultOutput),
     ("compute_correlation", "Correlation between two columns.", ColumnsInput, ResultOutput),
     ("analyse_categorical", "Value counts for categorical columns.", ColumnsInput, ResultOutput),
 ]:
