@@ -216,14 +216,6 @@ export function PhasePanel({
 const ROAD =
   "M70 30 C 300 30, 330 120, 200 165 S 30 225, 140 285 S 330 350, 250 400";
 const SVG = "http://www.w3.org/2000/svg";
-// A ring of the panel's colour round the words, so that the dotted line never runs through them.
-const halo: CSSProperties = {
-  paintOrder: "stroke",
-  stroke: "var(--color-card)",
-  strokeWidth: 5,
-  strokeLinejoin: "round",
-};
-
 function RoutePath({ lit }: { lit: number }) {
   const total = phaseEnd(DETAILS.length - 1);
   const road = useMemo(() => {
@@ -312,26 +304,29 @@ function RoutePath({ lit }: { lit: number }) {
               >
                 {p + 1}
               </text>
-              <text
-                x={spot.x + (left ? -26 : 26)}
-                y={spot.y - 2}
-                textAnchor={left ? "end" : "start"}
-                className="fill-ink text-[14px] font-semibold"
-                style={halo}
+              <foreignObject
+                x={left ? spot.x - 26 - 150 : spot.x + 26}
+                y={spot.y - 24}
+                width="150"
+                height="64"
+                style={{ overflow: "visible" }}
               >
-                Phase {p + 1}
-              </text>
-              <text
-                x={spot.x + (left ? -26 : 26)}
-                y={spot.y + 14}
-                textAnchor={left ? "end" : "start"}
-                className="fill-muted text-[12px]"
-                style={halo}
-              >
-                {phase.name.length > 22
-                  ? `${phase.name.slice(0, 21)}…`
-                  : phase.name}
-              </text>
+                <div
+                  className={`flex ${left ? "justify-end text-right" : "justify-start text-left"}`}
+                >
+                  <div
+                    className="road-label"
+                    style={{ "--p": p } as CSSProperties}
+                  >
+                    <span className="block text-[14px] leading-tight font-semibold text-ink">
+                      Phase {p + 1}
+                    </span>
+                    <span className="mt-0.5 block text-[12px] leading-snug text-muted">
+                      {phase.name}
+                    </span>
+                  </div>
+                </div>
+              </foreignObject>
             </g>
           );
         })}

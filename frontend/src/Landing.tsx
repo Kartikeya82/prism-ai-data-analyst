@@ -138,7 +138,9 @@ export default function Landing() {
               {LIVE.map((source, column) => (
                 <div key={source.name} data-anim style={step(column * 2 + 2)}>
                   <h3 className="font-display text-2xl">{source.name}</h3>
-                  <ol className="mt-6 grid gap-5 border-l border-line">
+                  <div className="relative mt-6">
+                  <span className="dots-v absolute inset-y-0 -left-0.5 [--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]" aria-hidden />
+                  <ol className="grid gap-5">
                     {source.steps.map((text, n) => (
                       <li key={text} className="flow-step relative pl-6 leading-relaxed text-muted" style={{ '--n': n, '--c': column } as CSSProperties}>
                         <span className="flow-dot absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
@@ -146,6 +148,7 @@ export default function Landing() {
                       </li>
                     ))}
                   </ol>
+                  </div>
                   <p className="mt-6 border-t border-line pt-4 text-sm text-muted">{source.limit}</p>
                 </div>
               ))}
