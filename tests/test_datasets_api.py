@@ -117,3 +117,10 @@ def test_upload_and_preview_make_no_network_calls(monkeypatch):
         preview = offline.get(f"/datasets/{response.json()['dataset_id']}/preview")
         assert preview.status_code == 200
         monkeypatch.undo()
+
+
+def test_one_dataset_is_described_by_its_id():
+    made = upload("small.csv", b"a,b\n1,x\n2,y\n").json()
+    got = client.get(f"/datasets/{made['dataset_id']}")
+    assert got.status_code == 200 and got.json() == made
+    assert client.get("/datasets/nope").status_code == 404

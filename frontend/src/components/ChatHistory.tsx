@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import type { Summary } from '../chats'
 
 const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // The left rail of the workspace: earlier conversations, kept by the backend on this computer.
-export function ChatHistory({ chats, activeId, query, onQuery, onSelect, onDelete }: { chats: Summary[]; activeId: string | null; query: string; onQuery: (text: string) => void; onSelect: (id: string | null) => void; onDelete: (id: string) => void }) {
+export function ChatHistory({ chats, activeId, query, onQuery, onSelect, onDelete, children }: { chats: Summary[]; activeId: string | null; query: string; onQuery: (text: string) => void; onSelect: (id: string | null) => void; onDelete: (id: string) => void; children?: ReactNode }) {
   return (
     <aside aria-labelledby="chats-heading" className="flex flex-col p-2 lg:order-first lg:min-h-0 lg:overflow-y-auto">
       <h2 id="chats-heading" className="font-semibold">
@@ -35,6 +36,7 @@ export function ChatHistory({ chats, activeId, query, onQuery, onSelect, onDelet
         ))}
       </ul>
       <p className="mt-3 text-xs text-muted">{chats.length ? 'Kept on this computer, in the .prism folder.' : query ? 'No chat matches.' : 'Your chats appear here once you ask a question.'}</p>
+      {children}
     </aside>
   )
 }

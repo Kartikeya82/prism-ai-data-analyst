@@ -73,6 +73,14 @@ async def upload(request: Request):
     return {"dataset_id": dataset_id, "name": name, "schema": schema}
 
 
+@router.get("/{dataset_id}")
+def one(dataset_id: str):
+    record = registry.get(dataset_id)
+    if record is None:
+        raise HTTPException(404, "That dataset is not here. Load the file again.")
+    return {"dataset_id": record["id"], "name": record["name"], "schema": record["schema"]}
+
+
 @router.get("/{dataset_id}/preview")
 def preview(dataset_id: str):
     record = registry.get(dataset_id)

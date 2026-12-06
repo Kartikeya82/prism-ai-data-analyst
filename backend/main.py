@@ -1,5 +1,7 @@
 """Backend entry point. From the repository root: uvicorn backend.main:app --reload"""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -13,11 +15,21 @@ from backend.api.models import router as models_router
 from backend.api.reports import router as reports_router
 from backend.api.runs import router as runs_router
 from backend.api.sessions import router as sessions_router
+from backend.api.sources import router as sources_router
+from backend.data import folder_watcher
 
 # The Vite dev and preview servers, under both spellings.
 ORIGINS = [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 4173)]
 
-app = FastAPI(title="Prism")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    folder_watcher.restore()
+    yield
+    folder_watcher.stop_all()
+
+
+app = FastAPI(title="Prism", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -42,3 +54,4 @@ app.include_router(reports_router)
 app.include_router(chats_router)
 app.include_router(models_router)
 app.include_router(runs_router)
+app.include_router(sources_router)

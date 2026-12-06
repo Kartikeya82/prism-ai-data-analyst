@@ -38,3 +38,19 @@ plan and is not built.
   backend started (the count is per process and resets on a restart). The list reloads each time the
   menu opens.
 - The plan's raw footage item is yours to record; no code.
+
+## Week 19: folder watcher
+
+- `backend/data/folder_watcher.py` (watchdog), `backend/data/sources.py` (the `sources` and
+  `source_events` tables in `.prism/prism.db`), `backend/data/ingest.py` (copy, schema, registry:
+  the same steps as an upload), `backend/api/sources.py`.
+- A CSV, Parquet or JSON file created in, or moved into, the nominated folder is read once its size
+  has stopped changing for a second (up to 60 s), so a file still being written is not read half
+  done. Files starting with `.` or `~` and other types are ignored. Not recursive.
+- Each arrival is an ordinary dataset. The panel shows the rows and what changed in the columns
+  since the previous arrival from that folder (added, removed, retyped). A file that cannot be read
+  is shown as an error in the list, not raised.
+- Watching resumes after a backend restart (`lifespan` in `backend/main.py`). Stopping a source
+  deletes its history, not the datasets that came from it.
+- UI: "Live sources" in the left rail; the list refreshes every 5 seconds; "Ask about this file"
+  opens a chat on it. `GET /datasets/{id}` was added for that.

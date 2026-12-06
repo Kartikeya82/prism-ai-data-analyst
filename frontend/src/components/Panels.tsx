@@ -9,6 +9,7 @@ import { EmptyWorkspace } from './EmptyWorkspace'
 import type { Dataset } from './FileUpload'
 import { LiveChat, sessionOf } from './LiveChat'
 import { Preview } from './Preview'
+import { SourcesPanel } from './SourcesPanel'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
@@ -91,7 +92,9 @@ export function Panels({ live = false }: { live?: boolean }) {
         <LiveChat key={`chat-${active?.id}`} chatId={active?.id} dataset={active?.dataset} turns={active?.turns ?? []} onTurns={(change) => active && update(active.id, change)} />
       ) : null}
       {!live && <Preview />}
-      {live ? <ChatHistory chats={summaries} activeId={activeId} query={query} onQuery={setQuery} onSelect={select} onDelete={remove} /> : <DataRail dataset={null} />}
+      {live ? <ChatHistory chats={summaries} activeId={activeId} query={query} onQuery={setQuery} onSelect={select} onDelete={remove}>
+          <SourcesPanel onOpen={start} />
+        </ChatHistory> : <DataRail dataset={null} />}
     </div>
   )
 }
