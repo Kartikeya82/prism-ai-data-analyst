@@ -110,7 +110,6 @@ const STAGES: { name: string; summary: string; points: string[]; lead: string; d
 ]
 
 const STEP_MS = 5000
-const dim = '[--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]'
 
 // A question followed through Prism as five panels. The lit one moves on by itself while the section is on
 // screen and sends a pulse along the dotted line to the next. Pointing at a panel lifts its full account
@@ -173,7 +172,7 @@ export function Pipeline() {
       onKeyDown={(event) => event.key === 'Escape' && close()}
       onBlur={(event) => !root.current?.contains(event.relatedTarget as Node) && !pinned && setShown(null)}
     >
-      <ol id="stage-list" className={`grid gap-6 transition-opacity duration-500 motion-reduce:transition-none lg:grid-cols-5 lg:gap-x-11 ${stage ? 'lg:opacity-35' : ''}`}>
+      <ol id="stage-list" className={`grid gap-8 transition-opacity duration-500 motion-reduce:transition-none lg:grid-cols-5 lg:gap-x-12 ${stage ? 'lg:opacity-35' : ''}`}>
         {STAGES.map((item, i) => {
           const on = i === active
           return (
@@ -207,16 +206,19 @@ export function Pipeline() {
               </div>
               {i < last && (
                 <>
-                  <span aria-hidden data-pulse={(prev === i && active === i + 1) || undefined} className="link absolute top-[1.625rem] -right-11 hidden h-3 w-11 items-center px-2 lg:flex">
-                    <span className={`dots-h w-full transition-opacity duration-700 ${on ? 'dots-fast [--dot:var(--accent)]' : `opacity-70 ${dim}`}`} />
-                    <span className="link-pulse absolute left-2 size-1.5 rounded-full bg-accent opacity-0" />
-                    <svg viewBox="0 0 12 12" className={`absolute right-1 size-3 transition-colors duration-700 ${on ? 'text-accent' : 'text-muted/60'}`}>
-                      <path d="M3 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <span aria-hidden data-pulse={(prev === i && active === i + 1) || undefined} className="link absolute top-4 -right-10 z-10 hidden size-8 place-items-center lg:grid">
+                    <span className="link-ring absolute inset-0 rounded-full border border-accent opacity-0" />
+                    <span className={`grid size-8 place-items-center rounded-full border bg-card transition-colors duration-500 ${on ? 'border-accent text-accent' : 'border-line text-muted'}`}>
+                      <svg viewBox="0 0 16 16" className="link-arrow size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 8h10M9 4l4 4-4 4" />
+                      </svg>
+                    </span>
+                  </span>
+                  <span aria-hidden className={`absolute -bottom-[1.875rem] left-1/2 z-10 grid size-7 -translate-x-1/2 place-items-center rounded-full border bg-card transition-colors duration-500 lg:hidden ${on ? 'border-accent text-accent' : 'border-line text-muted'}`}>
+                    <svg viewBox="0 0 16 16" className="size-3.5 rotate-90" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 8h10M9 4l4 4-4 4" />
                     </svg>
                   </span>
-                  <svg aria-hidden viewBox="0 0 12 12" className={`absolute -bottom-[1.1rem] left-1/2 size-3 -translate-x-1/2 transition-colors duration-700 lg:hidden ${on ? 'text-accent' : 'text-muted/60'}`}>
-                    <path d="M1 3l5 6 5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
                 </>
               )}
             </li>

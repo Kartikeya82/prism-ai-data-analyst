@@ -582,16 +582,9 @@
   }
 }
 
-/* Dotted lines made of round dots. In motion they march along: right for the stages of a question,
-   down for the steps of a live source. */
-.dots-h,
+/* A dotted line made of round dots. In motion the dots march down, along the steps of a live source. */
 .dots-v {
   background-image: radial-gradient(circle, var(--dot) 1.4px, transparent 1.9px);
-}
-
-.dots-h {
-  height: 4px;
-  background-size: 10px 4px;
 }
 
 .dots-v {
@@ -611,14 +604,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .dots-h {
-    animation: march-x 1.8s linear infinite;
-  }
-
-  .dots-h.dots-fast {
-    animation-duration: 0.9s;
-  }
-
   .dots-v {
     animation: march-y 1.8s linear infinite;
   }
@@ -632,20 +617,18 @@
     animation: peek-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  /* The handoff: one bright dot runs along the dotted line from the panel that was lit to the next. */
-  [data-pulse] .link-pulse {
-    animation: link-pulse 520ms cubic-bezier(0.45, 0, 0.35, 1) both;
+  /* The handoff: the arrow after the panel that was lit nudges forward and sends out one ring. */
+  [data-pulse] .link-ring {
+    animation: link-ring 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  [data-pulse] .link-arrow {
+    animation: link-arrow 520ms cubic-bezier(0.45, 0, 0.35, 1) both;
   }
 
   .road-label {
     animation: label-float 4.6s ease-in-out infinite;
     animation-delay: calc(var(--p, 0) * -1.1s);
-  }
-}
-
-@keyframes march-x {
-  to {
-    background-position-x: 10px;
   }
 }
 
@@ -676,18 +659,20 @@
   }
 }
 
-@keyframes link-pulse {
-  0% {
-    opacity: 0;
-    translate: 0 0;
+@keyframes link-ring {
+  from {
+    opacity: 0.7;
+    scale: 1;
   }
-  20%,
-  80% {
-    opacity: 1;
-  }
-  100% {
+  to {
     opacity: 0;
-    translate: 1.45rem 0;
+    scale: 1.7;
+  }
+}
+
+@keyframes link-arrow {
+  50% {
+    translate: 3px 0;
   }
 }
 
