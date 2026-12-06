@@ -23,7 +23,19 @@ DESCRIBED = {
 
 
 def verify_describe(frame: pd.DataFrame, output: dict) -> dict:
-    checks = []
+    checks = [
+        ("row_count", output["row_count"], len(frame)),
+        ("column_count", output["column_count"], frame.shape[1]),
+    ]
+    for name in frame.columns:
+        found = output["columns"].get(name, {})
+        checks.append(
+            (f"{name}.unique_count", found.get("unique_count"), int(frame[name].nunique()))
+        )
+        if name not in _numeric(frame):
+            checks.append(
+                (f"{name}.null_count", found.get("null_count"), int(frame[name].isna().sum()))
+            )
     for name in _numeric(frame):
         column, found = frame[name], output["columns"].get(name, {})
         if found.get("type") != "numeric":
@@ -54,6 +66,34 @@ def verify_outliers(
 
 # Ratios such as r and skew can be close to zero, where only an absolute tolerance is meaningful.
 RATIO = 1e-9
+
+
+def verify_quality(frame: pd.DataFrame, found: dict) -> dict:
+    kinds = {name: frame[name].dtype for name in frame.columns}
+    text = [
+        n
+        for n, kind in kinds.items()
+        if not (
+            pd.api.types.is_numeric_dtype(kind)
+            or pd.api.types.is_bool_dtype(kind)
+            or pd.api.types.is_datetime64_any_dtype(kind)
+        )
+    ]
+    checks = [
+        ("duplicate_rows", found["duplicate_rows"], int(frame.duplicated().sum())),
+        (
+            "high_null",
+            found["high_null"],
+            [n for n in frame.columns if frame[n].isna().sum() * 2 > len(frame)],
+        ),
+        (
+            "high_cardinality",
+            found["high_cardinality"],
+            [n for n in text if frame[n].nunique() > 50],
+        ),
+        ("constant", found["constant"], [n for n in frame.columns if frame[n].nunique() == 1]),
+    ]
+    return _verdict(checks)
 
 
 def verify_correlation(frame: pd.DataFrame, output: dict) -> dict:

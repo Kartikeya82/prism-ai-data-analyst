@@ -19,6 +19,7 @@ const step = (i: number) => ({ '--i': i }) as CSSProperties
 
 const TOOLS = [
   ['run_sql_query', 'Run a SQL query on a dataset.'],
+  ['run_full_eda', 'A full exploratory report on the dataset.'],
   ['describe_dataset', 'Descriptive statistics per column.'],
   ['detect_outliers', 'Find outliers in numeric columns.'],
   ['compute_correlation', 'Correlation between two columns.'],
@@ -40,13 +41,13 @@ const LEDGER = [
 
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
-  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'In progress: statistics, outliers, correlation, distributions and interactive charts work.' },
+  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 8
+const WEEKS_BUILT = 9
 const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {

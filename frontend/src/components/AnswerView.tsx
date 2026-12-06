@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import type { Chart } from './ChartPanel'
-import { DataTable } from './DataTable'
+import { AnswerTable, type Table } from './AnswerTable'
+import { ReportView, type Section } from './ReportView'
 
 // Loaded only when an answer has charts, so that pages without them stay light.
 const ChartPanel = lazy(() => import('./ChartPanel'))
-
-type Table = { title?: string; columns: string[]; rows: unknown[][]; row_count: number }
 
 export type Answer = {
   question: string
@@ -19,34 +18,13 @@ export type Answer = {
   tool?: string // absent on the landing page's example
   tables?: Table[] // shown, but not sent to the model
   charts?: Chart[]
+  sections?: Section[] | null // a full report
+  report_url?: string
   checks?: { checked: number; discrepancies: { value: string; tool: unknown; verifier: unknown }[] } | null
-}
-
-const count = new Intl.NumberFormat('en-US')
-const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrouping: 'min2' })
-const small = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 })
-
-function format(value: unknown) {
-  if (typeof value === 'number') return (Math.abs(value) < 1 ? small : whole).format(value)
-  return String(value).replace(/^(\d{4}-\d\d-\d\d)T00:00:00(\.000)?$/, '$1')
 }
 
 const QUERY_CHECKS = { pass: 'Query check passed', warn: 'No rows returned', fail: 'Query did not run' }
 const ANALYSIS_CHECKS = { pass: 'Figures checked', warn: 'Nothing to check', fail: 'Analysis did not run' }
-
-const isNumeric = (table: Table) => table.columns.map((_, i) => table.rows.some((row) => row[i] !== null) && table.rows.every((row) => row[i] === null || typeof row[i] === 'number'))
-
-function AnswerTable({ table, id }: { table: Table; id: string }) {
-  const rows = table.rows.length < table.row_count ? `First ${count.format(table.rows.length)} of ${count.format(table.row_count)} rows` : table.row_count === 1 ? '1 row' : `${count.format(table.row_count)} rows`
-  return (
-    <section className="card mt-3 min-w-0 p-5" aria-labelledby={id}>
-      <h3 id={id} className="text-lg font-semibold">
-        {table.title || `Result: ${rows}`}
-      </h3>
-      <DataTable labelledBy={id} columns={table.columns} rows={table.rows} numeric={isNumeric(table)} format={format} />
-    </section>
-  )
-}
 
 export function AnswerView({ answer }: { answer: Answer }) {
   const top = useRef<HTMLDivElement>(null)
@@ -65,7 +43,9 @@ export function AnswerView({ answer }: { answer: Answer }) {
       <p className="text-sm break-words text-muted">You asked: {answer.question}</p>
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
       <h2 className={`mt-2 break-words ${answer.finding_by_model ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
-      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 result rows. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
+      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
+
+      {answer.sections && <ReportView sections={answer.sections} url={answer.report_url} scope={`report-${answer.question.length}`} />}
 
       {answer.charts && answer.charts.length > 0 && (
         <Suspense fallback={<p className="mt-5 text-sm text-muted">Drawing the charts…</p>}>
@@ -74,7 +54,7 @@ export function AnswerView({ answer }: { answer: Answer }) {
       )}
 
       <div className="mt-2">
-        {result && result.row_count > 0 && <AnswerTable table={result} id="answer-heading" />}
+        {result && result.row_count > 0 && !answer.sections && <AnswerTable table={result} id="answer-heading" />}
         {answer.tables?.map((table, i) => <AnswerTable key={`${answer.code}-${i}`} table={table} id={`answer-table-${i}`} />)}
       </div>
 

@@ -1,0 +1,101 @@
+"""A report as one HTML file that opens offline: its script, styles and charts are all inside it."""
+
+import html
+import json
+from datetime import date
+
+from plotly.offline import get_plotlyjs
+
+STYLE = """
+body{font:15px/1.5 system-ui,sans-serif;color:#14261d;background:#f6f2e9;margin:0}
+main{max-width:64rem;margin:0 auto;padding:2rem 1rem 4rem}
+h1{font-size:1.75rem;margin:0}h2{font-size:1.25rem;margin:2.5rem 0 .5rem}h3{font-size:1rem;margin:1.5rem 0 .25rem}
+.when{color:#4b5e52;margin:.25rem 0 0}.badge{font-size:.8rem;padding:.1rem .6rem;border-radius:.4rem;margin-left:.5rem;
+background:#e1f0df;color:#12663f}.badge.fail,.badge.warn{background:#fffdf8;border:1px solid #ddd7c5;color:#14261d}
+section{background:#fffdf8;border:1px solid #ddd7c5;border-radius:.75rem;padding:1rem 1.25rem;margin-top:1rem}
+.scroll{overflow:auto;max-height:28rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#fffdf8;text-align:left;color:#4b5e52;border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}
+td{border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}td.n{text-align:right}.chart{height:20rem;margin-top:.5rem}
+"""
+
+# Draws every figure in the file, in the report's light colours.
+SCRIPT = """
+const ink = '#14261d', line = '#ddd7c5';
+for (const element of document.querySelectorAll('.chart')) {
+  const figure = JSON.parse(document.getElementById(element.dataset.figure).textContent);
+  const axis = {gridcolor: line, griddash: 'dash', zerolinecolor: line, linecolor: line, automargin: true};
+  if (figure.data[0].type === 'heatmap') figure.data[0].colorscale = [[0, '#4b5e52'], [0.5, '#fffdf8'], [1, '#1f5c43']];
+  const layout = {...figure.layout, title: undefined, xaxis: {...axis, ...figure.layout.xaxis},
+    yaxis: {...axis, ...figure.layout.yaxis}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: {color: ink, size: 12}, colorway: ['#2b6a49', '#14432f', '#528f69', '#8fb597'],
+    margin: {l: 56, r: 16, t: 16, b: 48}, showlegend: false};
+  Plotly.newPlot(element, figure.data, layout, {showSendToCloud: false, displaylogo: false, responsive: true});
+}
+"""
+
+
+def _escape(value) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def _json(value) -> str:
+    """JSON safe inside a script element: nothing in it can close the element or open a comment."""
+    text = json.dumps(value, allow_nan=False)
+    for character, code in (
+        ("<", "\\u003c"),
+        (">", "\\u003e"),
+        ("&", "\\u0026"),
+        ("\u2028", "\\u2028"),
+        ("\u2029", "\\u2029"),
+    ):
+        text = text.replace(character, code)
+    return text
+
+
+def _cell(value) -> str:
+    if value is None:
+        return '<td class="n">null</td>'
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        shown = f"{value:,}" if isinstance(value, int) else f"{value:,.4g}"
+        return f'<td class="n">{shown}</td>'
+    return f"<td>{_escape(value)}</td>"
+
+
+def _table(table: dict) -> str:
+    title = f"<h3>{_escape(table['title'])}</h3>" if table.get("title") else ""
+    head = "".join(f"<th>{_escape(name)}</th>" for name in table["columns"])
+    body = "".join("<tr>" + "".join(_cell(v) for v in row) + "</tr>" for row in table["rows"])
+    return f'{title}<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def render_html(title: str, subtitle: str, sections: list[dict]) -> str:
+    """`sections`: [{title, status, tables, charts}]. Every piece of text is escaped."""
+    figures, body = [], []
+    for section in sections:
+        label = {"pass": "figures checked", "warn": "nothing to check", "fail": "check failed"}[
+            section["status"]
+        ]
+        parts = [
+            f'<h2>{_escape(section["title"])}<span class="badge {section["status"]}">{label}</span></h2>'
+        ]
+        parts += [_table(table) for table in section["tables"]]
+        for chart in section["charts"]:
+            figures.append(
+                f'<script type="application/json" id="fig{len(figures)}">{_json(chart["figure"])}</script>'
+            )
+            parts.append(
+                f'<h3>{_escape(chart["title"])}</h3>'
+                f'<div class="chart" data-figure="fig{len(figures) - 1}" role="img" aria-label="{_escape(chart["title"])}"></div>'
+            )
+        body.append("<section>" + "".join(parts) + "</section>")
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{_escape(title)}</title><style>{STYLE}</style></head><body><main>"
+        f'<h1>{_escape(title)}</h1><p class="when">{_escape(subtitle)}. Made by Prism on {date.today():%d %B %Y}. '
+        "Every figure was recomputed with pandas or scipy.</p>"
+        + "".join(body)
+        + "</main>"
+        + "".join(figures)
+        + f"<script>{get_plotlyjs()}</script><script>{SCRIPT}</script></body></html>"
+    )

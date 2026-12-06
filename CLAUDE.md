@@ -112,6 +112,10 @@ block is a Python snippet.
 Week 8 is built: charts chosen by rule, each checked against the data, drawn with Plotly
 (its send-to-cloud button switched off).
 
+Week 9 is built (full EDA report, per-section checks, one-file HTML download): Phase 2 is complete
+pending Linux and browser checks. Decisions: `docs/phase2-decisions.md`. Not pushed; ask first.
+Phase 3 is not approved.
+
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 
 Provisional until designed: the session and message

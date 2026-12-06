@@ -14,6 +14,7 @@ def test_tools_registered():
         "compute_correlation_matrix",
         "analyse_distribution",
         "analyse_categorical",
+        "run_full_eda",
     }
 
 

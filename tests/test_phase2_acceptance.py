@@ -37,3 +37,9 @@ def test_distribution_of_revenue(tmp_path, monkeypatch):
     body = ask(tmp_path, monkeypatch, "show me the distribution of revenue")
     assert body["tool"] == "analyse_distribution" and body["validation"] == "pass"
     assert [chart["kind"] for chart in body["charts"]] == ["histogram", "box"]
+
+
+def test_full_eda_report(tmp_path, monkeypatch):
+    body = ask(tmp_path, monkeypatch, "perform EDA on this dataset")
+    assert body["tool"] == "run_full_eda" and body["validation"] == "pass"
+    assert body["sections"] and body["report_url"]

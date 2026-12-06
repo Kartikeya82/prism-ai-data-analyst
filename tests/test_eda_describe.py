@@ -65,8 +65,9 @@ def test_verifier_confirms(frame):
     verdict = verify_describe(frame, output)
 
     assert verdict["status"] == "pass" and verdict["discrepancies"] == []
-    numeric = [n for n, c in output["columns"].items() if c["type"] == "numeric"]
-    assert len(verdict["checked_values"]) == 8 * len(numeric) > 0
+    kinds = [c["type"] == "numeric" for c in output["columns"].values()]
+    # row and column counts, then 9 figures for a numeric column and 2 for any other
+    assert len(verdict["checked_values"]) == 2 + sum(9 if numeric else 2 for numeric in kinds)
 
 
 @pytest.mark.parametrize("key, wrong", [("mean", 3.001), ("std", None), ("type", "categorical")])
@@ -81,9 +82,16 @@ def test_verifier_catches_a_wrong_value(key, wrong):
     assert [d["value"] for d in verdict["discrepancies"]] == [f"a.{key}"]
 
 
-def test_nothing_to_check_warns():
+def test_a_table_without_numbers_still_has_its_counts_checked():
     frame = typed(pd.DataFrame({"city": ["Pune", "Delhi"]}))
-    assert verify_describe(frame, describe_dataset(frame))["status"] == "warn"
+    verdict = verify_describe(frame, describe_dataset(frame))
+    assert verdict["status"] == "pass"
+    assert verdict["checked_values"] == [
+        "row_count",
+        "column_count",
+        "city.unique_count",
+        "city.null_count",
+    ]
 
 
 def test_the_tool_reads_a_file_and_a_table(tmp_path, monkeypatch):

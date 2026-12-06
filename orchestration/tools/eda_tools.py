@@ -12,7 +12,7 @@ import pandas as pd
 
 from backend.analytics.charts.plotly_charts import Chart
 from backend.analytics.charts.selector import charts_for
-from backend.analytics.eda import categorical, correlation, describe, distribution, outliers
+from backend.analytics.eda import categorical, correlation, describe, distribution, outliers, report
 from backend.analytics.validation import verifier
 from backend.data import registry
 from backend.data.connections import read_sqlite_table
@@ -181,6 +181,33 @@ class CategoricalOutput(TypedDict):
     charts: list[Chart]  # chosen by rule, each checked against the data
 
 
+class FullEdaInput(SourceInput, total=False):
+    method: OutlierMethod  # default "iqr"; set by rules in code, never by a model
+
+
+class Quality(TypedDict):
+    duplicate_rows: int  # rows identical to an earlier row
+    high_null: list[str]  # more than 50 % missing
+    high_cardinality: list[str]  # text columns with more than 50 distinct values
+    constant: list[str]  # one distinct value
+    validation: ValidationResult
+
+
+class EdaReport(TypedDict):
+    """Every EDA tool in turn, on one reading of the data. A section that does not apply is left
+    out: no correlation below two numeric columns. Distributions cover the first 6 numeric
+    columns and counts the first 6 categorical or yes/no columns, in table order."""
+
+    schema: dict  # row_count, column_count, columns [{name, type, null_count}]
+    describe: DescribeDatasetOutput
+    outliers: DetectOutliersOutput
+    correlation: CorrelationMatrixOutput | None
+    distributions: list[DistributionOutput]
+    categorical: list[CategoricalOutput]
+    quality: Quality
+    charts: list[Chart]  # the heatmap, then a histogram and box plot each, then a bar plot each
+
+
 def describe_dataset(args: SourceInput) -> DescribeDatasetOutput:
     """Row count, column count and statistics for every column of the whole source.
 
@@ -204,6 +231,12 @@ def detect_outliers(args: DetectOutliersInput) -> DetectOutliersOutput:
     """
     method, columns = args.get("method", "iqr"), args.get("columns")
     return sandbox.run(_outliers, _locate(args), method, columns)["result"]
+
+
+def run_full_eda(args: FullEdaInput) -> EdaReport:
+    """The full report, in one sandbox run so that the data is read once. Every figure and chart
+    is checked by the same verifiers as the single tools; the answer's validation is the worst."""
+    return sandbox.run(_full, _locate(args), args.get("method", "iqr"))["result"]
 
 
 def compute_correlation(args: CorrelationInput) -> CorrelationOutput:
@@ -284,6 +317,10 @@ def _outliers(source: dict, method: str, columns: list[str] | None) -> DetectOut
     return {"columns": found, "validation": verdict}
 
 
+def _full(source: dict, method: str) -> EdaReport:
+    return report.run_full_eda(_load(source), method)
+
+
 def _analyse(tool: str, source: dict, compute, verify, arguments: tuple) -> dict:
     # Computed, checked and drawn in one process, so that the data is read once.
     frame = _load(source)
@@ -307,10 +344,14 @@ def _spec(name: str, description: str, required: tuple = (), **properties) -> di
 
 
 _TEXT = {"type": "string"}
-_NAMES = {"type": "array", "items": _TEXT}
+_NAMES = {"type": ["array", "null"], "items": _TEXT}  # the model sends null for "none named"
 
 # What the model is told. It names columns only: never the source, and never a statistical method.
 SPECS = [
+    _spec(
+        "run_full_eda",
+        "A complete exploratory report on the whole dataset: statistics, outliers, correlation, distributions and category counts.",
+    ),
     _spec("describe_dataset", "Summary statistics and missing values for every column."),
     _spec(
         "detect_outliers", "Unusual values in numeric columns (all, if none named).", columns=_NAMES

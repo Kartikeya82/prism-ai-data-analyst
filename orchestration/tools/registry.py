@@ -37,6 +37,13 @@ register(
 
 for _tool in [
     Tool(
+        "run_full_eda",
+        "Full exploratory report.",
+        eda.FullEdaInput,
+        eda.EdaReport,
+        eda.run_full_eda,
+    ),
+    Tool(
         "describe_dataset",
         "Descriptive statistics per column.",
         eda.SourceInput,

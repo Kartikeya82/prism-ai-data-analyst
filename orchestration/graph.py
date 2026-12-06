@@ -37,6 +37,7 @@ PLANNER_PROMPT = """You are Prism's planner. Answer the user's question about on
 exactly one tool.
 Which tool:
 - run_sql_query: totals, averages, counts, filters, group-bys and rankings.
+- run_full_eda: a complete exploration or overview of the whole dataset.
 - describe_dataset: summary statistics or missing values.
 - detect_outliers: outliers or unusual values.
 - compute_correlation: how two named numeric columns relate.
@@ -121,7 +122,7 @@ def plan_node(state: OrchestrationState) -> dict:
         raise NoQuery
     name = calls[0]["name"]
     arguments = _arguments(TOOL_SPECS[name], calls[0]["arguments"])
-    if name == "detect_outliers":
+    if name in ("detect_outliers", "run_full_eda"):
         arguments["method"] = state["intent"]["outlier_method"]
     return {"current_plan": {"tool": name, "arguments": arguments}}
 
@@ -134,7 +135,7 @@ def _arguments(spec: dict, given: dict) -> dict:
         value = given.get(name)
         if kind["type"] == "string" and isinstance(value, str) and value.strip():
             kept[name] = value.strip()
-        elif kind["type"] == "array" and isinstance(value, list) and value:
+        elif "array" in kind["type"] and isinstance(value, list) and value:
             if all(isinstance(item, str) for item in value):
                 kept[name] = value
     if any(name not in kept for name in parameters["required"]):
@@ -242,6 +243,7 @@ def explain_node(state: OrchestrationState) -> dict:
     else:
         finding, by_model = _finding(state["question"], method, results)
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
+    report = views.sections(results["output"]) if ran and tool == "run_full_eda" else None
     return {
         "response": {
             "tool": tool,
@@ -255,9 +257,11 @@ def explain_node(state: OrchestrationState) -> dict:
             "checks": checked["checks"],
             "result": table,
             "tables": results.get("more", []),
+            "sections": report,
             "charts": [
                 {key: chart[key] for key in ("kind", "title", "figure")}
                 for chart in results.get("output", {}).get("charts", [])
+                if not report
             ],
         }
     }

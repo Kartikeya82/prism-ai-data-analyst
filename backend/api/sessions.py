@@ -92,6 +92,14 @@ def message(session_id: str, request: MessageRequest):
         ) from None
     except openai.APIError:
         raise HTTPException(502, "Could not reach the model provider.") from None
+    if response.get("sections"):
+        label = (
+            f"the table {source['table']} in {Path(source['database']).name}"
+            if "table" in source
+            else (record["name"] if "dataset_id" in source else "")
+        )
+        session["report"] = {"subtitle": label, "sections": response["sections"]}
+        response["report_url"] = f"/sessions/{session_id}/report"
     if response["result"] is not None:
         turn = {key: response[key] for key in ("tool", "arguments")}
         session["history"].append({"question": request.message, **turn})

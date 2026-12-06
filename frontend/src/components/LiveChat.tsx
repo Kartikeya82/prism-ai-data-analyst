@@ -62,7 +62,7 @@ export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (
       action={busy ? 'Asking…' : 'Ask'}
       blocked={!dataset || busy || !text.trim()}
     >
-      {turns.length === 0 && <p className="leading-relaxed text-muted">{dataset ? `Ask a question about ${about}, for example a total by group, or what columns are most correlated.` : 'Load a file, then ask about it here.'}</p>}
+      {turns.length === 0 && <p className="leading-relaxed text-muted">{dataset ? `Ask a question about ${about}, for example a total by group, or what columns are most correlated. Try “perform EDA on this dataset”.` : 'Load a file, then ask about it here.'}</p>}
       <div aria-live="polite" className="grid gap-4">
         {turns.map((turn, i) => (
           <div key={i}>

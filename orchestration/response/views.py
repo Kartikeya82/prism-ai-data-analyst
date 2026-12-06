@@ -31,6 +31,8 @@ def _test_names(tests) -> str:
 
 def tables(tool: str, output: dict) -> list[dict]:
     """The tables of an analysis, the main one first. Only the main one is shown to the model."""
+    if tool == "run_full_eda":
+        return [_table(["section", "item", "value"], _summary(output))]
     if tool == "describe_dataset":
         keys = [
             "type",
@@ -110,8 +112,121 @@ def tables(tool: str, output: dict) -> list[dict]:
     return [_table(["value", "count", "percent"], rows)]
 
 
+def _summary(report: dict) -> list[list]:
+    """What the model is shown of a full report: a short list of facts, built by code."""
+    schema, quality = report["schema"], report["quality"]
+    rows = [
+        ["data", "rows", schema["row_count"]],
+        ["data", "columns", schema["column_count"]],
+        ["data", "duplicate rows", quality["duplicate_rows"]],
+        ["data", "columns over 50% missing", ", ".join(quality["high_null"]) or "none"],
+    ]
+    for item in report["distributions"]:
+        name = item["column"]
+        rows += [
+            [name, "skewness", item["skewness"]],
+            [name, "outliers", report["outliers"]["columns"][name]["outlier_count"]],
+        ]
+    for pair in (report["correlation"] or {"pairs": []})["pairs"][:5]:
+        rows.append(["correlation", f"{pair['x']} and {pair['y']}", pair["r"]])
+    return rows[:50]
+
+
+def sections(report: dict) -> list[dict]:
+    """The report as titled sections, each with its tables, charts and verdict."""
+
+    def verdict(*parts) -> str:
+        found = overall({"parts": list(parts)})
+        return found["status"]
+
+    def group(*kinds) -> list[dict]:
+        return [c for c in report["charts"] if c["kind"] in kinds]
+
+    def drawn(charts: list[dict]) -> list[dict]:
+        return [{key: c[key] for key in ("kind", "title", "figure")} for c in charts]
+
+    schema, quality = report["schema"], report["quality"]
+    facts = [
+        ["rows", schema["row_count"]],
+        ["columns", schema["column_count"]],
+        ["duplicate rows", quality["duplicate_rows"]],
+        ["columns over 50% missing", ", ".join(quality["high_null"]) or "none"],
+        [
+            "text columns with over 50 distinct values",
+            ", ".join(quality["high_cardinality"]) or "none",
+        ],
+        ["columns with one value", ", ".join(quality["constant"]) or "none"],
+    ]
+    columns = [[c["name"], c["type"], c["null_count"]] for c in schema["columns"]]
+    result = [
+        {
+            "title": "Data quality",
+            "status": verdict(quality),
+            "tables": [
+                _table(["check", "result"], facts),
+                _table(["column", "type", "missing"], columns, "Columns"),
+            ],
+            "charts": [],
+        },
+        {
+            "title": "Descriptive statistics",
+            "status": verdict(report["describe"]),
+            "tables": tables("describe_dataset", report["describe"]),
+            "charts": [],
+        },
+        {
+            "title": "Outliers",
+            "status": verdict(report["outliers"]),
+            "tables": tables("detect_outliers", report["outliers"]),
+            "charts": [],
+        },
+    ]
+    if report["correlation"]:
+        result.append(
+            {
+                "title": "Correlation",
+                "status": verdict(report["correlation"], group("heatmap")),
+                "tables": tables("compute_correlation_matrix", report["correlation"]),
+                "charts": drawn(group("heatmap")),
+            }
+        )
+    if report["distributions"]:
+        result.append(
+            {
+                "title": "Distributions",
+                "status": verdict(report["distributions"], group("histogram", "box")),
+                "tables": [
+                    {**tables("analyse_distribution", item)[0], "title": item["column"]}
+                    for item in report["distributions"]
+                ],
+                "charts": drawn(group("histogram", "box")),
+            }
+        )
+    if report["categorical"]:
+        result.append(
+            {
+                "title": "Categorical columns",
+                "status": verdict(report["categorical"], group("bar")),
+                "tables": [
+                    {**tables("analyse_categorical", item)[0], "title": item["column"]}
+                    for item in report["categorical"]
+                ],
+                "charts": drawn(group("bar")),
+            }
+        )
+    return result
+
+
 def citation(tool: str, output: dict, source: dict) -> str:
     place = where(source)
+    if tool == "run_full_eda":
+        method = next((c["method"] for c in output["outliers"]["columns"].values()), "iqr")
+        return (
+            f"I ran every analysis tool in turn on {place}, each with the method it uses on its "
+            f"own: statistics, outliers ({'z-scores, as you asked' if method == 'zscore' else 'IQR, the default'}), "
+            "correlation, distributions of the first 6 numeric columns and counts of the first 6 "
+            "categorical ones. Each figure was recomputed with pandas or scipy."
+        )
     if tool == "describe_dataset":
         return (
             f"I computed statistics for {output['column_count']} columns over "
@@ -171,9 +286,21 @@ def citation(tool: str, output: dict, source: dict) -> str:
     )
 
 
+def _verdicts(value):
+    """Every verdict inside an analysis: its own, its charts' and each section's."""
+    if isinstance(value, dict):
+        if "checked_values" in value:
+            yield value
+        for item in value.values():
+            yield from _verdicts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _verdicts(item)
+
+
 def overall(output: dict) -> dict:
     """One verdict for an analysis and its charts: the worst of them, with every check listed."""
-    verdicts = [output["validation"], *(chart["validation"] for chart in output.get("charts", []))]
+    verdicts = list(_verdicts(output))
     differ = [d for verdict in verdicts for d in verdict["discrepancies"]]
     checked = [name for verdict in verdicts for name in verdict["checked_values"]]
     status = "fail" if differ else "pass" if checked else "warn"
@@ -191,10 +318,10 @@ def note(output: dict) -> str:
     text = f"{checked} checks passed: figures computed with numpy agreed with pandas or scipy."
     if output.get("charts"):
         text += " The values drawn in the charts were checked against the data."
-    if "normality" in output:
+    if "normality" in output or output.get("correlation") or output.get("distributions"):
         text += " The normality test results come from scipy alone and are not cross-checked."
-    if "column_count" in output:
-        text += " Distinct-value counts are not cross-checked."
+    if "distributions" in output:
+        text += " Each section's checks are listed on the page."
     return text
 
 
@@ -223,6 +350,16 @@ def code(tool: str, output: dict, source: dict) -> str:
                 "outside = (x < q1 - 1.5 * (q3 - q1)) | (x > q3 + 1.5 * (q3 - q1))",
             ]
         lines.append("print(outside.sum())")
+    elif tool == "run_full_eda":
+        lines += [
+            "print(df.describe(include='all').T)",
+            "print(df.isna().sum(), df.duplicated().sum())",
+            "num = df.select_dtypes('number')",
+            'print(num.corr(method="spearman"))',
+            "print(num.skew(), num.kurt())",
+            "for column in df.select_dtypes('object'):",
+            "    print(df[column].value_counts().head(10))",
+        ]
     elif tool in ("compute_correlation", "compute_correlation_matrix"):
         names = [output["x"], output["y"]] if tool == "compute_correlation" else output["columns"]
         lines.append(f'print(df[{names!r}].corr(method="{output["method"]}"))')
