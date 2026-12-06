@@ -19,7 +19,7 @@ PROVIDERS = {
 # "light" is Tier 2 (tool selection), "reasoning" is Tier 3 (explanation).
 TIERS = {
     "light": ("LLM_TIER2", "groq", "openai/gpt-oss-120b"),
-    "reasoning": ("LLM_TIER3", "gemini", "gemini-3.6-flash"),
+    "reasoning": ("LLM_TIER3", "groq", "openai/gpt-oss-120b"),
 }
 
 
@@ -32,6 +32,9 @@ def provider_for(tier: Literal["light", "reasoning"]) -> tuple[str, str, str]:
     prefix, default_provider, default_model = TIERS[tier]
     provider = os.getenv(f"{prefix}_PROVIDER", default_provider)
     model = os.getenv(f"{prefix}_MODEL", default_model)
+    # OpenRouter bills for most models; this project uses only its free ones.
+    if provider == "openrouter" and not model.endswith(":free"):
+        raise ValueError(f"{prefix}_MODEL must be a free OpenRouter model, ending in :free")
     return (model, *PROVIDERS[provider])
 
 

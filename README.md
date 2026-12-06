@@ -28,8 +28,9 @@ Every answer contains:
 | Backend | FastAPI, DuckDB, Pandas, SQLite | Data access and sandboxed query execution |
 | Orchestration | LangGraph | Turns a question into one query and words the finding |
 
-Models are called only through one provider interface and configured in `.env`: Groq for
-tool selection and Google Gemini for the finding by default, with OpenRouter as an option.
+Models are called only through one provider interface and configured in `.env`: by default
+`openai/gpt-oss-120b` on Groq for both tool selection and the finding. Google Gemini and
+OpenRouter (free models only) are options.
 
 **What leaves your machine** when you ask a question: the question, the column names, types, row
 count and null rates, your last three questions with their SQL, and up to 50 result rows. Loading a
@@ -65,7 +66,7 @@ The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
 - Python 3.12
 - Node.js 26 LTS
 - Git
-- API keys for Groq and Google AI Studio (or OpenRouter)
+- An API key for Groq (Google AI Studio and OpenRouter keys are optional)
 
 ## Setup
 

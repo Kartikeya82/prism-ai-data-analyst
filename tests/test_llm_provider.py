@@ -43,8 +43,8 @@ def test_tier_returns_tool_call(tier):
 )
 def test_provider_selected_from_env(monkeypatch, provider, base_url, key_env):
     monkeypatch.setenv("LLM_TIER2_PROVIDER", provider)
-    monkeypatch.setenv("LLM_TIER2_MODEL", "some-model")
-    assert provider_for("light") == ("some-model", base_url, key_env)
+    monkeypatch.setenv("LLM_TIER2_MODEL", "some-model:free")
+    assert provider_for("light") == ("some-model:free", base_url, key_env)
 
 
 def test_missing_key_is_named(monkeypatch):
@@ -52,3 +52,10 @@ def test_missing_key_is_named(monkeypatch):
     monkeypatch.delenv(key_env, raising=False)
     with pytest.raises(MissingApiKey, match=key_env):
         complete([], [], "light")
+
+
+def test_paid_openrouter_model_refused(monkeypatch):
+    monkeypatch.setenv("LLM_TIER2_PROVIDER", "openrouter")
+    monkeypatch.setenv("LLM_TIER2_MODEL", "openai/gpt-oss-120b")
+    with pytest.raises(ValueError, match=":free"):
+        provider_for("light")
