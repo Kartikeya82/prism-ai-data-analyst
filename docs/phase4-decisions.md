@@ -21,8 +21,8 @@ plan and is not built.
   written to the log and never reaches the answer. Answers that skip the graph ("why did you use
   that method?", a question Prism cannot read) are not logged.
 - Plots: PNG through `kaleido` (needs Chrome or Edge). If the export fails, the Plotly JSON is
-  stored instead and `prism.export_warning` says why. Full-EDA answers carry no plots, so none are
-  logged for them.
+  stored instead and `prism.export_warning` says why. A full EDA keeps its charts in its sections; the first 6 are
+  logged and `prism.plots_skipped` says how many were left out.
 - A failed log cannot be shown on its own answer (it happens after the answer returns). Week 18
   can decide whether that needs a visible badge.
 - Tests never write to `.prism` (`tests/conftest.py` switches logging off); `tests/test_tracking.py`

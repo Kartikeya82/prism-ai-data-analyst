@@ -24,6 +24,7 @@ STORE = sqlite.STORE / "mlflow"
 ENABLED = True
 EXPERIMENT = "prism"
 MAX_CORRELATIONS = 20
+MAX_PLOTS = 6  # each PNG takes about 3 seconds, so a full EDA keeps its first few
 log = logging.getLogger("prism.tracking")
 _worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlflow")
 
@@ -103,6 +104,13 @@ def _fields(final: dict) -> tuple[dict, dict, dict]:
     return params, metrics, tags
 
 
+def _charts(response: dict) -> list[dict]:
+    """The answer's charts; a full EDA keeps them inside its sections."""
+    return response.get("charts") or [
+        chart for section in response.get("sections") or [] for chart in section["charts"]
+    ]
+
+
 def _export(figure: dict) -> bytes:
     import plotly.io
 
@@ -137,7 +145,10 @@ def record(final: dict, store: Path | None = None) -> str:
     response = final["response"]
     formats = set()
     with tempfile.TemporaryDirectory() as folder:
-        for number, chart in enumerate(response.get("charts", []), 1):
+        charts = _charts(response)
+        if len(charts) > MAX_PLOTS:
+            client.set_tag(run_id, "prism.plots_skipped", str(len(charts) - MAX_PLOTS))
+        for number, chart in enumerate(charts[:MAX_PLOTS], 1):
             stem = f"{number}_{_key(chart['kind'])}"
             try:
                 path = Path(folder, f"{stem}.png")

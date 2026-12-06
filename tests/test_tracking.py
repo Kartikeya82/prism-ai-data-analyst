@@ -124,6 +124,20 @@ def test_without_a_browser_the_plot_is_kept_as_json_and_says_so(store, monkeypat
     }
 
 
+def test_a_full_eda_logs_the_charts_from_its_sections_up_to_a_limit(store):
+    done = final(tool="run_full_eda", charts=0)
+    chart = {"kind": "histogram", "title": "t", "figure": FIGURE}
+    done["response"]["sections"] = [
+        {"charts": [chart] * 4},
+        {"charts": []},
+        {"charts": [chart] * 5},
+    ]
+    client, run = read(store, logger.record(done, store))
+    assert len(client.list_artifacts(run.info.run_id, "plots")) == logger.MAX_PLOTS
+    assert run.data.tags["prism.plots_skipped"] == "3"
+    assert run.data.tags["prism.plot_format"] == "png"
+
+
 def test_a_logging_failure_is_swallowed_and_logged(monkeypatch, caplog):
     def broken(done):
         raise RuntimeError("disk full")
