@@ -115,6 +115,8 @@ Week 8 is built: charts chosen by rule, each checked against the data, drawn wit
 Week 9 is built (full EDA report, per-section checks, one-file HTML download): Phase 2 is complete
 pending Linux and browser checks. Decisions: `docs/phase2-decisions.md`. Not pushed; ask first.
 Phase 3 is not approved.
+Added at the user's request (6 Dec 2026): "why did you use that method?" is answered by rule from the
+previous answer's citation, with no model call (`orchestration/response/why.py`).
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

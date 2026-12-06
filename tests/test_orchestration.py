@@ -275,3 +275,24 @@ def test_distribution_of_revenue(model, session):
     assert "charts" in body["validation_note"]
     assert len(json.dumps(body)) < 150_000
     assert "figure" not in json.dumps(model.calls[1][1])  # charts never go to the model
+
+
+def test_why_this_method_is_answered_from_the_last_answer_without_the_model(model, session):
+    model.tool = ("compute_correlation_matrix", {})
+    first = ask(session, "what columns are most correlated?").json()
+    calls = len(model.calls)
+
+    body = ask(session, "why did you apply Pearson test for correlation?").json()
+
+    assert len(model.calls) == calls  # no model call
+    assert validate_response(body) == []
+    assert first["method_citation"] in body["finding"] and body["finding_by_model"] is False
+    assert body["method_citation"] == first["method_citation"]
+    assert body["result"] is None and body["charts"] == [] and body["sections"] is None
+
+
+def test_why_without_an_earlier_answer_or_a_method_goes_to_the_model(model, session):
+    assert ask(session, "why did you use Spearman?").status_code == 200  # nothing to explain yet
+    assert len(model.calls) == 2
+    ask(session, "why is revenue lower in the north?")
+    assert len(model.calls) == 4  # a question about the data, not the method

@@ -12,6 +12,7 @@ from backend.api.connections import describe_table
 from backend.data import registry
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
+from orchestration.response import why
 
 router = APIRouter(prefix="/sessions")
 SESSIONS: dict[str, dict] = {}
@@ -65,6 +66,9 @@ def message(session_id: str, request: MessageRequest):
         if not Path(source["database"]).is_file():
             raise HTTPException(404, DATABASE_GONE)
         schema = session["schema"]
+    last = session.get("last")
+    if last and why.asks_why(request.message):
+        return why.explain(last)
     try:
         response = graph.run(
             {
@@ -103,4 +107,5 @@ def message(session_id: str, request: MessageRequest):
     if response["result"] is not None:
         turn = {key: response[key] for key in ("tool", "arguments")}
         session["history"].append({"question": request.message, **turn})
+        session["last"] = {**response, "question": request.message}
     return response
