@@ -19,6 +19,12 @@ def charts_for(tool: str, frame: pd.DataFrame, output: dict) -> list[dict]:
         strongest = output["pairs"][0]
         if strongest["r"] is not None:
             made.append(charts.plot_scatter(frame, strongest["x"], strongest["y"]))
+    elif tool == "run_hypothesis_test":
+        made = (
+            [charts.plot_contingency(frame, output["a"], output["b"])]
+            if output["test"] == "chi_squared"
+            else [charts.plot_boxplot(frame, output["value"], group_by=output["group"])]
+        )
     elif tool == "analyse_categorical":
         made = [charts.plot_bar(frame, output["column"])]
     return [{**chart, "validation": verifier.verify_chart(frame, chart)} for chart in made]

@@ -24,10 +24,11 @@ from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.registry import TOOLS
 from orchestration.tools.sql_tool import SPEC
+from orchestration.tools.stats_tools import SPECS as STATS_SPECS
 from orchestration.tools.transform_tools import SPECS as TRANSFORM_SPECS
 
 PREP_SPECS = [*CLEANING_SPECS, *TRANSFORM_SPECS]
-TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *PREP_SPECS]}
+TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *PREP_SPECS, *STATS_SPECS]}
 # The data preparation tools are shown to the model only for a question that is about preparing
 # data, so that an ordinary question does not pay for them.
 PREP_WORDS = re.compile(
@@ -36,6 +37,13 @@ PREP_WORDS = re.compile(
     r"interactions?|prepar\w*|dates? parts?)\b",
     re.IGNORECASE,
 )
+STATS_WORDS = re.compile(
+    r"\b(significan\w*|differ\w*|difference|tests?|compar\w*|associat\w*|relat\w*|anova|chi|"
+    r"regress\w*|predict\w*|model\w*|classif\w*|factors?|drive\w*|affect\w*|explain\w*)\b",
+    re.IGNORECASE,
+)
+STATS_LINES = """- run_hypothesis_test: whether a numeric column differs between groups, or two categorical columns are associated.
+"""
 PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
 - propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.
 - encode_categorical: encode text columns as numbers. scale_numeric: standardise or normalise numeric columns.
@@ -45,9 +53,10 @@ PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing v
 
 def offered(question: str) -> dict:
     """The tools the model may choose from for this question."""
-    if PREP_WORDS.search(question):
-        return TOOL_SPECS
-    return {k: v for k, v in TOOL_SPECS.items() if v not in PREP_SPECS}
+    hidden = ([] if PREP_WORDS.search(question) else PREP_SPECS) + (
+        [] if STATS_WORDS.search(question) else STATS_SPECS
+    )
+    return {k: v for k, v in TOOL_SPECS.items() if v not in hidden}
 
 
 ZSCORE_WORDS = re.compile(r"\bz[- ]?scores?\b", re.IGNORECASE)
@@ -108,7 +117,10 @@ class NoQuery(Exception):
 
 
 def prompt_for(question: str) -> str:
-    return PLANNER_PROMPT.replace("<<PREP>>", PREP_LINES if PREP_WORDS.search(question) else "")
+    lines = (PREP_LINES if PREP_WORDS.search(question) else "") + (
+        STATS_LINES if STATS_WORDS.search(question) else ""
+    )
+    return PLANNER_PROMPT.replace("<<PREP>>", lines)
 
 
 def schema_prompt(schema: DatasetSchema, limit: int = SCHEMA_LIMIT) -> str:

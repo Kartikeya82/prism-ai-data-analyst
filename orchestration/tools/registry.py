@@ -5,6 +5,7 @@ from typing import Callable
 
 from orchestration.tools import cleaning_tools as cleaning
 from orchestration.tools import eda_tools as eda
+from orchestration.tools import stats_tools as stats
 from orchestration.tools import transform_tools as transform
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
@@ -132,3 +133,13 @@ for _tool in [
     ),
 ]:
     register(_tool)
+
+register(
+    Tool(
+        "run_hypothesis_test",
+        "Compare groups or test an association.",
+        stats.HypothesisInput,
+        stats.HypothesisOutput,
+        stats.run_hypothesis_test,
+    )
+)

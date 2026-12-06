@@ -64,3 +64,24 @@ columns the user names. A new column that would clash with an existing name is s
 Tools offered to the model: the five data-preparation tools (Weeks 10-11) are shown to the model only
 when the question contains preparation words (clean, missing, encode, scale, feature, ...), so an
 ordinary question does not pay for them (`graph.offered`). Strict phrases still route without a model.
+
+## Week 12: hypothesis tests
+
+`run_hypothesis_test` (`orchestration/tools/stats_tools.py`, `backend/analytics/stats/`). The user
+approved the planner's rules (6 Dec 2026): rules pick the test, never the model, which supplies at
+most column names.
+- Numeric `value` by categorical or yes/no `group`: Shapiro-Wilk (D'Agostino-Pearson from 5,000
+  values) per group and Levene (median-centred) decide. Two groups: Student t-test if all are
+  normal with equal variances, Welch's if normal with unequal variances, Mann-Whitney U otherwise
+  (asymptotic, tie and continuity corrected). Three to 30 groups: one-way ANOVA if all normal with
+  equal variances, otherwise Kruskal-Wallis (tie-corrected). Groups with fewer than 3 values are left
+  out and named.
+- Two categorical columns: chi-squared test of independence, no Yates correction, with a warning
+  when any expected count is under 5.
+- Effect sizes: Cohen's d (pooled, or average variance for Welch), rank-biserial r, eta squared,
+  epsilon squared, Cram\u00e9r's V. Every finding states p, the effect size and n.
+- numpy computes the statistics and scipy.special the p-values; the verifier recomputes everything
+  with scipy.stats to within 1e-6. Normality p-values are scipy alone and labelled so.
+- Phrases such as "is there a significant difference in X between Y" route without a model, and a
+  plural group name ("regions") matches its column. Boxes by group, or a table of counts, are drawn
+  and checked against the data.

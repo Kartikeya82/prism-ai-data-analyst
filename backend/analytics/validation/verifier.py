@@ -195,6 +195,7 @@ def verify_chart(frame: pd.DataFrame, chart: dict) -> dict:
         "scatter": _check_scatter,
         "heatmap": _check_heatmap,
         "bar": _check_bar,
+        "contingency": _check_contingency,
     }[chart["kind"]]
     return _verdict(check(frame, data, layout))
 
@@ -566,3 +567,107 @@ def verify_transform(before: pd.DataFrame, applied: list[dict], after: pd.DataFr
         same = False
     checks.append(("transformed_table", same, True))
     return _verdict(checks)
+
+
+P_TOLERANCE = 1e-6  # the plan's bound for a p-value recomputed with scipy.stats
+
+
+def verify_hypothesis(frame: pd.DataFrame, output: dict) -> dict:
+    """The test statistic, p-value, group figures and effect size, recomputed with scipy.stats and
+    pandas. Which test was chosen rests on the normality tests, which come from scipy alone."""
+    if output["test"] == "chi_squared":
+        return _verify_chi_squared(frame, output)
+    value, group = output["value"], output["group"]
+    rows = frame[[value, group]].dropna()
+    rows = rows.assign(**{group: rows[group].astype(str)})
+    samples = [rows.loc[rows[group] == g["name"], value].astype(float) for g in output["groups"]]
+    arrays = [s.to_numpy() for s in samples]
+    checks = [("n_total", output["n_total"], sum(len(a) for a in arrays))]
+    for item, s in zip(output["groups"], samples):
+        checks += [
+            (f"{item['name']}.n", item["n"], len(s)),
+            (f"{item['name']}.mean", item["mean"], float(s.mean()), P_TOLERANCE),
+            (f"{item['name']}.median", item["median"], float(s.median()), P_TOLERANCE),
+        ]
+    levene = stats.levene(*arrays, center="median")
+    ours = output["assumptions"]["levene"]
+    checks += [
+        ("levene.statistic", ours["statistic"], float(levene.statistic), P_TOLERANCE),
+        ("levene.p_value", ours["p_value"], float(levene.pvalue), P_TOLERANCE),
+    ]
+    test, effect = output["test"], output["effect_size"]["value"]
+    if test in ("student", "welch"):
+        theirs = stats.ttest_ind(arrays[0], arrays[1], equal_var=test == "student")
+        pooled = (
+            ((len(arrays[0]) - 1) * samples[0].var() + (len(arrays[1]) - 1) * samples[1].var())
+            / (len(arrays[0]) + len(arrays[1]) - 2)
+            if test == "student"
+            else (samples[0].var() + samples[1].var()) / 2
+        )
+        d = (samples[0].mean() - samples[1].mean()) / math.sqrt(pooled)
+        checks += [
+            ("df", output["df"], float(theirs.df), P_TOLERANCE),
+            ("cohens_d", effect, float(d), P_TOLERANCE),
+        ]
+    elif test == "mann_whitney":
+        theirs = stats.mannwhitneyu(arrays[0], arrays[1], use_continuity=True, method="asymptotic")
+        checks.append(
+            (
+                "rank_biserial",
+                effect,
+                2 * float(theirs.statistic) / (len(arrays[0]) * len(arrays[1])) - 1,
+                P_TOLERANCE,
+            )
+        )
+    elif test == "anova":
+        theirs = stats.f_oneway(*arrays)
+        grand = pd.concat(samples).mean()
+        between = sum(len(s) * (s.mean() - grand) ** 2 for s in samples)
+        total = sum(((s - grand) ** 2).sum() for s in samples)
+        checks.append(("eta_squared", effect, float(between / total), P_TOLERANCE))
+    else:
+        theirs = stats.kruskal(*arrays)
+        n = sum(len(a) for a in arrays)
+        checks.append(
+            ("epsilon_squared", effect, float(theirs.statistic * (n + 1) / (n**2 - 1)), P_TOLERANCE)
+        )
+    checks += [
+        ("statistic", output["statistic"], float(theirs.statistic), P_TOLERANCE),
+        ("p_value", output["p_value"], float(theirs.pvalue), P_TOLERANCE),
+    ]
+    return _verdict(checks)
+
+
+def _verify_chi_squared(frame: pd.DataFrame, output: dict) -> dict:
+    a, b = output["a"], output["b"]
+    rows = frame[[a, b]].dropna().astype(str)
+    table = pd.crosstab(rows[a], rows[b])
+    chi2, p, dof, expected = stats.chi2_contingency(table.to_numpy(), correction=False)
+    n = int(table.to_numpy().sum())
+    v = math.sqrt(chi2 / (n * (min(table.shape) - 1)))
+    seen = output["contingency"]
+    return _verdict(
+        [
+            ("n_total", output["n_total"], n),
+            ("table", seen["observed"], table.to_numpy().tolist()),
+            ("rows", seen["rows"], [str(x) for x in table.index]),
+            ("columns", seen["columns"], [str(x) for x in table.columns]),
+            ("df", output["df"], int(dof)),
+            ("statistic", output["statistic"], float(chi2), P_TOLERANCE),
+            ("p_value", output["p_value"], float(p), P_TOLERANCE),
+            ("expected_below_5", output["expected_below_5"], int((expected < 5).sum())),
+            ("cramers_v", output["effect_size"]["value"], float(v), P_TOLERANCE),
+        ]
+    )
+
+
+def _check_contingency(frame, data, layout) -> list[tuple]:
+    a, b = _title(layout, "yaxis"), _title(layout, "xaxis")
+    rows = frame[[a, b]].dropna().astype(str)
+    table = pd.crosstab(rows[a], rows[b])
+    heat = data[0]
+    return [
+        ("contingency.x", [html.unescape(x) for x in heat["x"]], [str(x) for x in table.columns]),
+        ("contingency.y", [html.unescape(y) for y in heat["y"]], [str(x) for x in table.index]),
+        ("contingency.z", heat["z"], table.to_numpy().tolist()),
+    ]

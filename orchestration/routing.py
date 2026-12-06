@@ -51,12 +51,21 @@ TWO_COLUMNS = r"(?:show |what is )?(?:the )?correlation (?:between|of) (.+?) and
 
 def _column(text: str, schema: dict, kinds: tuple) -> str | None:
     wanted = re.sub(r"[\s_]+", " ", text.strip().lower())
-    found = [
-        c["name"]
-        for c in schema["columns"]
-        if re.sub(r"[\s_]+", " ", c["name"].lower()) == wanted and c["type"] in kinds
-    ]
-    return found[0] if len(found) == 1 else None
+    wanted = re.sub(r"^the ", "", wanted)
+    # Exactly the column's name; failing that, with a plural taken off ("regions" for region).
+    for option in (
+        wanted,
+        wanted[:-2] if wanted.endswith("es") else "",
+        wanted[:-1] if wanted.endswith("s") else "",
+    ):
+        found = [
+            c["name"]
+            for c in schema["columns"]
+            if option and re.sub(r"[\s_]+", " ", c["name"].lower()) == option and c["type"] in kinds
+        ]
+        if len(found) == 1:
+            return found[0]
+    return None
 
 
 COLUMNS = r"(?:the |all |all the )?(?:categorical|text) (?:columns|variables|features)"
@@ -76,6 +85,29 @@ TRANSFORMS = [
         {},
     ),
 ]
+
+
+GROUP_KINDS = ("categorical", "boolean")
+COMPARE = [
+    r"(?:is there (?:a |any )?(?:significant |statistically significant )?difference in (.+?) (?:between|across|by|among) (.+))",
+    r"(?:(?:compare|test) (.+?) (?:between|across|by|among) (.+))",
+    r"(?:does (.+?) differ (?:significantly )?(?:between|across|by|among) (.+))",
+]
+ASSOCIATED = r"is (.+?) (?:associated|related|dependent) (?:with|to|on) (.+)"
+
+
+def _hypothesis(text: str, schema: dict) -> tuple[str, dict] | None:
+    for pattern in COMPARE:
+        if match := re.fullmatch(pattern, text):
+            value = _column(match[1], schema, ("numeric",))
+            group = _column(match[2], schema, GROUP_KINDS)
+            if value and group:
+                return "run_hypothesis_test", {"value": value, "group": group}
+    if match := re.fullmatch(ASSOCIATED, text):
+        a, b = (_column(match[i], schema, GROUP_KINDS) for i in (1, 2))
+        if a and b and a != b:
+            return "run_hypothesis_test", {"a": a, "b": b}
+    return None
 
 
 def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
@@ -105,7 +137,7 @@ def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
 
 def route(question: str, schema: dict) -> tuple[str, dict] | None:
     text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
-    if found := _transform(text, schema):
+    if found := _transform(text, schema) or _hypothesis(text, schema):
         return found
     for tool, pattern in ROUTES:
         if re.fullmatch(pattern, text):

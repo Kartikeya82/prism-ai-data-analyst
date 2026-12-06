@@ -23,7 +23,7 @@ KDE_POINTS = 200
 
 
 class Chart(TypedDict):
-    kind: Literal["histogram", "box", "scatter", "heatmap", "bar"]
+    kind: Literal["histogram", "box", "scatter", "heatmap", "bar", "contingency"]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}
     validation: dict  # a ValidationResult, added by the verifier
@@ -199,4 +199,23 @@ def plot_bar(frame: pd.DataFrame, x: str, y: str | None = None, agg: str = "sum"
     title = f"{label} by {x}" + (f" (top {MAX_GROUPS})" if len(totals) > MAX_GROUPS else "")
     chart = _chart("bar", title, data, x, label)
     chart["figure"]["layout"]["xaxis"]["type"] = "category"
+    return chart
+
+
+def plot_contingency(frame: pd.DataFrame, a: str, b: str) -> dict:
+    """Observed counts of two categorical columns, one cell for each pair of values."""
+    rows = frame[[a, b]].dropna().astype(str)
+    table = pd.crosstab(rows[a], rows[b])
+    data = [
+        {
+            "type": "heatmap",
+            "x": [text(x) for x in table.columns],
+            "y": [text(y) for y in table.index],
+            "z": table.to_numpy().tolist(),
+            "texttemplate": "%{z}",
+            "hovertemplate": "%{y} and %{x}: %{z} rows<extra></extra>",
+        }
+    ]
+    chart = _chart("contingency", f"Counts of {a} by {b}", data, b, a)
+    chart["figure"]["layout"]["yaxis"]["autorange"] = "reversed"
     return chart

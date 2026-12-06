@@ -104,6 +104,8 @@ def tables(tool: str, output: dict) -> list[dict]:
         return _cleaning_tables(tool, output)
     if tool in ("encode_categorical", "scale_numeric", "create_features"):
         return [_transform_table(output)]
+    if tool == "run_hypothesis_test":
+        return _hypothesis_tables(output)
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -132,6 +134,64 @@ STEP_NAMES = {
     "squared": "add the square",
     "interaction": "add the product",
 }
+
+
+def _hypothesis_tables(output: dict) -> list[dict]:
+    effect = output["effect_size"]
+    df = output["df"]
+    rows = [
+        ["test", output["test_name"]],
+        ["statistic", output["statistic"]],
+        [
+            "degrees of freedom",
+            None if df is None else (" and ".join(map(str, df)) if isinstance(df, list) else df),
+        ],
+        ["p-value", output["p_value"]],
+        [effect["name"], f"{effect['value']:.3f} ({effect['magnitude']})"],
+        ["sample size", output["n_total"]],
+    ]
+    if output["assumptions"]:
+        levene = output["assumptions"]["levene"]
+        rows.append(
+            [
+                "equal variances (Levene)",
+                f"p={levene['p_value']:.3f}: {'yes' if levene['equal_variance'] else 'no'}",
+            ]
+        )
+    if output["expected_below_5"] is not None:
+        rows.append(["expected counts under 5", output["expected_below_5"]])
+    tables = [_table(["measure", "value"], rows)]
+    if output["groups"]:
+        tables.append(
+            _table(
+                ["group", "n", "mean", "median", "normal (Shapiro-Wilk or D'Agostino)"],
+                [
+                    [
+                        g["name"],
+                        g["n"],
+                        g["mean"],
+                        g["median"],
+                        _p(output["assumptions"]["normality"][g["name"]]),
+                    ]
+                    for g in output["groups"]
+                ],
+                "Groups",
+            )
+        )
+    else:
+        tables.append(
+            _table(
+                [""] + output["contingency"]["columns"],
+                [
+                    [name, *row]
+                    for name, row in zip(
+                        output["contingency"]["rows"], output["contingency"]["observed"]
+                    )
+                ],
+                "Observed counts",
+            )
+        )
+    return tables
 
 
 def _transform_table(output: dict) -> dict:
@@ -179,6 +239,27 @@ def _cleaning_tables(tool: str, output: dict) -> list[dict]:
         ],
     )
     return [steps, columns]
+
+
+def _hypothesis_code(output: dict) -> list[str]:
+    test = output["test"]
+    if test == "chi_squared":
+        return [
+            f"table = pd.crosstab(df[{output['a']!r}], df[{output['b']!r}])",
+            "print(stats.chi2_contingency(table, correction=False))",
+        ]
+    lines = [
+        f"groups = [g[{output['value']!r}].dropna() for _, g in df.groupby({output['group']!r})]",
+        "print(stats.levene(*groups, center='median'))",
+    ]
+    call = {
+        "student": "stats.ttest_ind(*groups, equal_var=True)",
+        "welch": "stats.ttest_ind(*groups, equal_var=False)",
+        "mann_whitney": "stats.mannwhitneyu(*groups, method='asymptotic')",
+        "anova": "stats.f_oneway(*groups)",
+        "kruskal": "stats.kruskal(*groups)",
+    }[test]
+    return lines + [f"print({call})"]
 
 
 def cleaning_code(steps: list[dict]) -> str:
@@ -333,6 +414,53 @@ def sections(report: dict) -> list[dict]:
     return result
 
 
+def _hypothesis_citation(output: dict, place: str) -> str:
+    test, effect = output["test"], output["effect_size"]
+    p = _p({"p_value": output["p_value"]})
+    verdict = (
+        "statistically significant" if output["significant"] else "not statistically significant"
+    )
+    result = (
+        f" The result is {verdict} at the 0.05 level ({p}): {effect['name']}={effect['value']:.2f} "
+        f"({effect['magnitude']}), n={output['n_total']:,}"
+    )
+    if output["groups"]:
+        shown = ", ".join(f"{g['name']} {g['n']:,}" for g in output["groups"][:4])
+        result += f" ({shown}{', ...' if len(output['groups']) > 4 else ''})"
+    result += "."
+    if test == "chi_squared":
+        text = (
+            f"I used a chi-squared test of independence on {output['a']} and {output['b']} in {place}, "
+            "without a continuity correction."
+        )
+        if output["expected_below_5"]:
+            text += (
+                f" Warning: {output['expected_below_5']} expected counts are below 5; "
+                "the p-value may be unreliable."
+            )
+        return text + result
+    normal = output["assumptions"]["normality"]
+    levene = output["assumptions"]["levene"]
+    figures = ", ".join(f"{name} {_p(t)}" for name, t in normal.items())
+    passed = all(t["normal"] for t in normal.values())
+    lev = f"Levene's test found {'equal' if levene['equal_variance'] else 'unequal'} variances (p={levene['p_value']:.3f})"
+    why = {
+        "student": f"every group passed {_test_names(normal.values())} ({figures}) and {lev}",
+        "welch": f"{lev}, so I used Welch's t-test rather than the Student t-test; every group passed {_test_names(normal.values())} ({figures})",
+        "mann_whitney": f"at least one group is {BADLY_FITTED} ({_test_names(normal.values())}: {figures})",
+        "anova": f"every group passed {_test_names(normal.values())} ({figures}) and {lev}",
+        "kruskal": (
+            f"at least one group is {BADLY_FITTED} ({_test_names(normal.values())}: {figures})"
+            if not passed
+            else f"{lev}"
+        ),
+    }[test]
+    text = f"I used {output['test_name']} on {output['value']} by {output['group']} in {place} because {why}."
+    if output["dropped_groups"]:
+        text += f" Left out for having fewer than 3 values: {', '.join(output['dropped_groups'])}."
+    return text + result
+
+
 def _minmax(output: dict) -> bool:
     return any(s["kind"] == "minmax" for s in output["steps"])
 
@@ -407,6 +535,8 @@ def citation(tool: str, output: dict, source: dict) -> str:
             f"I counted duplicate rows and missing values in {place} and checked which text "
             "columns are at least 95% numbers or dates. Counts were recomputed with pandas."
         )
+    if tool == "run_hypothesis_test":
+        return _hypothesis_citation(output, place)
     if tool == "encode_categorical":
         return (
             f"I applied fixed rules to the text columns of {place}: up to 10 distinct values become "
@@ -477,7 +607,12 @@ def note(output: dict) -> str:
         text += " The values drawn in the charts were checked against the data."
     if "duplicate_rows" in output or "issues" in output:
         text += " How many values a conversion could not read comes from pandas alone and is not cross-checked."
-    if "normality" in output or output.get("correlation") or output.get("distributions"):
+    if (
+        "assumptions" in output
+        or "normality" in output
+        or output.get("correlation")
+        or output.get("distributions")
+    ):
         text += " The normality test results come from scipy alone and are not cross-checked."
     if "distributions" in output:
         text += " Each section's checks are listed on the page."
@@ -519,6 +654,8 @@ def code(tool: str, output: dict, source: dict) -> str:
             "for column in df.select_dtypes('object'):",
             "    print(df[column].value_counts().head(10))",
         ]
+    elif tool == "run_hypothesis_test":
+        lines += _hypothesis_code(output)
     elif tool in ("encode_categorical", "scale_numeric", "create_features"):
         lines += ["print(df.dtypes)", "print(df.nunique())", "print(df.describe().T)"]
     elif tool == "detect_issues":

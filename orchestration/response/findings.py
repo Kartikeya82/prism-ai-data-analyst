@@ -100,6 +100,18 @@ def _issues(output: dict) -> str:
     return _issues_text(output)
 
 
+def _hypothesis(output: dict) -> str:
+    effect, p = output["effect_size"], output["p_value"]
+    shown = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+    figures = f"{shown}, {effect['name']}={effect['value']:.2f} ({effect['magnitude']}), n={output['n_total']:,}"
+    sig = output["significant"]
+    if output["test"] == "chi_squared":
+        link = "are associated" if sig else "are not shown to be associated"
+        return f"{output['test_name'].capitalize()}: {output['a']} and {output['b']} {link} ({figures})."
+    verdict = "differs significantly" if sig else "does not differ significantly"
+    return f"{output['test_name']}: {output['value']} {verdict} between {output['group']} groups ({figures})."
+
+
 def _transform_plan(output: dict) -> str:
     steps = output["steps"]
     if not steps:
@@ -123,6 +135,7 @@ def _plan(output: dict) -> str:
 
 WRITERS = {
     "detect_issues": _issues,
+    "run_hypothesis_test": _hypothesis,
     "propose_cleaning_plan": _plan,
     "encode_categorical": _transform_plan,
     "scale_numeric": _transform_plan,

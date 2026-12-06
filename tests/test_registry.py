@@ -15,6 +15,7 @@ def test_tools_registered():
         "analyse_distribution",
         "analyse_categorical",
         "run_full_eda",
+        "run_hypothesis_test",
         "detect_issues",
         "propose_cleaning_plan",
         "encode_categorical",

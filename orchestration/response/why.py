@@ -8,7 +8,7 @@ ASKS_WHY = re.compile(
     re.IGNORECASE,
 )
 NAMES_METHOD = re.compile(
-    r"\b(pearson|spearman|iqr|z[- ]?scores?|method|normality|normal)\b"
+    r"\b(pearson|spearman|iqr|z[- ]?scores?|method|normality|normal|welch|student|mann|whitney|kruskal|anova|chi[- ]?squared|levene|t-test)\b"
     r"|\byou\b.*\b(appl(y|ied)|use[d]?|chose|choose|pick(ed)?|run|ran)\b",
     re.IGNORECASE,
 )
@@ -25,7 +25,10 @@ def _misspelt(question: str) -> bool:
     )
 
 
-METHOD_NAMES = re.compile(r"\b(pearson|spearman|iqr|z[- ]?scores?)\b", re.IGNORECASE)
+METHOD_NAMES = re.compile(
+    r"\b(pearson|spearman|iqr|z[- ]?scores?|welch|mann[- ]whitney|kruskal|anova|chi[- ]?squared)\b",
+    re.IGNORECASE,
+)
 
 
 def asks_why(question: str, columns: list[str] = ()) -> bool:
