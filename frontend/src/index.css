@@ -530,6 +530,12 @@
   animation-delay: 300ms;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .demo-dots i {
+    animation: none;
+  }
+}
+
 @keyframes dot {
   30% {
     translate: 0 -0.3rem;

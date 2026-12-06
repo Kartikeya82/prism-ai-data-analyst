@@ -9,6 +9,29 @@ import type { Dataset } from './FileUpload'
 const sessions = new Map<string, string>()
 export const sessionOf = (chatId: string) => sessions.get(chatId)
 
+// Shown in the reply bubble while an answer is on its way. The seconds are hidden from screen readers
+// so that they are not read out every second.
+function Thinking() {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <span className="flex items-center gap-3">
+      <span className="demo-dots" aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>Thinking…</span>
+      <span aria-hidden className="text-xs text-muted tabular-nums">
+        {seconds} s
+      </span>
+    </span>
+  )
+}
+
 // The real conversation about one loaded file or database table. It is remounted when that changes.
 export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string; dataset?: Dataset; turns: Turn[]; onTurns: (update: (before: Turn[]) => Turn[]) => void }) {
   const database = dataset?.database
@@ -80,7 +103,7 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
               </>
             ) : (
               <ReplyBubble>
-                {turn.finding ?? 'Working on it. This can take up to a minute.'}
+                {turn.finding ?? (busy && i === turns.length - 1 ? <Thinking /> : 'The answer is in the results panel.')}
                 {turn.finding && <span className="mt-2 block text-xs text-muted">The full answer is in the results panel.</span>}
               </ReplyBubble>
             )}
