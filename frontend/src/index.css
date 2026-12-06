@@ -150,11 +150,6 @@
   translate: 6px 0;
 }
 
-/* Weeks that are built glow. */
-.tick.done {
-  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
-}
-
 .opening-ray {
   filter: drop-shadow(0 0 6px currentColor);
 }
@@ -295,14 +290,6 @@
     animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i) * 55ms);
   }
-
-  /* Once the bar is in, built weeks light up one after another, then breathe. */
-  [data-seen] .tick.done {
-    animation:
-      rise 500ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 55ms) both,
-      ignite 700ms ease-out calc(1100ms + var(--i) * 140ms) both,
-      breathe 2600ms ease-in-out calc(1800ms + var(--i) * 140ms) infinite;
-  }
 }
 
 @keyframes rise {
@@ -349,22 +336,6 @@
   }
 }
 
-@keyframes ignite {
-  from {
-    background-color: var(--card);
-    box-shadow: 0 0 0 0 transparent;
-  }
-  60% {
-    box-shadow: 0 0 34px 8px color-mix(in oklab, var(--accent) 80%, transparent);
-  }
-}
-
-@keyframes breathe {
-  50% {
-    box-shadow: 0 0 30px 6px color-mix(in oklab, var(--accent) 75%, transparent);
-  }
-}
-
 @keyframes flow {
   to {
     stroke-dashoffset: -22;
@@ -377,59 +348,35 @@
   }
 }
 
-/* The phase panel: glass over a blurred page. */
-.glass-dialog {
-  background: color-mix(in oklab, var(--card) 55%, transparent);
-  backdrop-filter: blur(24px) saturate(1.6);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  border: 1px solid color-mix(in oklab, var(--ink) 18%, transparent);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, var(--ink) 24%, transparent),
-    0 30px 80px -20px color-mix(in oklab, var(--ink) 55%, transparent);
+/* The weeks bar fills as a phase is pointed at, and empties when the pointer leaves. */
+.tick {
+  transition:
+    background-color 260ms ease-out,
+    border-color 260ms ease-out,
+    box-shadow 260ms ease-out;
 }
 
-.glass-dialog::backdrop {
-  background: color-mix(in oklab, var(--page) 45%, transparent);
-  backdrop-filter: blur(6px);
+.tick.lit {
+  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
-.glass-dialog[open] {
-  animation: pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+.tick.preview {
+  box-shadow: 0 0 12px 0 color-mix(in oklab, var(--accent) 35%, transparent);
 }
 
-.glass-track {
-  background: color-mix(in oklab, var(--card) 45%, transparent);
+/* The details panel: glass over a soft light. */
+.glass-panel {
+  background: color-mix(in oklab, var(--card) 52%, transparent);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
   border: 1px solid color-mix(in oklab, var(--ink) 16%, transparent);
-  box-shadow: inset 0 1px 3px color-mix(in oklab, var(--ink) 25%, transparent);
-}
-
-.dialog-fill {
-  box-shadow: 0 0 14px 1px color-mix(in oklab, var(--accent) 60%, transparent);
-  transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.glass-button {
-  background: color-mix(in oklab, var(--card) 50%, transparent);
-  border: 1px solid color-mix(in oklab, var(--ink) 20%, transparent);
-  transition: background-color 160ms;
-}
-
-.glass-button:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--accent) 22%, transparent);
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    scale: 0.96;
-    translate: 0 12px;
-  }
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--ink) 22%, transparent),
+    0 18px 50px -20px color-mix(in oklab, var(--ink) 45%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glass-dialog[open],
-  .dialog-fill {
-    animation: none;
+  .tick {
     transition: none;
   }
 }

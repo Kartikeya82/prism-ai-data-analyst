@@ -1,5 +1,3 @@
-import { useEffect, useRef } from 'react'
-
 type Phase = { name: string; goal: string; summary: string; weeks: [string, string][] }
 
 const DETAILS: Phase[] = [
@@ -52,83 +50,51 @@ const DETAILS: Phase[] = [
   },
 ]
 
-const TOTAL = DETAILS.reduce((sum, phase) => sum + phase.weeks.length, 0)
-const before = (p: number) => DETAILS.slice(0, p).reduce((sum, phase) => sum + phase.weeks.length, 0)
+// Where each phase ends, in weeks from the start of the plan: the bar lights up to here.
+export const phaseEnd = (p: number) => DETAILS.slice(0, p + 1).reduce((sum, phase) => sum + phase.weeks.length, 0)
 
-// A glass panel for one phase. Its bar shows how much of the plan is behind the phase being
-// viewed, so it fills going forward and drains going back.
-export function PhaseDialog({ phase: p, open, built, onPhase, onClose }: { phase: number; open: boolean; built: number; onPhase: (p: number) => void; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const detail = DETAILS[p]
-
-  useEffect(() => {
-    const element = dialog.current
-    if (!element) return
-    if (open && !element.open) element.showModal()
-    if (!open && element.open) element.close()
-  }, [open])
-
-  const reach = before(p) + detail.weeks.length
-  const percent = Math.round((100 * reach) / TOTAL)
+// The details of the phase under the pointer, in a glass panel. Its space is always reserved,
+// so the page does not move when the pointer does.
+export function PhasePanel({ phase, built }: { phase: number | null; built: number }) {
+  const detail = phase === null ? null : DETAILS[phase]
+  const start = phase === null ? 0 : phaseEnd(phase) - DETAILS[phase].weeks.length
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="phase-title"
-      onClose={onClose}
-      onClick={(event) => event.target === dialog.current && onClose()}
-      className="glass-dialog m-auto w-[min(46rem,calc(100vw-2rem))] rounded-3xl p-0 text-ink"
-    >
-      <div className="p-6 sm:p-9">
-        <div className="flex items-baseline justify-between gap-4 text-sm text-muted">
-          <span>
-            Phase {p + 1} of {DETAILS.length}
-          </span>
-          <span>
-            Weeks {before(p) + 1} to {reach}
-          </span>
-        </div>
-        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Plan covered up to this phase" className="glass-track mt-3 h-4 overflow-hidden rounded-full">
-          <div className="dialog-fill h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          {percent}% of the plan is covered up to the end of this phase; {Math.min(Math.max(built - before(p), 0), detail.weeks.length)} of its {detail.weeks.length} weeks are built.
+    <div aria-live="polite" className="glass-panel h-full min-h-[26rem] rounded-3xl p-6 sm:p-8">
+      {detail === null || phase === null ? (
+        <p className="flex h-full min-h-[20rem] items-center justify-center text-center text-muted">
+          Point at a phase to see what it covers. {built} of {DETAILS.reduce((sum, d) => sum + d.weeks.length, 0)} weeks are built.
         </p>
-
-        <h3 id="phase-title" className="mt-7 text-3xl font-semibold tracking-tight">
-          {detail.name}
-        </h3>
-        <p className="mt-2 max-w-[60ch] text-muted">{detail.summary}</p>
-        <p className="mt-3 font-mono text-[0.8125rem]">{detail.goal}</p>
-        <ol className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2">
-          {detail.weeks.map(([title, text], w) => {
-            const done = before(p) + w < built
-            return (
-              <li key={title} className="flex gap-3">
-                <span aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${done ? 'bg-accent' : 'border border-muted'}`} />
-                <span>
-                  <span className="font-semibold">
-                    Week {before(p) + w + 1}: {title}
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h3 className="text-2xl font-semibold tracking-tight">
+              Phase {phase + 1}: {detail.name}
+            </h3>
+            <span className="text-sm text-muted">
+              Weeks {start + 1} to {phaseEnd(phase)}
+            </span>
+          </div>
+          <p className="mt-2 max-w-[60ch] text-muted">{detail.summary}</p>
+          <p className="mt-3 font-mono text-[0.8125rem]">{detail.goal}</p>
+          <ol className="mt-5 grid gap-x-10 gap-y-3 sm:grid-cols-2">
+            {detail.weeks.map(([title, text], w) => {
+              const done = start + w < built
+              return (
+                <li key={title} className="flex gap-3">
+                  <span aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${done ? 'bg-accent' : 'border border-muted'}`} />
+                  <span>
+                    <span className="font-semibold">
+                      Week {start + w + 1}: {title}
+                    </span>
+                    <span className="sr-only">{done ? ' (built)' : ' (planned)'}</span>
+                    <span className="block text-sm text-muted">{text}</span>
                   </span>
-                  <span className="sr-only">{done ? ' (built)' : ' (planned)'}</span>
-                  <span className="block text-sm text-muted">{text}</span>
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-
-        <div className="mt-8 flex items-center justify-between gap-3">
-          <button type="button" disabled={p === 0} onClick={() => onPhase(p - 1)} className="glass-button min-h-11 cursor-pointer rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
-            Previous
-          </button>
-          <button type="button" onClick={onClose} className="cursor-pointer text-sm font-semibold text-accent underline underline-offset-4">
-            Close
-          </button>
-          <button type="button" disabled={p === DETAILS.length - 1} onClick={() => onPhase(p + 1)} className="glass-button min-h-11 cursor-pointer rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
-            Next
-          </button>
-        </div>
-      </div>
-    </dialog>
+                </li>
+              )
+            })}
+          </ol>
+        </>
+      )}
+    </div>
   )
 }
