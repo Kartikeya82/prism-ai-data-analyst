@@ -54,7 +54,7 @@ def _json(value) -> str:
 
 def _cell(value) -> str:
     if value is None:
-        return '<td class="n">null</td>'
+        return '<td class="n">–</td>'
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         shown = f"{value:,}" if isinstance(value, int) else f"{value:,.4g}"
         return f'<td class="n">{shown}</td>'

@@ -7,6 +7,7 @@ const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, useGrou
 const small = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 })
 
 function format(value: unknown) {
+  if (value === null) return '–'
   if (typeof value === 'number') return (Math.abs(value) < 1 ? small : whole).format(value)
   return String(value).replace(/^(\d{4}-\d\d-\d\d)T00:00:00(\.000)?$/, '$1')
 }
