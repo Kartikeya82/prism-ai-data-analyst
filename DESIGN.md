@@ -310,11 +310,13 @@ Column rows pair a name with a muted type, with a card fill on hover. Tables are
 ### Charts
 Solid bars in series order with a dark-on-light or light-on-dark value chip above each, dashed gridlines and a labelled axis. Share is a ring with the total in its centre and a legend listing each name and percentage. Bars brighten on hover.
 
+In the workspace, charts are interactive Plotly figures, each in its own card under its title, themed from the colour tokens and redrawn when the theme changes: series colours, dashed `line` gridlines, `ink` text, transparent background. The correlation heatmap runs from `muted` at -1 through `card` at 0 to `accent` at +1, with the value written in each cell.
+
 ### Chat
 The user's message is an accent bubble aligned right; the reply is a soft bubble aligned left that holds the finding and says the full answer is in the results panel. A failure is the same line-bordered error card used for files. The composer is enabled once a file is loaded; Enter sends and Shift+Enter adds a line; its note says what is sent to the model provider. The landing preview shows a disabled composer and a bulleted list of example follow-ups.
 
 ### Answer
-Above the file preview: the question in muted text; the finding, set as a headline only when the model wrote it (otherwise a smaller notice); the result table; then a method card, with the query in a collapsed block, beside the check card. A passed check uses the check badge; "No rows returned" and "Query did not run" use a neutral bordered badge.
+Above the file preview: the question in muted text; the finding, set as a headline only when the model wrote it (otherwise a smaller notice); any charts; the result tables; then a method card, with the query in a collapsed block, beside the check card. A passed check uses the check badge; "No rows returned" and "Query did not run" use a neutral bordered badge.
 
 ### Database connection
 A collapsed "Connect a database" control at the foot of the data column. The connection string field is masked. A connected database lists its tables, each opening to its columns and types.

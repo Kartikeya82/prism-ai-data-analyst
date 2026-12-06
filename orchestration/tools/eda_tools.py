@@ -10,6 +10,8 @@ from typing import Literal, TypedDict
 
 import pandas as pd
 
+from backend.analytics.charts.plotly_charts import Chart
+from backend.analytics.charts.selector import charts_for
 from backend.analytics.eda import categorical, correlation, describe, distribution, outliers
 from backend.analytics.validation import verifier
 from backend.data import registry
@@ -110,6 +112,7 @@ class CorrelationOutput(TypedDict):
     n: int  # rows where both have a value
     normality: dict[str, NormalityResult]
     validation: ValidationResult
+    charts: list[Chart]  # chosen by rule, each checked against the data
 
 
 class CorrelationMatrixInput(SourceInput, total=False):
@@ -130,6 +133,7 @@ class CorrelationMatrixOutput(TypedDict):
     pairs: list[CorrelationPair]  # strongest first
     normality: dict[str, NormalityResult]
     validation: ValidationResult
+    charts: list[Chart]  # chosen by rule, each checked against the data
 
 
 class DistributionInput(SourceInput, total=False):
@@ -151,6 +155,7 @@ class DistributionOutput(TypedDict):
     normality: NormalityResult
     fit: DistributionFit
     validation: ValidationResult
+    charts: list[Chart]  # chosen by rule, each checked against the data
 
 
 class CategoricalInput(SourceInput, total=False):
@@ -173,6 +178,7 @@ class CategoricalOutput(TypedDict):
     values: list[ValueCount]  # most frequent first, ties in alphabetical order
     other_count: int
     validation: ValidationResult
+    charts: list[Chart]  # chosen by rule, each checked against the data
 
 
 def describe_dataset(args: SourceInput) -> DescribeDatasetOutput:
@@ -204,6 +210,7 @@ def compute_correlation(args: CorrelationInput) -> CorrelationOutput:
     """Correlation of two numeric columns. Verified against scipy.stats.pearsonr or spearmanr."""
     return sandbox.run(
         _analyse,
+        "compute_correlation",
         _locate(args),
         correlation.compute_correlation,
         verifier.verify_correlation,
@@ -215,6 +222,7 @@ def compute_correlation_matrix(args: CorrelationMatrixInput) -> CorrelationMatri
     """Correlation between every pair of numeric columns. Verified against scipy, pair by pair."""
     return sandbox.run(
         _analyse,
+        "compute_correlation_matrix",
         _locate(args),
         correlation.correlation_matrix,
         verifier.verify_matrix,
@@ -227,6 +235,7 @@ def analyse_distribution(args: DistributionInput) -> DistributionOutput:
     with pandas and scipy.stats.kstest."""
     return sandbox.run(
         _analyse,
+        "analyse_distribution",
         _locate(args),
         distribution.analyse_distribution,
         verifier.verify_distribution,
@@ -238,6 +247,7 @@ def analyse_categorical(args: CategoricalInput) -> CategoricalOutput:
     """The most frequent values of a categorical column. Verified against pandas value_counts."""
     return sandbox.run(
         _analyse,
+        "analyse_categorical",
         _locate(args),
         categorical.analyse_categorical,
         verifier.verify_categorical,
@@ -274,10 +284,15 @@ def _outliers(source: dict, method: str, columns: list[str] | None) -> DetectOut
     return {"columns": found, "validation": verdict}
 
 
-def _analyse(source: dict, compute, verify, arguments: tuple) -> dict:
+def _analyse(tool: str, source: dict, compute, verify, arguments: tuple) -> dict:
+    # Computed, checked and drawn in one process, so that the data is read once.
     frame = _load(source)
     output = compute(frame, *arguments)
-    return {**output, "validation": verify(frame, output)}
+    return {
+        **output,
+        "validation": verify(frame, output),
+        "charts": charts_for(tool, frame, output),
+    }
 
 
 def _spec(name: str, description: str, required: tuple = (), **properties) -> dict:

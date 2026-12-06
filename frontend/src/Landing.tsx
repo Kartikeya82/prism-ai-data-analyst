@@ -40,13 +40,13 @@ const LEDGER = [
 
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
-  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'In progress: statistics, outliers, correlation and distributions work, recomputed independently.' },
+  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'In progress: statistics, outliers, correlation, distributions and interactive charts work.' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 7
+const WEEKS_BUILT = 8
 const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
@@ -116,7 +116,7 @@ export default function Landing() {
             <h2 className={`${h2} max-w-[20ch]`}>A preview of the workspace, running on this page.</h2>
             <p className={lead}>
               Switch between the chart, the table and the SQL. This is an example computed from the
-              demo file. Today the workspace answers with a table; charts are planned for Phase 2.
+              demo file. In the workspace, ask for a distribution or a correlation to get interactive charts.
             </p>
           </div>
           <figure className="mx-auto mt-14 w-full max-w-[96rem] px-3" data-anim style={step(2)}>

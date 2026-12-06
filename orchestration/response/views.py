@@ -171,6 +171,15 @@ def citation(tool: str, output: dict, source: dict) -> str:
     )
 
 
+def overall(output: dict) -> dict:
+    """One verdict for an analysis and its charts: the worst of them, with every check listed."""
+    verdicts = [output["validation"], *(chart["validation"] for chart in output.get("charts", []))]
+    differ = [d for verdict in verdicts for d in verdict["discrepancies"]]
+    checked = [name for verdict in verdicts for name in verdict["checked_values"]]
+    status = "fail" if differ else "pass" if checked else "warn"
+    return {"status": status, "checked_values": checked, "discrepancies": differ}
+
+
 def note(output: dict) -> str:
     verdict = output["validation"]
     checked, differ = len(verdict["checked_values"]), verdict["discrepancies"]
@@ -179,9 +188,9 @@ def note(output: dict) -> str:
     if differ:
         names = ", ".join(d["value"] for d in differ[:5])
         return f"{len(differ)} of {checked} figures did not match the independent check: {names}."
-    text = (
-        f"{checked} figures were computed with numpy, recomputed with pandas or scipy, and agreed."
-    )
+    text = f"{checked} checks passed: figures computed with numpy agreed with pandas or scipy."
+    if output.get("charts"):
+        text += " The values drawn in the charts were checked against the data."
     if "normality" in output:
         text += " The normality test results come from scipy alone and are not cross-checked."
     if "column_count" in output:

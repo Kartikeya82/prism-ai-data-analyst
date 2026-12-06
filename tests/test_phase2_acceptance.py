@@ -31,3 +31,9 @@ def test_most_correlated(tmp_path, monkeypatch):
     body = ask(tmp_path, monkeypatch, "what columns are most correlated?")
     assert body["tool"] == "compute_correlation_matrix" and body["validation"] == "pass"
     assert "D'Agostino-Pearson" in body["method_citation"]
+
+
+def test_distribution_of_revenue(tmp_path, monkeypatch):
+    body = ask(tmp_path, monkeypatch, "show me the distribution of revenue")
+    assert body["tool"] == "analyse_distribution" and body["validation"] == "pass"
+    assert [chart["kind"] for chart in body["charts"]] == ["histogram", "box"]

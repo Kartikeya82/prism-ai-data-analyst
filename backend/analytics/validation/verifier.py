@@ -3,6 +3,7 @@
 Nothing here is shared with the code being checked, including its constants.
 """
 
+import html
 import math
 
 import numpy as np
@@ -141,6 +142,133 @@ def verify_categorical(frame: pd.DataFrame, output: dict) -> dict:
         checks.append((f"{item['value']}.count", item["count"], theirs))
         checks.append((f"{item['value']}.percent", item["percent"], 100 * theirs / len(present)))
     return _verdict(checks)
+
+
+def verify_chart(frame: pd.DataFrame, chart: dict) -> dict:
+    """That what the figure draws is what the data says. Names are compared unescaped."""
+    data, layout = chart["figure"]["data"], chart["figure"]["layout"]
+    check = {
+        "histogram": _check_histogram,
+        "box": _check_box,
+        "scatter": _check_scatter,
+        "heatmap": _check_heatmap,
+        "bar": _check_bar,
+    }[chart["kind"]]
+    return _verdict(check(frame, data, layout))
+
+
+def _title(layout: dict, axis: str) -> str:
+    return html.unescape(layout[axis]["title"]["text"])
+
+
+def _close(name: str, ours: list, theirs) -> tuple:
+    """One check over a whole series: equal length, and each value within tolerance."""
+    theirs = np.asarray(theirs, dtype=float)
+    ours = np.asarray(ours, dtype=float)
+    same = ours.shape == theirs.shape and np.allclose(
+        ours, theirs, rtol=1e-9, atol=1e-9, equal_nan=True
+    )
+    return (name, bool(same), True)
+
+
+def _finite_column(frame: pd.DataFrame, name: str) -> pd.Series:
+    values = frame[name].astype(float)
+    return values[np.isfinite(values)]
+
+
+def _check_histogram(frame, data, layout) -> list[tuple]:
+    values = _finite_column(frame, _title(layout, "xaxis"))
+    bars = data[0]
+    bins = bars["customdata"]
+    counted = [
+        ((values >= low) & ((values < high) | (i == len(bins) - 1) & (values <= high))).sum()
+        for i, (low, high) in enumerate(bins)
+    ]
+    checks = [
+        _close("histogram.counts", bars["y"], counted),
+        ("histogram.total", sum(bars["y"]), len(values)),
+    ]
+    if len(data) > 1:
+        grid = np.asarray(data[1]["x"])
+        density = stats.gaussian_kde(values.to_numpy())(grid)
+        checks.append(
+            _close(
+                "histogram.density", data[1]["y"], density * len(values) * (bins[0][1] - bins[0][0])
+            )
+        )
+    return checks
+
+
+def _check_box(frame, data, layout) -> list[tuple]:
+    column, by = _title(layout, "yaxis"), _title(layout, "xaxis")
+    box, checks = data[0], []
+    for i, name in enumerate(box["x"]):
+        rows = frame if not by else frame[frame[by].astype(str) == html.unescape(name)]
+        values = _finite_column(rows, column)
+        described = values.describe()
+        low, high = described["25%"], described["75%"]
+        reach = 1.5 * (high - low)
+        inside = values[values.between(low - reach, high + reach)]
+        theirs = [low, described["50%"], high, inside.min(), inside.max()]
+        ours = [box[key][i] for key in ("q1", "median", "q3", "lowerfence", "upperfence")]
+        checks.append(_close(f"box.{html.unescape(name)}", ours, theirs))
+    return checks
+
+
+def _check_scatter(frame, data, layout) -> list[tuple]:
+    x, y = _title(layout, "xaxis"), _title(layout, "yaxis")
+    pair = frame[[x, y]].astype(float)
+    pair = pair[np.isfinite(pair).all(axis=1)]
+    step = max(1, math.ceil(len(pair) / 5000))
+    shown = pair.iloc[::step]
+    points = [trace for trace in data if trace["mode"] == "markers"]
+    # Traces may split the points by colour, so they are compared as a whole, in sorted order.
+    drawn = sorted((a, b) for trace in points for a, b in zip(trace["x"], trace["y"]))
+    expected = sorted(zip(shown[x], shown[y]))
+    checks = [("scatter.points", len(drawn), len(expected))]
+    if len(drawn) == len(expected):
+        checks.append(_close("scatter.values", drawn, expected))
+    for line in (trace for trace in data if trace["mode"] == "lines"):
+        fit = stats.linregress(pair[x].to_numpy(), pair[y].to_numpy())
+        checks.append(
+            _close(
+                "scatter.line", line["y"], [fit.slope * end + fit.intercept for end in line["x"]]
+            )
+        )
+    return checks
+
+
+def _check_heatmap(frame, data, layout) -> list[tuple]:
+    heat = data[0]
+    names = [html.unescape(name) for name in heat["x"]]
+    method = layout["title"]["text"].split()[0].lower()
+    values = frame[names].astype(float).replace([np.inf, -np.inf], np.nan)
+    theirs = [
+        [
+            _scipy_r(*(values[list(dict.fromkeys((a, b)))].dropna()[n] for n in (a, b)), method)
+            for b in names
+        ]
+        for a in names
+    ]
+    return [_close("heatmap.z", heat["z"], theirs)]
+
+
+def _check_bar(frame, data, layout) -> list[tuple]:
+    x, label = _title(layout, "xaxis"), _title(layout, "yaxis")
+    grouped = frame[frame[x].notna()]
+    keys = grouped[x].astype(str)
+    if label == "Count":
+        totals = keys.value_counts()
+    else:
+        agg, y = label.split(" of ", 1)
+        totals = grouped[y].astype(float).groupby(keys).agg(agg)
+    names = [html.unescape(name) for name in data[0]["x"]]
+    best = sorted(totals, reverse=True)[: len(names)]
+    return [
+        ("bar.groups", len(names), min(len(totals), 30)),
+        _close("bar.values", data[0]["y"], [totals.get(name, np.nan) for name in names]),
+        _close("bar.largest", data[0]["y"], best),
+    ]
 
 
 def _scipy_r(x: pd.Series, y: pd.Series, method: str) -> float | None:

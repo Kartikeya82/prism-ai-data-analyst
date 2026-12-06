@@ -109,6 +109,8 @@ built: correlation, distribution and categorical tools, all analysis tools reach
 chat. User choices: SQL answers keep a structural check and say so; normality tests come from
 scipy alone and are labelled as not cross-checked; one correlation method per matrix; the code
 block is a Python snippet.
+Week 8 is built: charts chosen by rule, each checked against the data, drawn with Plotly
+(its send-to-cloud button switched off).
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

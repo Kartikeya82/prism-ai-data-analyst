@@ -1,0 +1,63 @@
+import Plotly from 'plotly.js-cartesian-dist-min'
+import { useEffect, useState } from 'react'
+import createPlotlyComponent from 'react-plotly.js/factory'
+
+export type Chart = { kind: string; title: string; figure: { data: Record<string, unknown>[]; layout: Record<string, unknown> } }
+
+const Plot = createPlotlyComponent(Plotly)
+// Plotly's own "send to cloud" button would upload the chart's data, so it is switched off.
+const CONFIG = { showSendToCloud: false, displaylogo: false, responsive: true }
+
+// Plotly cannot read CSS variables, so the theme's colours are looked up and redone when it changes.
+function useTheme() {
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme)
+  useEffect(() => {
+    const watch = new MutationObserver(() => setTheme(document.documentElement.dataset.theme))
+    watch.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+    return () => watch.disconnect()
+  }, [])
+  return theme
+}
+
+function styled({ kind, figure }: Chart) {
+  const css = getComputedStyle(document.documentElement)
+  const colour = (name: string) => css.getPropertyValue(`--${name}`).trim()
+  const axis = { gridcolor: colour('line'), griddash: 'dash', zerolinecolor: colour('line'), linecolor: colour('line'), automargin: true }
+  const data = structuredClone(figure.data)
+  if (kind === 'heatmap') Object.assign(data[0], { colorscale: [[0, colour('muted')], [0.5, colour('card')], [1, colour('accent')]] })
+  const own = structuredClone(figure.layout) as { xaxis?: object; yaxis?: object }
+  const layout = {
+    ...own,
+    title: undefined, // shown as the card's heading
+    xaxis: { ...axis, ...own.xaxis },
+    yaxis: { ...axis, ...own.yaxis },
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor: 'rgba(0,0,0,0)',
+    font: { family: "'Inter Tight Variable', system-ui, sans-serif", color: colour('ink'), size: 12 },
+    colorway: [colour('series-2'), colour('series-1'), colour('series-3'), colour('series-4')],
+    margin: { l: 56, r: 16, t: 16, b: 48 },
+    hoverlabel: { bgcolor: colour('card'), bordercolor: colour('line'), font: { color: colour('ink') } },
+    legend: { orientation: 'h', y: -0.25 },
+    autosize: true,
+  }
+  return { data, layout }
+}
+
+export default function ChartPanel({ charts }: { charts: Chart[] }) {
+  useTheme()
+  return (
+    <div className="mt-3 grid gap-3">
+      {charts.map((chart, i) => {
+        const { data, layout } = styled(chart)
+        return (
+          <figure key={`${i}-${chart.title}`} className="card min-w-0 p-5">
+            <figcaption className="text-lg font-semibold break-words">{chart.title}</figcaption>
+            <div role="img" aria-label={chart.title} className="mt-2 h-80 min-w-0">
+              <Plot data={data} layout={layout} config={CONFIG} useResizeHandler style={{ width: '100%', height: '100%' }} />
+            </div>
+          </figure>
+        )
+      })}
+    </div>
+  )
+}

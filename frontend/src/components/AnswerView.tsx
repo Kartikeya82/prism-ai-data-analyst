@@ -1,5 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import type { Chart } from './ChartPanel'
 import { DataTable } from './DataTable'
+
+// Loaded only when an answer has charts, so that pages without them stay light.
+const ChartPanel = lazy(() => import('./ChartPanel'))
 
 type Table = { title?: string; columns: string[]; rows: unknown[][]; row_count: number }
 
@@ -14,6 +18,7 @@ export type Answer = {
   result: Table | null
   tool?: string // absent on the landing page's example
   tables?: Table[] // shown, but not sent to the model
+  charts?: Chart[]
   checks?: { checked: number; discrepancies: { value: string; tool: unknown; verifier: unknown }[] } | null
 }
 
@@ -61,6 +66,12 @@ export function AnswerView({ answer }: { answer: Answer }) {
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
       <h2 className={`mt-2 break-words ${answer.finding_by_model ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
       {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 result rows. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
+
+      {answer.charts && answer.charts.length > 0 && (
+        <Suspense fallback={<p className="mt-5 text-sm text-muted">Drawing the charts…</p>}>
+          <ChartPanel charts={answer.charts} />
+        </Suspense>
+      )}
 
       <div className="mt-2">
         {result && result.row_count > 0 && <AnswerTable table={result} id="answer-heading" />}

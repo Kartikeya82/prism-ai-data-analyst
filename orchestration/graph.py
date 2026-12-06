@@ -165,18 +165,13 @@ def validate_node(state: OrchestrationState) -> dict:
         status = "pass" if results["row_count"] else "warn"
         return {"validated_outputs": {"status": status, "note": NOTES[status], "checks": None}}
     output = results["output"]
-    verdict = output["validation"]
+    verdict = views.overall(output)
     checks = {
         "checked": len(verdict["checked_values"]),
         "discrepancies": verdict["discrepancies"],
     }
-    return {
-        "validated_outputs": {
-            "status": verdict["status"],
-            "note": views.note(output),
-            "checks": checks,
-        }
-    }
+    note = views.note({**output, "validation": verdict})
+    return {"validated_outputs": {"status": verdict["status"], "note": note, "checks": checks}}
 
 
 def method_citation(query: str, status: str, source: dict) -> str:
@@ -260,6 +255,10 @@ def explain_node(state: OrchestrationState) -> dict:
             "checks": checked["checks"],
             "result": table,
             "tables": results.get("more", []),
+            "charts": [
+                {key: chart[key] for key in ("kind", "title", "figure")}
+                for chart in results.get("output", {}).get("charts", [])
+            ],
         }
     }
 

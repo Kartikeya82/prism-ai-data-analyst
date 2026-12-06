@@ -259,3 +259,19 @@ def test_history_names_the_tool(model, session):
     ask(session, "second")
     planner = [messages for tier, messages, _ in model.calls if tier == "light"][-1]
     assert planner[2]["content"] == 'Tool used: analyse_categorical {"column": "region"}'
+
+
+def test_distribution_of_revenue(model, session):
+    model.tool = ("analyse_distribution", {"column": "revenue"})
+
+    body = ask(session, "show me the distribution of revenue").json()
+
+    assert validate_response(body) == [] and body["validation"] == "pass"
+    assert [chart["kind"] for chart in body["charts"]] == ["histogram", "box"]
+    histogram = body["charts"][0]["figure"]
+    assert histogram["layout"]["xaxis"]["title"]["text"] == "revenue"
+    assert histogram["layout"]["yaxis"]["title"]["text"] == "Count"
+    assert sum(histogram["data"][0]["y"]) == 50000
+    assert "charts" in body["validation_note"]
+    assert len(json.dumps(body)) < 150_000
+    assert "figure" not in json.dumps(model.calls[1][1])  # charts never go to the model
