@@ -103,7 +103,7 @@ export default function Landing() {
           <div className={wrap}>
             <h2 className={`${h2} max-w-[20ch]`} data-anim>Every answer can be checked.</h2>
             <p className={lead} data-anim style={step(1)}>
-              Follow one question through Prism. Pick a stage to see what happens there.
+              Follow one question through Prism, stage by stage. Point at a panel to hold it.
             </p>
             <div className="mt-12" data-anim style={step(2)}>
               <Pipeline />

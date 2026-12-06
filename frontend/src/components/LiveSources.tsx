@@ -26,7 +26,8 @@ const SOURCES = [
   },
 ] as const
 
-// The three ways data arrives. Pointing at one (or tapping its name) opens how it works underneath.
+// The three ways data arrives. Pointing at one (or tapping its name) lights its steps and opens how it works
+// underneath; the other two keep their dotted lines moving, dimmed.
 export function LiveSources() {
   const [active, setActive] = useState(0)
   const source = SOURCES[active]
@@ -35,7 +36,7 @@ export function LiveSources() {
     <div className="mt-14">
       <div className="grid gap-14 lg:grid-cols-3 lg:gap-x-10">
         {SOURCES.map((item, column) => (
-          <div key={item.name} data-anim style={step(column * 2 + 2)} onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(column)}>
+          <div key={item.name} data-anim data-on={column === active || undefined} style={step(column * 2 + 2)} onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(column)}>
             <h3>
               <button type="button" aria-pressed={column === active} onClick={() => setActive(column)} onFocus={() => setActive(column)} className={`cursor-pointer border-b-2 pb-1 text-left font-display text-2xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${column === active ? 'border-accent' : 'border-transparent text-muted hover:text-ink'}`}>
                 {item.name}
@@ -45,8 +46,8 @@ export function LiveSources() {
               <span className="dots-v absolute inset-y-0 -left-0.5 [--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]" aria-hidden />
               <ol className="grid gap-5">
                 {item.steps.map((text, n) => (
-                  <li key={text} className="flow-step relative pl-6 leading-relaxed text-muted" style={{ '--n': n, '--c': column } as CSSProperties}>
-                    <span className="flow-dot absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
+                  <li key={text} className="flow-step relative pl-6 leading-relaxed text-muted" style={{ '--n': n } as CSSProperties}>
+                    <span className={`flow-dot absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full ${column === active ? 'bg-accent' : 'bg-muted/55'}`} aria-hidden />
                     {text}
                   </li>
                 ))}

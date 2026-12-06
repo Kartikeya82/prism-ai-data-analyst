@@ -1,122 +1,38 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-const TOOLS = [
-  ['run_sql_query', 'Run a SQL query on a dataset.'],
-  ['run_full_eda', 'A full exploratory report on the dataset.'],
-  ['describe_dataset', 'Descriptive statistics per column.'],
-  ['detect_outliers', 'Find outliers in numeric columns.'],
-  ['compute_correlation', 'Correlation between two columns.'],
-  ['compute_correlation_matrix', 'Correlation between all numeric columns.'],
-  ['analyse_distribution', 'Shape of one numeric column.'],
-  ['analyse_categorical', 'Value counts for categorical columns.'],
-]
-
-const RULES = [
-  ['Normality test', [['n under 5,000', 'Shapiro-Wilk'], ['n 5,000 or more', 'D’Agostino-Pearson']]],
-  ['Correlation', [['both columns roughly normal', 'Pearson'], ['otherwise', 'Spearman']]],
-  ['Two groups', [['normal, equal variance', 't-test'], ['otherwise', 'Mann-Whitney U']]],
-] as const
-
-const LEDGER = [
-  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
-  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 20 rows of the result, to word the finding']],
-] as const
-
-const list = 'border-t border-line py-4 leading-relaxed text-muted'
-
-const STAGES: { name: string; summary: string; body: ReactNode }[] = [
+const STAGES = [
   {
     name: 'You ask',
-    summary: 'Your file stays where it is. Only what is listed here leaves the computer.',
-    body: (
-      <div className="grid gap-8 sm:grid-cols-2">
-        {LEDGER.map(([title, items]) => (
-          <div key={title}>
-            <h4 className="font-display text-xl">{title}</h4>
-            <ul className="mt-3">
-              {items.map((item) => (
-                <li key={item} className={list}>
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        <p className="text-sm text-muted sm:col-span-2">Loading a file sends nothing. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
-      </div>
-    ),
+    summary: 'Your file stays where it is.',
+    points: ['Stays here: the file itself and every query.', 'Sent to the model provider: your question, the columns’ names, types and null rates, and up to 20 rows of the result.', 'Loading a file sends nothing.'],
   },
   {
     name: 'A tool is chosen',
-    summary: 'The model picks the tool. It never writes the code. It may only choose from a fixed catalogue, so an answer can be traced to a named tool and its query.',
-    body: (
-      <>
-        <ul className="grid gap-x-8 sm:grid-cols-2">
-          {TOOLS.map(([name, description]) => (
-            <li key={name} className="border-t border-line py-3">
-              <code className="font-mono text-sm font-medium break-all">{name}</code>
-              <span className="mt-0.5 block text-sm text-muted">{description}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-muted">There are more for cleaning, hypothesis tests, regression and model comparison.</p>
-      </>
-    ),
+    summary: 'The model picks the tool. It never writes the code.',
+    points: ['It chooses from a fixed catalogue, so every answer traces to a named tool and its query.', 'Eight for analysis, such as run_sql_query, describe_dataset and compute_correlation.', 'More for cleaning, tests, regression and model comparison.'],
   },
   {
     name: 'A rule picks the method',
-    summary: 'Which test fits your data is not the model’s call. Prism checks the data, follows written rules, and shows p-value, effect size and sample size with any significance claim.',
-    body: (
-      <dl className="grid gap-6 sm:grid-cols-3">
-        {RULES.map(([group, rows]) => (
-          <div key={group} className="border-t border-line pt-3">
-            <dt className="font-semibold">{group}</dt>
-            {rows.map(([condition, method]) => (
-              <dd key={method} className="mt-3">
-                <span className="block font-mono text-[0.8125rem] text-muted">{condition}</span>
-                <span className="mt-0.5 flex items-center gap-2 font-semibold">
-                  <span className="h-px w-5 bg-accent" aria-hidden />
-                  {method}
-                </span>
-              </dd>
-            ))}
-          </div>
-        ))}
-      </dl>
-    ),
+    summary: 'Which test fits is not the model’s call.',
+    points: ['Normality: Shapiro-Wilk under 5,000 rows, D’Agostino-Pearson above.', 'Correlation: Pearson if both columns look normal, otherwise Spearman.', 'Two groups: t-test if normal with equal variance, otherwise Mann-Whitney U.', 'Any significance claim shows p-value, effect size and sample size.'],
   },
   {
     name: 'It runs on your computer',
     summary: 'DuckDB runs each query where your file is.',
-    body: (
-      <ul>
-        {['Queries run on your own computer, on Prism’s own typed reading of the file.', 'Database connections are read-only.', 'Uploaded files are kept in a .prism folder next to the app, and nowhere else.'].map((item) => (
-          <li key={item} className={list}>
-            {item}
-          </li>
-        ))}
-      </ul>
-    ),
+    points: ['Queries run on Prism’s own typed reading of the file.', 'Database connections are read-only.', 'Uploaded files are kept in a .prism folder next to the app, and nowhere else.'],
   },
   {
     name: 'It is checked again',
     summary: 'The figures are not taken on trust.',
-    body: (
-      <ul>
-        {['The analysis tools’ figures are recomputed independently by a second piece of code, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that this is all it is.', 'Every answer shows the finding, the method, the code and the validation.'].map((item) => (
-          <li key={item} className={list}>
-            {item}
-          </li>
-        ))}
-      </ul>
-    ),
+    points: ['Analysis figures are recomputed by a second piece of code, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that is all it is.', 'Every answer shows the finding, the method, the code and the validation.'],
   },
 ]
 
-const STEP_MS = 6000
+const STEP_MS = 5000
+const dim = '[--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]'
 
-// A question followed through Prism, one stage at a time. It moves on by itself while it is on screen,
-// and stops for good once someone picks a stage (or when the visitor prefers less motion).
+// A question followed through Prism as five panels. The lit one moves on by itself while the section is
+// on screen and points at the next; pointing at a panel holds it, and a click keeps it.
 export function Pipeline() {
   const [active, setActive] = useState(0)
   const [auto, setAuto] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -141,36 +57,48 @@ export function Pipeline() {
     setActive(i)
     setAuto(false)
   }
-  const onKeyDown = (event: KeyboardEvent) => {
-    const to = { ArrowRight: Math.min(active + 1, last), ArrowLeft: Math.max(active - 1, 0), Home: 0, End: last }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    choose(to)
-    document.getElementById(`stage-tab-${to}`)?.focus()
-  }
 
   return (
     <div ref={root} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-      <div role="tablist" aria-label="From question to checked answer" onKeyDown={onKeyDown} className="relative grid grid-cols-5">
-        <span className="dots-h absolute top-[0.9375rem] right-[10%] left-[10%] [--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]" aria-hidden />
-        <span className="dots-h dots-fast absolute top-[0.9375rem] left-[10%] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] [--dot:var(--accent)] motion-reduce:transition-none" style={{ width: `${(active / last) * 80}%` }} aria-hidden />
-        {STAGES.map((stage, i) => (
-          <button key={stage.name} id={`stage-tab-${i}`} role="tab" type="button" aria-selected={i === active} aria-controls="stage-panel" aria-label={stage.name} tabIndex={i === active ? 0 : -1} onClick={() => choose(i)} onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(i)} className="group relative flex min-h-11 cursor-pointer flex-col items-center gap-3 rounded-lg px-1 pt-2.5 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            <span className={`relative z-10 size-3.5 rounded-full border-2 transition-all duration-300 ${i <= active ? 'border-accent bg-accent' : 'border-line bg-page group-hover:border-accent'} ${i === active ? 'scale-[1.35]' : ''}`} />
-            <span className={`hidden text-sm leading-snug transition-colors md:block ${i === active ? 'font-semibold text-ink' : 'text-muted group-hover:text-ink'}`}>{stage.name}</span>
-          </button>
-        ))}
-      </div>
-
-      <div id="stage-panel" role="tabpanel" aria-labelledby={`stage-tab-${active}`} className="glass-panel mt-10 rounded-3xl p-6 sm:p-8 lg:min-h-[27rem]">
-        <div key={active} className="pop-in grid gap-8 lg:grid-cols-12 lg:gap-x-10">
-          <div className="lg:col-span-4">
-            <h3 className="font-display text-[clamp(1.5rem,1.2rem+1vw,2.125rem)] leading-tight">{STAGES[active].name}</h3>
-            <p className="mt-3 leading-relaxed text-ink">{STAGES[active].summary}</p>
-          </div>
-          <div className="lg:col-span-8">{STAGES[active].body}</div>
-        </div>
-      </div>
+      <ol id="stage-list" className="grid gap-6 lg:grid-cols-5 lg:gap-x-9">
+        {STAGES.map((stage, i) => {
+          const on = i === active
+          return (
+            <li key={stage.name} className="relative" onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(i)}>
+              <div className={`h-full rounded-2xl p-5 transition-[translate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${on ? 'stage-lit glass-panel -translate-y-1.5' : 'border border-line bg-soft/60'}`}>
+                <h3>
+                  <button type="button" aria-expanded={on} onClick={() => choose(i)} onFocus={() => setActive(i)} className={`w-full cursor-pointer text-left font-display text-xl leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${on ? 'text-ink' : 'text-muted'}`}>
+                    {stage.name}
+                  </button>
+                </h3>
+                <div className={`${on ? 'block' : 'hidden'} lg:block`}>
+                  <p className={`mt-3 text-sm leading-relaxed ${on ? 'text-ink' : 'text-muted'}`}>{stage.summary}</p>
+                  <ul className="mt-3">
+                    {stage.points.map((point) => (
+                      <li key={point} className={`border-t border-line py-2.5 text-sm leading-relaxed ${on ? 'text-ink' : 'text-muted'}`}>
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              {i < last && (
+                <>
+                  <span aria-hidden className="absolute top-9 -right-9 hidden h-3 w-9 items-center lg:flex">
+                    <span className={`dots-h w-full ${on ? 'dots-fast [--dot:var(--accent)]' : dim}`} />
+                    <svg viewBox="0 0 12 12" className={`absolute -right-0.5 size-3 ${on ? 'stage-point text-accent' : 'text-muted/60'}`}>
+                      <path d="M3 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <svg aria-hidden viewBox="0 0 12 12" className={`absolute -bottom-[1.1rem] left-1/2 size-3 -translate-x-1/2 lg:hidden ${on ? 'text-accent' : 'text-muted/60'}`}>
+                    <path d="M1 3l5 6 5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </>
+              )}
+            </li>
+          )
+        })}
+      </ol>
     </div>
   )
 }
