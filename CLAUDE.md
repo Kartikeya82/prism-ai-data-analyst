@@ -131,6 +131,7 @@ Phase 3 approved 6 Dec 2026, built one week at a time (decisions: `docs/phase3-d
 built: detect/propose/apply, versions as `_v2` Parquet datasets, approval checklist. Week 11 (encode, scale, features)
 is built the same way (user's choices in `docs/phase3-decisions.md`); data-preparation tools are offered to the model only for
 preparation questions. Weeks 12-16 are built, so Phase 3 is complete pending the user's manual test (6 Dec 2026): hypothesis tests, regression, model comparison, importance and SHAP, integration test. Phase 4 is not approved. The landing preview is a looping scripted example (`frontend/src/demo.ts`).
+A question Prism cannot read gets a "Did you mean ...?" button when it is close to a question it understands (`orchestration/suggest.py`, rule-based, user's request 6 Dec 2026).
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

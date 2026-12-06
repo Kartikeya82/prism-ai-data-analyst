@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import openai
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 
 from backend.api.connections import describe_table
@@ -15,6 +16,7 @@ from backend.execution.sandbox import ExecutionError
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
 from orchestration.response import views, why
+from orchestration.suggest import suggest
 from orchestration.tools import cleaning_tools, transform_tools
 
 router = APIRouter(prefix="/sessions")
@@ -87,10 +89,14 @@ def message(session_id: str, request: MessageRequest):
             }
         )
     except graph.NoQuery:
-        raise HTTPException(
-            422,
-            "Prism could not turn that question into a query or analysis of this data. Try naming the columns to use.",
-        ) from None
+        said = "Prism could not turn that question into a query or analysis of this data."
+        if nearest := suggest(request.message, schema):
+            # The browser shows the suggestion as a button; nothing is run until it is clicked.
+            return JSONResponse(
+                {"detail": f"{said} Did you mean the question below?", "suggestion": nearest},
+                status_code=422,
+            )
+        raise HTTPException(422, f"{said} Try naming the columns to use.") from None
     except MissingApiKey as error:
         raise HTTPException(503, str(error)) from None
     # Provider messages are not passed on: some repeat part of the key.

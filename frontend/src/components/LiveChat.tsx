@@ -22,9 +22,7 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
     if (turns.length) end.current?.scrollIntoView({ block: 'nearest' })
   }, [turns])
 
-  const send = async (event: FormEvent) => {
-    event.preventDefault()
-    const question = text.trim()
+  const ask = async (question: string) => {
     if (!question || busy || !dataset || !chatId) return
     setBusy(true)
     setText('')
@@ -36,13 +34,18 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
       const response = await postJson(`/sessions/${sessions.get(chatId)}/message`, { message: question })
       settle({ question, finding: response.finding, answer: { ...response, question } })
     } catch (failure) {
-      const { message, status } = failure as Error & { status?: number }
+      const { message, status, suggestion } = failure as Error & { status?: number; suggestion?: string }
       if (status === 404) sessions.delete(chatId)
-      settle({ question, error: message })
+      settle({ question, error: message, suggestion })
       setText(question) // kept, so that it can be sent again
     } finally {
       setBusy(false)
     }
+  }
+
+  const send = (event: FormEvent) => {
+    event.preventDefault()
+    ask(text.trim())
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -67,7 +70,14 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
           <div key={i}>
             <UserBubble>{turn.question}</UserBubble>
             {turn.error ? (
-              <ErrorCard title="Couldn’t answer" message={turn.error} />
+              <>
+                <ErrorCard title="Couldn’t answer" message={turn.error} />
+                {turn.suggestion && i === turns.length - 1 && (
+                  <button type="button" disabled={busy} onClick={() => ask(turn.suggestion!)} className="mt-2 min-h-11 cursor-pointer rounded-lg border border-line bg-soft px-4 py-2 text-left font-semibold hover:border-accent disabled:cursor-wait disabled:text-muted">
+                    Ask “{turn.suggestion}” instead
+                  </button>
+                )}
+              </>
             ) : (
               <ReplyBubble>
                 {turn.finding ?? 'Working on it. This can take up to a minute.'}
