@@ -44,15 +44,15 @@ const OUTPUTS: { name: string; text: string; code?: boolean; detail: ReactNode }
   },
   {
     name: 'Check',
-    text: 'Safe query. Recount planned for Phase 2.',
+    text: 'Safe query. Its figures are not recounted.',
     detail: (
       <ul className="grid gap-1.5 text-sm">
         <li>
           <strong className="font-semibold text-pass">Done:</strong> the query ran safely and returned rows.
         </li>
         <li>
-          <strong className="font-semibold text-ink">Not yet:</strong> an independent recount, planned for
-          Phase 2.
+          <strong className="font-semibold text-ink">Not done:</strong> a recount of query figures. Prism
+          recounts only its analysis tools.
         </li>
       </ul>
     ),

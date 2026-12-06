@@ -22,6 +22,8 @@ const TOOLS = [
   ['describe_dataset', 'Descriptive statistics per column.'],
   ['detect_outliers', 'Find outliers in numeric columns.'],
   ['compute_correlation', 'Correlation between two columns.'],
+  ['compute_correlation_matrix', 'Correlation between all numeric columns.'],
+  ['analyse_distribution', 'Shape of one numeric column.'],
   ['analyse_categorical', 'Value counts for categorical columns.'],
 ]
 
@@ -33,18 +35,18 @@ const RULES = [
 
 const LEDGER = [
   ['Stays on your machine', ['The file itself', 'Every query, run locally']],
-  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 50 result rows, to word the finding']],
+  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 50 rows of the result, to word the finding']],
 ] as const
 
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
-  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Not started' },
+  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'In progress: statistics, outliers, correlation and distributions work, recomputed independently.' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
   { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 5
+const WEEKS_BUILT = 7
 const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
@@ -137,7 +139,7 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
-            <p className={note}>run_sql_query works today. The other four are registered and planned from Week 6.</p>
+            <p className={note}>All of these work today. The figures from the analysis tools are recomputed independently.</p>
           </Split>
         </Reveal>
 
@@ -157,7 +159,7 @@ export default function Landing() {
                 </div>
               ))}
             </dl>
-            <p className={note}>Planned for Phases 2 and 3.</p>
+            <p className={note}>The normality and correlation rules work today. The two-group rule is planned for Phase 3.</p>
           </Split>
         </Reveal>
 

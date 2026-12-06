@@ -102,10 +102,15 @@ Phase 2 Week 6 (approved 6 Dec 2026) is built: `describe_dataset` and `detect_ou
 checked by an independent verifier; not yet reachable from the chat or screen (Week 7 on). The
 user agreed the interface (`orchestration/tools/eda_tools.py`) and chose: IQR unless code rules
 pick Z-score, never a model; numpy computes and pandas and scipy verify; the Week 9
-`ValidationResult` is used from now. Push only when the user says so; ask first. Weeks 7 on are
-not approved. Define each later tool's interface and agree it before computing.
+`ValidationResult` is used from now. Push only when the user says so; ask first. Phase 3 and later are
+not approved. Define each tool's interface before computing.
+The user approved the rest of Phase 2 (Weeks 7-9, "complete phase 2", 6 Dec 2026). Week 7 is
+built: correlation, distribution and categorical tools, all analysis tools reachable from the
+chat. User choices: SQL answers keep a structural check and say so; normality tests come from
+scipy alone and are labelled as not cross-checked; one correlation method per matrix; the code
+block is a Python snippet.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 
-Provisional until designed: the Week 7 tool schemas and test targets, the session and message
+Provisional until designed: the session and message
 payloads in the acceptance test (Week 4). Responses have four sections, including validation.

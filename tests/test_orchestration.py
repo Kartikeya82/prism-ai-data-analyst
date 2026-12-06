@@ -26,6 +26,7 @@ class Model:
     def __init__(self):
         self.calls = []
         self.sql = SQL
+        self.tool = None  # (name, arguments) to call an analysis instead of SQL
         self.finding = "West leads."
         self.fail = {}  # tier -> exception
 
@@ -34,8 +35,9 @@ class Model:
         if tier in self.fail:
             raise self.fail[tier]
         if tier == "light":
-            call = {"name": "run_sql_query", "arguments": {"query": self.sql}}
-            return {"content": None, "tool_calls": [call] if self.sql else []}
+            name, arguments = self.tool or ("run_sql_query", {"query": self.sql})
+            call = {"name": name, "arguments": arguments}
+            return {"content": None, "tool_calls": [call] if self.tool or self.sql else []}
         return {"content": self.finding, "tool_calls": []}
 
 
@@ -102,7 +104,7 @@ def test_bad_query_fails_without_a_finding_call(model, session, sql):
 def test_empty_result_warns(model, session):
     model.sql = "SELECT * FROM data WHERE revenue < 0"
     body = ask(session).json()
-    assert body["validation"] == "warn" and body["finding"] == "The query ran and returned no rows."
+    assert body["validation"] == "warn" and body["finding"] == "It ran and returned no rows."
     assert body["method_citation"] == "I ran a SQL query using DuckDB directly on your local file."
 
 
@@ -171,3 +173,89 @@ def test_schema_prompt_fits_the_limit():
 def test_rows_are_capped():
     output = query_file("SELECT * FROM data", str(CSV))
     assert len(output["rows"]) == 1000 and output["row_count"] == 50000
+
+
+def test_the_planner_is_offered_every_tool_and_no_source_or_method(model, session):
+    ask(session)
+    offered = model.calls[0][2]
+    assert [t["function"]["name"] for t in offered] == list(graph.TOOL_SPECS)
+    assert len(offered) == 7
+    properties = {p for t in offered for p in t["function"]["parameters"]["properties"]}
+    assert properties == {"query", "columns", "x", "y", "column"}
+    assert len(json.dumps(offered)) < 2500  # each question pays for these
+
+
+def test_most_correlated_columns(model, session):
+    model.tool = ("compute_correlation_matrix", {})
+
+    body = ask(session, "what columns are most correlated?").json()
+
+    assert validate_response(body) == []
+    assert body["validation"] == "pass" and body["tool"] == "compute_correlation_matrix"
+    assert body["method_citation"].startswith("I used Spearman correlation for every pair")
+    assert "D'Agostino-Pearson" in body["method_citation"]
+    assert "not cross-checked" in body["validation_note"]
+    assert body["checks"]["checked"] > 0 and body["checks"]["discrepancies"] == []
+    (matrix,) = body["tables"]
+    columns = matrix["columns"][1:]
+    expected = pd.read_csv(CSV)[columns].corr(method="spearman").to_numpy()
+    assert [row[1:] for row in matrix["rows"]] == [
+        pytest.approx(list(r), rel=1e-9) for r in expected
+    ]
+    assert "corr(method=" in body["code"]
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        ("describe_dataset", {}),
+        ("detect_outliers", {"columns": ["revenue"]}),
+        ("compute_correlation", {"x": "units_sold", "y": "revenue"}),
+        ("analyse_distribution", {"column": "revenue"}),
+        ("analyse_categorical", {"column": "region"}),
+    ],
+)
+def test_every_analysis_is_reachable(model, session, tool, arguments):
+    model.tool = (tool, arguments)
+    body = ask(session, "tell me about it").json()
+    assert validate_response(body) == []
+    assert body["validation"] == "pass" and body["result"]["row_count"] > 0
+    assert body["tool"] == tool and "import pandas" in body["code"]
+    assert [tier for tier, _, _ in model.calls] == ["light", "reasoning"]
+
+
+@pytest.mark.parametrize(
+    "question, method", [("find outliers", "iqr"), ("outliers by Z-score please", "zscore")]
+)
+def test_the_users_words_choose_the_outlier_method(model, session, question, method):
+    model.tool = ("detect_outliers", {"method": "zscore" if method == "iqr" else "iqr"})
+    body = ask(session, question).json()
+    assert body["arguments"] == {"method": method}
+
+
+def test_a_model_cannot_choose_the_source(model, session):
+    model.tool = ("describe_dataset", {"dataset_id": "other", "database": "x.db", "table": "t"})
+    body = ask(session).json()
+    assert body["validation"] == "pass" and body["arguments"] == {}
+
+
+@pytest.mark.parametrize("tool", [("drop_everything", {}), ("analyse_distribution", {})])
+def test_unknown_tool_or_missing_argument(model, session, tool):
+    model.tool = tool
+    assert ask(session).status_code == 422
+
+
+def test_an_analysis_of_the_wrong_column_fails_plainly(model, session):
+    model.tool = ("analyse_distribution", {"column": "region"})
+    body = ask(session).json()
+    assert body["validation"] == "fail" and body["result"] is None
+    assert body["finding"] == "The analysis could not be run: 'region' is not a numeric column."
+    assert validate_response(body) == []
+
+
+def test_history_names_the_tool(model, session):
+    model.tool = ("analyse_categorical", {"column": "region"})
+    ask(session, "first")
+    ask(session, "second")
+    planner = [messages for tier, messages, _ in model.calls if tier == "light"][-1]
+    assert planner[2]["content"] == 'Tool used: analyse_categorical {"column": "region"}'

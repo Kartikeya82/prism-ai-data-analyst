@@ -60,9 +60,7 @@ def run(fn: Callable, *args, timeout: float = TIMEOUT_SECONDS) -> SandboxResult:
     sender.close()
     try:
         if not receiver.poll(timeout):
-            raise ExecutionTimeout(
-                f"The query ran for more than {timeout:g} seconds and was stopped."
-            )
+            raise ExecutionTimeout(f"It ran for more than {timeout:g} seconds and was stopped.")
         try:
             status, value, out, err = receiver.recv()
         except EOFError:
@@ -83,7 +81,7 @@ def run(fn: Callable, *args, timeout: float = TIMEOUT_SECONDS) -> SandboxResult:
 
 
 def _out_of_memory() -> ExecutionMemoryExceeded:
-    return ExecutionMemoryExceeded("The query used more memory than allowed and was stopped.")
+    return ExecutionMemoryExceeded("It used more memory than allowed and was stopped.")
 
 
 def _refuse_network(*args, **kwargs):

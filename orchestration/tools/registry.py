@@ -1,16 +1,9 @@
 """The tool catalogue. The orchestrator may only call tools registered here."""
 
 from dataclasses import dataclass
-from typing import Callable, TypedDict
+from typing import Callable
 
-from orchestration.tools.eda_tools import (
-    DescribeDatasetOutput,
-    DetectOutliersInput,
-    DetectOutliersOutput,
-    SourceInput,
-    describe_dataset,
-    detect_outliers,
-)
+from orchestration.tools import eda_tools as eda
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
 
@@ -32,20 +25,6 @@ def register(tool: Tool) -> None:
     TOOLS[tool.name] = tool
 
 
-# The schemas below are provisional until their tools are designed in Week 7.
-class ColumnsInput(TypedDict):
-    dataset_id: str
-    columns: list
-
-
-class ResultOutput(TypedDict):
-    result: dict
-
-
-def _not_implemented(args: dict) -> dict:
-    raise NotImplementedError
-
-
 register(
     Tool(
         "run_sql_query",
@@ -56,27 +35,48 @@ register(
     )
 )
 
-register(
+for _tool in [
     Tool(
         "describe_dataset",
         "Descriptive statistics per column.",
-        SourceInput,
-        DescribeDatasetOutput,
-        describe_dataset,
-    )
-)
-register(
+        eda.SourceInput,
+        eda.DescribeDatasetOutput,
+        eda.describe_dataset,
+    ),
     Tool(
         "detect_outliers",
         "Find outliers in numeric columns.",
-        DetectOutliersInput,
-        DetectOutliersOutput,
-        detect_outliers,
-    )
-)
-
-for _name, _description, _input, _output in [
-    ("compute_correlation", "Correlation between two columns.", ColumnsInput, ResultOutput),
-    ("analyse_categorical", "Value counts for categorical columns.", ColumnsInput, ResultOutput),
+        eda.DetectOutliersInput,
+        eda.DetectOutliersOutput,
+        eda.detect_outliers,
+    ),
+    Tool(
+        "compute_correlation",
+        "Correlation between two columns.",
+        eda.CorrelationInput,
+        eda.CorrelationOutput,
+        eda.compute_correlation,
+    ),
+    Tool(
+        "compute_correlation_matrix",
+        "Correlation between all numeric columns.",
+        eda.CorrelationMatrixInput,
+        eda.CorrelationMatrixOutput,
+        eda.compute_correlation_matrix,
+    ),
+    Tool(
+        "analyse_distribution",
+        "Shape of one numeric column.",
+        eda.DistributionInput,
+        eda.DistributionOutput,
+        eda.analyse_distribution,
+    ),
+    Tool(
+        "analyse_categorical",
+        "Value counts for categorical columns.",
+        eda.CategoricalInput,
+        eda.CategoricalOutput,
+        eda.analyse_categorical,
+    ),
 ]:
-    register(Tool(_name, _description, _input, _output, _not_implemented))
+    register(_tool)

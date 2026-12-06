@@ -58,11 +58,11 @@ export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (
       source={source}
       onSubmit={send}
       input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
-      note={dataset ? 'Your question, the column names and up to 50 result rows go to the model provider set in .env.' : 'Load a file first.'}
+      note={dataset ? 'Your question, the column names and up to 50 rows of the result go to the model provider set in .env.' : 'Load a file first.'}
       action={busy ? 'Asking…' : 'Ask'}
       blocked={!dataset || busy || !text.trim()}
     >
-      {turns.length === 0 && <p className="leading-relaxed text-muted">{dataset ? `Ask a question about ${about}, for example a total by group.` : 'Load a file, then ask about it here.'}</p>}
+      {turns.length === 0 && <p className="leading-relaxed text-muted">{dataset ? `Ask a question about ${about}, for example a total by group, or what columns are most correlated.` : 'Load a file, then ask about it here.'}</p>}
       <div aria-live="polite" className="grid gap-4">
         {turns.map((turn, i) => (
           <div key={i}>

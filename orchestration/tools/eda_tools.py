@@ -10,7 +10,7 @@ from typing import Literal, TypedDict
 
 import pandas as pd
 
-from backend.analytics.eda import describe, outliers
+from backend.analytics.eda import categorical, correlation, describe, distribution, outliers
 from backend.analytics.validation import verifier
 from backend.data import registry
 from backend.data.connections import read_sqlite_table
@@ -86,6 +86,95 @@ class DetectOutliersOutput(TypedDict):
     validation: ValidationResult
 
 
+class NormalityResult(TypedDict):
+    """Shapiro-Wilk below 5,000 values, D'Agostino-Pearson from there. Computed by scipy only:
+    there is no second source, so these figures are never listed as checked."""
+
+    test: Literal["shapiro", "dagostino"]
+    statistic: float | None
+    p_value: float | None
+    n: int
+    normal: bool  # p >= 0.05; False when the test cannot run (fewer than 3, or all equal)
+
+
+class CorrelationInput(SourceInput, total=False):
+    x: str  # numeric columns
+    y: str
+
+
+class CorrelationOutput(TypedDict):
+    x: str
+    y: str
+    method: Literal["pearson", "spearman"]  # Pearson only if both columns pass normality
+    r: float | None  # None if a column has no spread
+    n: int  # rows where both have a value
+    normality: dict[str, NormalityResult]
+    validation: ValidationResult
+
+
+class CorrelationMatrixInput(SourceInput, total=False):
+    columns: list[str]  # default: every numeric column
+
+
+class CorrelationPair(TypedDict):
+    x: str
+    y: str
+    r: float | None
+    n: int
+
+
+class CorrelationMatrixOutput(TypedDict):
+    method: Literal["pearson", "spearman"]  # one for the table: Pearson only if every column passes
+    columns: list[str]
+    matrix: list[list[float | None]]  # within [-1, 1], each cell over rows with both values
+    pairs: list[CorrelationPair]  # strongest first
+    normality: dict[str, NormalityResult]
+    validation: ValidationResult
+
+
+class DistributionInput(SourceInput, total=False):
+    column: str  # numeric, at least 4 values
+
+
+class DistributionFit(TypedDict):
+    suggestion: Literal["normal", "lognormal", "uniform"] | None
+    ks: dict[str, float | None]  # Kolmogorov-Smirnov distance; lognormal needs all values above 0
+
+
+class DistributionOutput(TypedDict):
+    column: str
+    n: int
+    edges: list[float]  # 30 equal-width bins, the last one closed
+    counts: list[int]
+    skewness: float | None  # both corrected for sample size, as pandas; None without spread
+    kurtosis: float | None  # excess
+    normality: NormalityResult
+    fit: DistributionFit
+    validation: ValidationResult
+
+
+class CategoricalInput(SourceInput, total=False):
+    column: str  # categorical or yes/no
+    top_n: int  # default 10
+
+
+class ValueCount(TypedDict):
+    value: str
+    count: int
+    percent: float  # of the non-null values
+
+
+class CategoricalOutput(TypedDict):
+    column: str
+    n: int
+    null_count: int
+    cardinality: int
+    high_cardinality: bool  # more than 50 distinct values
+    values: list[ValueCount]  # most frequent first, ties in alphabetical order
+    other_count: int
+    validation: ValidationResult
+
+
 def describe_dataset(args: SourceInput) -> DescribeDatasetOutput:
     """Row count, column count and statistics for every column of the whole source.
 
@@ -109,6 +198,51 @@ def detect_outliers(args: DetectOutliersInput) -> DetectOutliersOutput:
     """
     method, columns = args.get("method", "iqr"), args.get("columns")
     return sandbox.run(_outliers, _locate(args), method, columns)["result"]
+
+
+def compute_correlation(args: CorrelationInput) -> CorrelationOutput:
+    """Correlation of two numeric columns. Verified against scipy.stats.pearsonr or spearmanr."""
+    return sandbox.run(
+        _analyse,
+        _locate(args),
+        correlation.compute_correlation,
+        verifier.verify_correlation,
+        (args["x"], args["y"]),
+    )["result"]
+
+
+def compute_correlation_matrix(args: CorrelationMatrixInput) -> CorrelationMatrixOutput:
+    """Correlation between every pair of numeric columns. Verified against scipy, pair by pair."""
+    return sandbox.run(
+        _analyse,
+        _locate(args),
+        correlation.correlation_matrix,
+        verifier.verify_matrix,
+        (args.get("columns"),),
+    )["result"]
+
+
+def analyse_distribution(args: DistributionInput) -> DistributionOutput:
+    """Histogram, skewness, kurtosis, normality and closest fit of a numeric column. Verified
+    with pandas and scipy.stats.kstest."""
+    return sandbox.run(
+        _analyse,
+        _locate(args),
+        distribution.analyse_distribution,
+        verifier.verify_distribution,
+        (args["column"],),
+    )["result"]
+
+
+def analyse_categorical(args: CategoricalInput) -> CategoricalOutput:
+    """The most frequent values of a categorical column. Verified against pandas value_counts."""
+    return sandbox.run(
+        _analyse,
+        _locate(args),
+        categorical.analyse_categorical,
+        verifier.verify_categorical,
+        (args["column"], args.get("top_n", categorical.TOP)),
+    )["result"]
 
 
 def _locate(args: SourceInput) -> dict:
@@ -138,3 +272,52 @@ def _outliers(source: dict, method: str, columns: list[str] | None) -> DetectOut
     found = outliers.detect_outliers(frame, method, columns)
     verdict = verifier.verify_outliers(frame, found, method, columns)
     return {"columns": found, "validation": verdict}
+
+
+def _analyse(source: dict, compute, verify, arguments: tuple) -> dict:
+    frame = _load(source)
+    output = compute(frame, *arguments)
+    return {**output, "validation": verify(frame, output)}
+
+
+def _spec(name: str, description: str, required: tuple = (), **properties) -> dict:
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": list(required)},
+        },
+    }
+
+
+_TEXT = {"type": "string"}
+_NAMES = {"type": "array", "items": _TEXT}
+
+# What the model is told. It names columns only: never the source, and never a statistical method.
+SPECS = [
+    _spec("describe_dataset", "Summary statistics and missing values for every column."),
+    _spec(
+        "detect_outliers", "Unusual values in numeric columns (all, if none named).", columns=_NAMES
+    ),
+    _spec(
+        "compute_correlation",
+        "Relationship between two numeric columns.",
+        ("x", "y"),
+        x=_TEXT,
+        y=_TEXT,
+    ),
+    _spec("compute_correlation_matrix", "Which numeric columns are correlated.", columns=_NAMES),
+    _spec(
+        "analyse_distribution",
+        "Distribution, histogram or skew of one numeric column.",
+        ("column",),
+        column=_TEXT,
+    ),
+    _spec(
+        "analyse_categorical",
+        "How often each value of a categorical or yes/no column appears.",
+        ("column",),
+        column=_TEXT,
+    ),
+]

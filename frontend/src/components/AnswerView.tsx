@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { DataTable } from './DataTable'
 
+type Table = { title?: string; columns: string[]; rows: unknown[][]; row_count: number }
+
 export type Answer = {
   question: string
   finding: string
@@ -9,7 +11,10 @@ export type Answer = {
   code: string
   validation: 'pass' | 'warn' | 'fail'
   validation_note: string
-  result: { columns: string[]; rows: unknown[][]; row_count: number } | null
+  result: Table | null
+  tool?: string // absent on the landing page's example
+  tables?: Table[] // shown, but not sent to the model
+  checks?: { checked: number; discrepancies: { value: string; tool: unknown; verifier: unknown }[] } | null
 }
 
 const count = new Intl.NumberFormat('en-US')
@@ -21,7 +26,22 @@ function format(value: unknown) {
   return String(value).replace(/^(\d{4}-\d\d-\d\d)T00:00:00(\.000)?$/, '$1')
 }
 
-const CHECKS = { pass: 'Query check passed', warn: 'No rows returned', fail: 'Query did not run' }
+const QUERY_CHECKS = { pass: 'Query check passed', warn: 'No rows returned', fail: 'Query did not run' }
+const ANALYSIS_CHECKS = { pass: 'Figures checked', warn: 'Nothing to check', fail: 'Analysis did not run' }
+
+const isNumeric = (table: Table) => table.columns.map((_, i) => table.rows.some((row) => row[i] !== null) && table.rows.every((row) => row[i] === null || typeof row[i] === 'number'))
+
+function AnswerTable({ table, id }: { table: Table; id: string }) {
+  const rows = table.rows.length < table.row_count ? `First ${count.format(table.rows.length)} of ${count.format(table.row_count)} rows` : table.row_count === 1 ? '1 row' : `${count.format(table.row_count)} rows`
+  return (
+    <section className="card mt-3 min-w-0 p-5" aria-labelledby={id}>
+      <h3 id={id} className="text-lg font-semibold">
+        {table.title || `Result: ${rows}`}
+      </h3>
+      <DataTable labelledBy={id} columns={table.columns} rows={table.rows} numeric={isNumeric(table)} format={format} />
+    </section>
+  )
+}
 
 export function AnswerView({ answer }: { answer: Answer }) {
   const top = useRef<HTMLDivElement>(null)
@@ -31,31 +51,28 @@ export function AnswerView({ answer }: { answer: Answer }) {
   }, [answer])
 
   const { result, validation } = answer
-  const numeric = result?.columns.map((_, i) => result.rows.some((row) => row[i] !== null) && result.rows.every((row) => row[i] === null || typeof row[i] === 'number')) ?? []
-  const title = result && (result.rows.length < result.row_count ? `First ${count.format(result.rows.length)} of ${count.format(result.row_count)} rows` : result.row_count === 1 ? '1 row' : `${count.format(result.row_count)} rows`)
+  const analysis = answer.tool !== undefined && answer.tool !== 'run_sql_query'
+  const differ = answer.checks?.discrepancies ?? []
+  const verdict = analysis ? (differ.length ? 'Check failed' : ANALYSIS_CHECKS[validation]) : QUERY_CHECKS[validation]
 
   return (
     <div ref={top} className="mb-8 border-b border-line pb-8">
       <p className="text-sm break-words text-muted">You asked: {answer.question}</p>
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
       <h2 className={`mt-2 break-words ${answer.finding_by_model ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
-      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 result rows. The table comes straight from the query.</p>}
+      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 result rows. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
 
-      {result && result.row_count > 0 && (
-        <section className="card mt-5 min-w-0 p-5" aria-labelledby="answer-heading">
-          <h3 id="answer-heading" className="text-lg font-semibold">
-            Result: {title}
-          </h3>
-          <DataTable labelledBy="answer-heading" columns={result.columns} rows={result.rows} numeric={numeric} format={format} />
-        </section>
-      )}
+      <div className="mt-2">
+        {result && result.row_count > 0 && <AnswerTable table={result} id="answer-heading" />}
+        {answer.tables?.map((table, i) => <AnswerTable key={`${answer.code}-${i}`} table={table} id={`answer-table-${i}`} />)}
+      </div>
 
       <div className="mt-3 grid gap-3 @lg:grid-cols-2">
         <section className="card min-w-0 p-5">
           <h3 className="font-semibold">Method</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">{answer.method_citation}</p>
           <details key={answer.code} className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold hover:text-accent">Show the query</summary>
+            <summary className="cursor-pointer font-semibold hover:text-accent">{analysis ? 'Show the code' : 'Show the query'}</summary>
             <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-lg bg-soft p-4 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap">
               <code>{answer.code}</code>
             </pre>
@@ -68,9 +85,18 @@ export function AnswerView({ answer }: { answer: Answer }) {
                 <path d="m3 8.500 3.500 3.500L13 4.500" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             )}
-            {CHECKS[validation]}
+            {verdict}
           </h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">{answer.validation_note}</p>
+          {differ.length > 0 && (
+            <ul className="mt-2 max-h-40 overflow-auto text-xs break-words">
+              {differ.map((d) => (
+                <li key={d.value}>
+                  {d.value}: Prism {String(d.tool)}, check {String(d.verifier)}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>

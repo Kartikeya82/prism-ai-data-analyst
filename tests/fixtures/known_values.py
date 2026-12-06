@@ -28,3 +28,9 @@ def known_distribution() -> pd.DataFrame:
 def known_outliers() -> pd.DataFrame:
     """One outlier by either method: 1000, at row 20. The empty first row still counts."""
     return pd.DataFrame({"x": [np.nan, *range(1, 20), 1000]})
+
+
+def known_skewed() -> pd.DataFrame:
+    """y rises with x but is strongly skewed, so Spearman is exactly 1 and Pearson is not."""
+    x = np.arange(1.0, 201.0)
+    return pd.DataFrame({"x": x, "y": np.exp(x / 20)})

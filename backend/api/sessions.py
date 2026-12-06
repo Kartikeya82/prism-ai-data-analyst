@@ -77,7 +77,7 @@ def message(session_id: str, request: MessageRequest):
     except graph.NoQuery:
         raise HTTPException(
             422,
-            "Prism could not turn that question into a query on this data. Try naming the columns to use.",
+            "Prism could not turn that question into a query or analysis of this data. Try naming the columns to use.",
         ) from None
     except MissingApiKey as error:
         raise HTTPException(503, str(error)) from None
@@ -92,6 +92,7 @@ def message(session_id: str, request: MessageRequest):
         ) from None
     except openai.APIError:
         raise HTTPException(502, "Could not reach the model provider.") from None
-    if response["validation"] != "fail":
-        session["history"].append({"question": request.message, "sql": response["code"]})
+    if response["result"] is not None:
+        turn = {key: response[key] for key in ("tool", "arguments")}
+        session["history"].append({"question": request.message, **turn})
     return response
