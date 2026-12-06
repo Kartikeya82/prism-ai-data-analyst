@@ -57,6 +57,13 @@
 }
 
 @layer base {
+  /* Hidden text (sr-only) is absolutely positioned. Inside a scrolling panel that is not itself
+     positioned, it escapes the panel's clipping and stretches the whole page. Zero specificity, so
+     any utility such as absolute or sticky still wins. */
+  :where([class*='overflow-']) {
+    position: relative;
+  }
+
   body {
     @apply bg-page font-sans text-ink antialiased;
   }
