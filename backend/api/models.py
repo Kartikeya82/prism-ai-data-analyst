@@ -1,7 +1,6 @@
 """Which model answers, and the models a user adds. Keys never leave the backend."""
 
 import os
-from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -28,7 +27,7 @@ class Choice(BaseModel):
 
 
 def _describe(tier: str) -> dict:
-    model, base_url, key_env = provider.provider_for(tier)
+    model, _, key_env = provider.provider_for(tier)
     added = key_env.startswith("custom:")
     prefix, default_provider, _ = provider.TIERS[tier]
     return {
@@ -40,7 +39,6 @@ def _describe(tier: str) -> dict:
             if added
             else os.getenv(f"{prefix}_PROVIDER", default_provider)
         ),
-        "host": urlsplit(base_url).hostname or "",
         "source": "added" if added else ".env",
         "key_set": bool(provider._key(key_env)),
         "id": key_env.split(":", 1)[1] if added else None,

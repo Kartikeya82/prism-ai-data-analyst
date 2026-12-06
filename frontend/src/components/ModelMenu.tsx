@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { postJson, request } from '../api'
 import { ErrorCard } from './ErrorCard'
 
-type Tier = { tier: 'light' | 'reasoning'; label: string; model: string; provider: string; host: string; source: string; key_set: boolean; id: string | null }
+type Tier = { tier: 'light' | 'reasoning'; label: string; model: string; provider: string; source: string; key_set: boolean; id: string | null }
 type Added = { id: string; name: string; base_url: string; model: string; key_hint: string }
 type State = { tiers: Tier[]; models: Added[] }
 
@@ -85,7 +85,7 @@ export function ModelMenu() {
             <div key={t.tier} className="mt-4 rounded-lg border border-line bg-soft p-3">
               <p className="font-semibold">{t.label}</p>
               <p className="mt-0.5 break-words">
-                {t.model} <span className="text-muted">on {t.provider}{t.host ? ` (${t.host})` : ''}</span>
+                {t.model} <span className="text-muted">on {t.provider}</span>
               </p>
               <p className="mt-0.5 text-xs text-muted">
                 From {t.source === '.env' ? 'your .env file' : 'a model you added'}
