@@ -5,11 +5,14 @@ English, and get a validated result with an explanation of the method used. The 
 from a fixed catalogue of tools instead of generating code, and statistical methods are
 selected by explicit rules.
 
-> **Status:** Phase 1 is built. You can load a CSV, Excel (.xlsx), Parquet or JSON file, ask
-> about it in plain English, and get a finding, the result table, the method, the SQL and a basic
-> check. You can also ask about one table of a SQLite database, and browse the tables of a
-> PostgreSQL database (both read-only). Analysis, cleaning, statistics and models are not built
-> yet.
+> **Status:** Phases 1 to 4 are built; Phase 5 (polish, reports, demos, film) is not started. You can
+> load a CSV, Excel (.xlsx), Parquet or JSON file, ask about it in plain English, and get a finding,
+> the result table, the method, the code and a validation check. Beyond questions in SQL: a full
+> EDA report, data cleaning and encoding with your approval, hypothesis tests, regression, models
+> (classifiers for yes/no and category columns, regressors for numbers), clustering, SHAP
+> explanations, MLflow run tracking, watched folders, API polling and a live Kafka stream. You can
+> also ask about one table of a SQLite database, and browse the tables of a PostgreSQL database
+> (both read-only).
 
 ## Response format
 
@@ -17,17 +20,17 @@ Every answer contains:
 
 1. **Finding:** the result in plain language, worded by the model
 2. **Method citation:** what was run
-3. **Code block:** the SQL behind the result
-4. **Validation indicator:** what was checked. In Phase 1, that one read-only query ran and
-   returned rows; an independent recount of the figures is planned for Phase 2
+3. **Code block:** the SQL or the Python behind the result
+4. **Validation indicator:** what was checked. Figures from the analysis tools are recomputed by
+   an independent verifier; a SQL answer gets a structural check and says that is all it is
 
 ## Architecture
 
 | Layer | Technology | Role |
 |---|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind (charts with react-plotly.js are planned) | Chat panel and workspace |
+| Frontend | React, Vite, TypeScript, Tailwind, react-plotly.js charts | Chat panel and workspace |
 | Backend | FastAPI, DuckDB, Pandas, SQLite | Data access and sandboxed query execution |
-| Orchestration | LangGraph | Turns a question into one query and words the finding |
+| Orchestration | LangGraph | Turns a question into one tool call from a fixed catalogue and words the finding |
 
 Models are called only through one provider interface and configured in `.env`: by default
 `openai/gpt-oss-120b` on Groq for both tool selection and the finding. Google Gemini and

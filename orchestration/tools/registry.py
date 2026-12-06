@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from orchestration.tools import cleaning_tools as cleaning
+from orchestration.tools import cluster_tools as cluster
 from orchestration.tools import eda_tools as eda
 from orchestration.tools import ml_tools as ml
 from orchestration.tools import regression_tools as regression
@@ -187,3 +188,13 @@ for _tool in [
     ),
 ]:
     register(_tool)
+
+register(
+    Tool(
+        "cluster_data",
+        "Group similar rows with k-means; k is chosen by silhouette.",
+        cluster.ClusterInput,
+        cluster.ClusterOutput,
+        cluster.cluster_data,
+    )
+)

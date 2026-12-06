@@ -81,7 +81,7 @@ const DETAILS: Phase[] = [
       ["Regression", "Linear regression with its coefficients and fit."],
       [
         "Training and comparison",
-        "A fixed menu of classifiers and regressors, compared fairly.",
+        "Logistic regression, random forest and XGBoost for yes/no and category columns; linear regression for numbers. Compared fairly, with clusters found by k-means.",
       ],
       ["Explaining models", "Which columns mattered, and why."],
       ["Integration checkpoint", "Raw file to trained model in one flow."],

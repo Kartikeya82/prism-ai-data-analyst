@@ -17,6 +17,7 @@ PHRASES = [
     "encode the categorical columns",
     "scale the numeric columns",
     "create features",
+    "find clusters",
     "explain the best model",
     "show feature importance",
 ]

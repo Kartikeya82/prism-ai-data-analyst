@@ -143,6 +143,31 @@ planner's decisions (6 Dec 2026).
   ranks (AUC to 1e-6). A chart of cross-validation scores with their standard deviations is drawn and
   checked. The confusion matrix, ROC curve and residual charts for models are Week 15, as in the plan.
 
+## Clustering (added to Phase 3; the plan has no clustering tool)
+
+`cluster_data` (`orchestration/tools/cluster_tools.py`, `backend/analytics/ml/clustering.py`). The
+user approved the scope on 7 Dec 2026: k-means with silhouette only (no hierarchical or DBSCAN), a
+chart and verifier like the other tools, and its mention in the interface.
+- Columns: the numeric columns that vary and are not identifier-like, standardised (mean 0, standard
+  deviation 1) so that units do not decide the groups. Text and yes/no columns are left out; name
+  columns to choose them. Rows with a gap are dropped and counted, nothing is filled in. At most
+  3,000 rows are used, a seeded random sample, because the silhouette needs every pairwise distance.
+- k is the one from 2 to 8 with the highest silhouette (the smaller on a tie). Every seed is 42.
+  Cluster 1 is the largest. Separation is labelled by silhouette (Kaufman and Rousseeuw): 0.7 or more
+  strong, 0.5 or more reasonable, less is weak and the answer says the rows do not form real groups.
+  The first thresholds tried (0.5 and 0.25) called plain random noise "reasonable", so they were raised.
+- Output: silhouette and inertia for every k, a profile per cluster (size, share, column means in the
+  data's own units, the two columns that set it apart most), a chart of the rows on their first two
+  principal components and a chart of silhouette by k.
+- Verifier: each k's silhouette is recomputed from its definition with scipy distances, inertia from
+  pandas group means, sizes, shares, means and distinctive columns with pandas, explained variance
+  with sklearn's PCA. The chart traces are checked against the verifier's own labels. The cluster
+  assignments themselves come from scikit-learn's KMeans alone and are not cross-checked; the
+  citation says so. Inertia is worked out from the final labels, because KMeans' own figure belongs
+  to its last centres one step earlier (the verifier caught this on the retail data).
+- Reaches the chat by rule ("find clusters", "segment the customers", "run k-means clustering") and
+  offers the tool to the model for questions about clusters or segments.
+
 ## Week 15: importance, SHAP and model charts
 
 `explain_model` (`orchestration/tools/ml_tools.py`, `backend/analytics/ml/{importance,shap_explainer}.py`).

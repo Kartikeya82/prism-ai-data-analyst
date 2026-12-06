@@ -233,3 +233,36 @@ def actual_vs_predicted_chart(actual: np.ndarray, predicted: np.ndarray) -> dict
         "Predicted",
         "Actual",
     )
+
+
+def clusters_chart(coords: np.ndarray, labels: np.ndarray, k: int, explained: list[float]) -> dict:
+    """The rows on their first two principal components, one colour per cluster."""
+    data = [
+        _points(coords[labels == c, 0], coords[labels == c, 1], f"Cluster {c + 1}")
+        for c in range(k)
+    ]
+    return _chart(
+        "clusters",
+        "Clusters on the first two principal components",
+        data,
+        f"Component 1 ({explained[0]:.0%} of the variation)",
+        f"Component 2 ({explained[1]:.0%} of the variation)",
+    )
+
+
+def silhouette_chart(scores: list[dict], best: int) -> dict:
+    """Silhouette score for each number of clusters tried; higher is better separated."""
+    line = {
+        "type": "scatter",
+        "mode": "lines+markers",
+        "name": "silhouette",
+        "x": [s["k"] for s in scores],
+        "y": [s["silhouette"] for s in scores],
+    }
+    return _chart(
+        "silhouette",
+        f"Silhouette score by number of clusters (best: {best})",
+        [line],
+        "Number of clusters",
+        "Silhouette score (higher is better)",
+    )

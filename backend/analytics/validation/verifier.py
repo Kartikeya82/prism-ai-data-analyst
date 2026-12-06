@@ -1077,3 +1077,107 @@ def verify_explain(frame: pd.DataFrame, output: dict, art: dict) -> tuple[dict, 
         verdicts.get(id(chart)) or verify_comparison_chart(output, chart) for chart in art["charts"]
     ]
     return _verdict(checks), chart_verdicts
+
+
+def _hand_silhouette(Z: np.ndarray, labels: np.ndarray) -> float:
+    """The mean silhouette from the definition: (b - a) / max(a, b) per row, with pairwise distances
+    from scipy. A row alone in its cluster scores 0."""
+    from scipy.spatial.distance import cdist
+
+    ids = np.unique(labels)
+    scores = np.zeros(len(Z))
+    for i, c in enumerate(ids):
+        mine = labels == c
+        d = cdist(Z[mine], Z)
+        own = d[:, mine].sum(axis=1) / max(mine.sum() - 1, 1)
+        other = np.min([d[:, labels == o].mean(axis=1) for o in ids if o != c], axis=0)
+        s = (other - own) / np.maximum(own, other)
+        scores[mine] = s if mine.sum() > 1 else 0.0
+    return float(scores.mean())
+
+
+def verify_clustering(frame: pd.DataFrame, output: dict) -> tuple[dict, dict]:
+    """The standardised table rebuilt with pandas; for each k the silhouette from its definition and the
+    inertia from group means; the best k, cluster sizes, profile means and distinctive columns again
+    with pandas; the explained variance with sklearn's PCA. The cluster assignments themselves come
+    from scikit-learn's KMeans alone (seed 42) and are not cross-checked. Returns the verdict and the
+    labels it used, which the charts are checked against."""
+    from sklearn.cluster import KMeans
+    from sklearn.decomposition import PCA
+
+    from backend.analytics.ml import clustering
+
+    rows = frame[output["columns"]].dropna().astype(float)
+    checks = [("n_rows", output["n_rows"], len(rows))]
+    if len(rows) > clustering.MAX_ROWS:
+        keep = np.sort(
+            np.random.default_rng(clustering.SEED).choice(len(rows), clustering.MAX_ROWS, False)
+        )
+        rows = rows.iloc[keep]
+    checks.append(("n_used", output["n_used"], len(rows)))
+    Z = ((rows - rows.mean()) / rows.std(ddof=0)).to_numpy()
+    results = {}
+    for item in output["scores"]:
+        k = item["k"]
+        labels = KMeans(n_clusters=k, n_init=10, random_state=clustering.SEED).fit(Z).labels_
+        centres = np.array([Z[labels == c].mean(axis=0) for c in range(k)])
+        inertia = float(((Z - centres[labels]) ** 2).sum())
+        silhouette = _hand_silhouette(Z, labels)
+        results[k] = (silhouette, labels)
+        checks += [
+            (f"k{k}.silhouette", item["silhouette"], silhouette, 1e-9),
+            (f"k{k}.inertia", item["inertia"], inertia, 1e-6),
+        ]
+    best = max(results, key=lambda k: (results[k][0], -k))
+    checks += [
+        ("best_k", output["k"], best),
+        ("silhouette", output["silhouette"], results[best][0], 1e-9),
+        ("quality", output["quality"], clustering.quality(results[best][0])),
+    ]
+    labels = clustering.by_size(results[best][1], best)
+    overall, spread = rows.mean(), rows.std(ddof=0)
+    for c, item in enumerate(output["profiles"]):
+        members = rows[labels == c]
+        means = members.mean()
+        z = ((means - overall) / spread).abs().sort_values(ascending=False)
+        checks += [
+            (f"{item['cluster']}.size", item["size"], int(len(members))),
+            (f"{item['cluster']}.share", item["share"], float(len(members) / len(rows)), 1e-12),
+            (
+                f"{item['cluster']}.distinctive",
+                [d["column"] for d in item["distinctive"]],
+                list(z.index[:2]),
+            ),
+        ]
+        checks += [
+            (f"{item['cluster']}.{name}", item["means"][name], float(means[name]), 1e-9)
+            for name in output["columns"]
+        ]
+    share = PCA(n_components=2, svd_solver="full").fit(Z).explained_variance_ratio_
+    checks += [
+        (f"pca_explained.{i + 1}", output["pca_explained"][i], float(share[i]), 1e-9)
+        for i in range(2)
+    ]
+    return _verdict(checks), {"labels": labels, "Z": Z}
+
+
+def verify_cluster_charts(output: dict, charts: list[dict], labels: np.ndarray) -> list[dict]:
+    """That each cluster's trace holds exactly its rows, with the variance shares in the axis titles,
+    and that the silhouette line is the scores that were reported."""
+    traces = charts[0]["figure"]["data"]
+    sizes = [int(np.sum(labels == c)) for c in range(output["k"])]
+    first = _verdict(
+        [
+            ("clusters.traces", len(traces), output["k"]),
+            ("clusters.sizes", [len(t["x"]) for t in traces], sizes),
+            ("clusters.points", sum(len(t["y"]) for t in traces), output["n_used"]),
+        ]
+    )
+    line = charts[1]["figure"]["data"][0]
+    second = _verdict(
+        [
+            ("silhouette.k", line["x"], [s["k"] for s in output["scores"]]),
+            ("silhouette.scores", line["y"], [s["silhouette"] for s in output["scores"]]),
+        ]
+    )
+    return [first, second]

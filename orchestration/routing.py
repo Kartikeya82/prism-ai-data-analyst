@@ -174,6 +174,14 @@ def _ml(text: str, schema: dict) -> tuple[str, dict] | None:
     return None
 
 
+CLUSTER = (
+    r"(?:please )?(?:(?:find|show|create|make|run|do|detect|identify) )?(?:me )?(?:the |some |any )?"
+    r"(?:(?:customer |data |row )?(?:clusters?|segments?|groups?)(?: in (?:the |my |this )?(?:dataset|data|file|table))?"
+    r"|(?:k[- ]means )?clustering(?: (?:on|of) (?:the |my |this )?(?:dataset|data|file|table))?)"
+    r"|(?:cluster|segment) (?:the |my |this )?(?:dataset|data|file|table|rows|customers)"
+)
+
+
 def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
     for tool, pattern, arguments in TRANSFORMS:
         if re.fullmatch(pattern, text):
@@ -208,6 +216,8 @@ def route(question: str, schema: dict) -> tuple[str, dict] | None:
         or _ml(text, schema)
     ):
         return found
+    if re.fullmatch(CLUSTER, text):
+        return "cluster_data", {}
     for tool, pattern in ROUTES:
         if re.fullmatch(pattern, text):
             return tool, {}

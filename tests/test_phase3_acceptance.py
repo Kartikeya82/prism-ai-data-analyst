@@ -105,6 +105,15 @@ def test_retail_flow(store):
     check_every_response(flow)
 
 
+def test_retail_clusters(store):
+    flow = Flow(pd.read_csv(RETAIL))
+    found = flow.ask("find clusters in the data")
+    assert found["tool"] == "cluster_data" and found["validation"] == "pass"
+    assert [c["kind"] for c in found["charts"]] == ["clusters", "silhouette"]
+    assert "silhouette" in found["method_citation"]
+    check_every_response(flow)
+
+
 def test_medical_flow_with_class_imbalance(store):
     flow = Flow(medical())
     explained = flow.run("predict disease")

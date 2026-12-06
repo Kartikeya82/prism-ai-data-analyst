@@ -41,6 +41,8 @@ class Chart(TypedDict):
         "confusion",
         "roc",
         "actual_vs_predicted",
+        "clusters",
+        "silhouette",
     ]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}

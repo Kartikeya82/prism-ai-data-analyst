@@ -2,7 +2,7 @@ import { SCENES } from '../example'
 import { T, upTo, type Clock } from '../demo'
 import { ChatShell, ReplyBubble, UserBubble } from './ChatShell'
 
-const FOLLOW_UPS = ['Split West by product category', 'How did each region change by month?', 'Which region has the most returns?']
+const FOLLOW_UPS = ['Predict whether an order will be returned', 'Find clusters in the data', 'How did each region change by month?', 'Which region has the most returns?']
 
 // The example conversation in the landing page's preview, following the same clock as the results. The real one is LiveChat.
 export function ChatPanel({ clock }: { clock: Clock }) {

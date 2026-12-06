@@ -26,6 +26,7 @@ def test_tools_registered():
         "encode_categorical",
         "scale_numeric",
         "create_features",
+        "cluster_data",
     }
 
 

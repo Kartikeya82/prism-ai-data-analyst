@@ -22,6 +22,7 @@ from orchestration.response import findings, views
 from orchestration.routing import route
 from orchestration.state import OrchestrationState
 from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
+from orchestration.tools.cluster_tools import SPECS as CLUSTER_SPECS
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.ml_tools import SPECS as ML_SPECS
 from orchestration.tools.registry import TOOLS
@@ -31,7 +32,7 @@ from orchestration.tools.stats_tools import SPECS as _HYPOTHESIS_SPECS
 from orchestration.tools.transform_tools import SPECS as TRANSFORM_SPECS
 from orchestration.tracking import mlflow_logger
 
-STATS_SPECS = [*_HYPOTHESIS_SPECS, *REGRESSION_SPECS, *ML_SPECS]
+STATS_SPECS = [*_HYPOTHESIS_SPECS, *REGRESSION_SPECS, *ML_SPECS, *CLUSTER_SPECS]
 PREP_SPECS = [*CLEANING_SPECS, *TRANSFORM_SPECS]
 TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *PREP_SPECS, *STATS_SPECS]}
 # The data preparation tools are shown to the model only for a question that is about preparing
@@ -44,13 +45,14 @@ PREP_WORDS = re.compile(
 )
 STATS_WORDS = re.compile(
     r"\b(significan\w*|differ\w*|difference|tests?|compar\w*|associat\w*|relat\w*|anova|chi|"
-    r"regress\w*|predict\w*|model\w*|classif\w*|factors?|drive\w*|affect\w*|explain\w*)\b",
+    r"regress\w*|predict\w*|model\w*|classif\w*|factors?|drive\w*|affect\w*|explain\w*|clusters?|clustering|segments?)\b",
     re.IGNORECASE,
 )
 STATS_LINES = """- run_hypothesis_test: whether a numeric column differs between groups, or two categorical columns are associated.
 - run_regression: which columns explain or predict one column (a number, or a yes/no); the method is chosen by rule.
 - compare_models: predict or classify one column from the others with several models, and compare them.
 - explain_model: explain the best model: feature importance and SHAP.
+- cluster_data: find groups (clusters or segments) of similar rows from the numeric columns.
 """
 PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
 - propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.

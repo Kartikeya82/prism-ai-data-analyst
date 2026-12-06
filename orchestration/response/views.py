@@ -112,6 +112,8 @@ def tables(tool: str, output: dict) -> list[dict]:
         return _regression_tables(output)
     if tool in ML_TOOLS:
         return _ml_tables(output)
+    if tool == "cluster_data":
+        return _cluster_tables(output)
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -257,6 +259,48 @@ def _regression_tables(output: dict) -> list[dict]:
             "Overlap between predictors",
         )
     )
+    if output["excluded"]:
+        tables.append(
+            _table(
+                ["column", "left out because"],
+                [[e["column"], e["reason"]] for e in output["excluded"]],
+                "Left out",
+            )
+        )
+    return tables
+
+
+def _cluster_tables(output: dict) -> list[dict]:
+    columns = output["columns"]
+    head = [
+        ["clusters (k)", output["k"]],
+        ["silhouette score", output["silhouette"]],
+        ["separation", output["quality"]],
+        ["sample size", output["n_used"]],
+        ["rows left out (gaps)", output["n_dropped"]],
+        ["rows kept at random (cap 3,000)", output["n_used"] if output["sampled"] else None],
+        ["columns used", ", ".join(columns)],
+    ]
+    tables = [
+        _table(["measure", "value"], [row for row in head if row[1] is not None]),
+        _table(
+            ["cluster", "rows", "share %", *columns],
+            [
+                [p["cluster"], p["size"], 100 * p["share"], *(p["means"][c] for c in columns)]
+                for p in output["profiles"]
+            ]
+            + [["all rows", output["n_used"], 100.0, *(output["overall"][c] for c in columns)]],
+            "Cluster profiles (column means)",
+        ),
+        _table(
+            ["clusters tried", "silhouette", "inertia", ""],
+            [
+                [s["k"], s["silhouette"], s["inertia"], "chosen" if s["k"] == output["k"] else ""]
+                for s in output["scores"]
+            ],
+            "Choosing k",
+        ),
+    ]
     if output["excluded"]:
         tables.append(
             _table(
@@ -771,6 +815,28 @@ def _regression_code(output: dict) -> list[str]:
     return lines
 
 
+def _cluster_citation(output: dict, place: str) -> str:
+    text = (
+        f"I grouped the rows of {place} with k-means on {len(output['columns'])} numeric columns "
+        f"({', '.join(output['columns'])}), each standardised to mean 0 and standard deviation 1. "
+        f"I tried {output['scores'][0]['k']} to {output['scores'][-1]['k']} clusters and chose "
+        f"k={output['k']}, the highest silhouette score ({output['silhouette']:.3f}: "
+        f"{output['quality']} separation; 0.7 or more is strong, 0.5 or more reasonable, less is weak). "
+        f"n={output['n_used']:,} rows"
+    )
+    text += f" (a random sample of {output['n_rows']:,})" if output["sampled"] else ""
+    text += f"; {output['n_dropped']:,} rows with a gap were left out and nothing was filled in."
+    text += (
+        " Silhouette, inertia, sizes and profiles were recomputed with pandas and scipy; the "
+        "cluster assignments come from scikit-learn alone (seed 42) and are not cross-checked."
+    )
+    if output["quality"] == "weak":
+        text += " Warning: the rows do not separate into real groups, so treat these clusters as arbitrary."
+    if output["dropped_rows_warning"]:
+        text += " Warning: " + output["dropped_rows_warning"]
+    return text
+
+
 def _hypothesis_citation(output: dict, place: str) -> str:
     test, effect = output["test"], output["effect_size"]
     p = _p({"p_value": output["p_value"]})
@@ -898,6 +964,8 @@ def citation(tool: str, output: dict, source: dict) -> str:
         return _regression_citation(output, place)
     if tool in ML_TOOLS:
         return _ml_citation(output, place)
+    if tool == "cluster_data":
+        return _cluster_citation(output, place)
     if tool == "encode_categorical":
         return (
             f"I applied fixed rules to the text columns of {place}: up to 10 distinct values become "
@@ -1025,6 +1093,18 @@ def code(tool: str, output: dict, source: dict) -> str:
         lines += _regression_code(output)
     elif tool in ML_TOOLS:
         lines += _ml_code(output)
+    elif tool == "cluster_data":
+        lines += [
+            "from sklearn.cluster import KMeans",
+            "from sklearn.metrics import silhouette_score",
+            f"X = df[{output['columns']!r}].dropna().astype(float)",
+            "Z = (X - X.mean()) / X.std(ddof=0)",
+            "for k in range(2, 9):",
+            "    labels = KMeans(k, n_init=10, random_state=42).fit_predict(Z)",
+            "    print(k, silhouette_score(Z, labels))",
+            f"X['cluster'] = KMeans({output['k']}, n_init=10, random_state=42).fit_predict(Z)",
+            "print(X.groupby('cluster').mean())",
+        ]
     elif tool in ("encode_categorical", "scale_numeric", "create_features"):
         lines += ["print(df.dtypes)", "print(df.nunique())", "print(df.describe().T)"]
     elif tool == "detect_issues":

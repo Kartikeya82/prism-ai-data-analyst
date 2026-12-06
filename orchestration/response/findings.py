@@ -178,7 +178,22 @@ def _plan(output: dict) -> str:
     return f"{len(steps)} cleaning steps proposed{extra}. Choose the ones to apply."
 
 
+def _cluster(output: dict) -> str:
+    n = output["n_used"]
+    if output["quality"] == "weak":
+        return (
+            f"No clear groups: the best split, {output['k']} clusters, has a silhouette of "
+            f"{output['silhouette']:.2f} over {n:,} rows, so the rows do not separate into real clusters."
+        )
+    sizes = ", ".join(f"{p['size']:,}" for p in output["profiles"])
+    return (
+        f"{output['k']} {output['quality']} clusters (silhouette {output['silhouette']:.2f}) "
+        f"over {n:,} rows, of {sizes} rows."
+    )
+
+
 WRITERS = {
+    "cluster_data": _cluster,
     "detect_issues": _issues,
     "run_hypothesis_test": _hypothesis,
     "run_regression": _regression,

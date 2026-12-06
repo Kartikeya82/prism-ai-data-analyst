@@ -53,7 +53,7 @@ const STAGES: { name: string; summary: string; points: string[]; lead: string; d
   {
     name: 'A tool is chosen',
     summary: 'The model picks the tool. It never writes the code.',
-    points: ['It chooses from a fixed catalogue, so every answer traces to a named tool and its query.', 'Eight for analysis, such as run_sql_query, describe_dataset and compute_correlation.', 'More for cleaning, tests, regression and model comparison.'],
+    points: ['It chooses from a fixed catalogue, so every answer traces to a named tool and its query.', 'Eight for analysis, such as run_sql_query, describe_dataset and compute_correlation.', 'More for cleaning, tests, regression, classifiers, clustering and model comparison.'],
     lead: 'The model’s only job is to read the question and pick one tool from a fixed list, with its arguments. It cannot write or run its own code, so every answer traces to a named tool and its query. Common questions are matched by written patterns, and then no model is called at all.',
     detail: (
       <>
@@ -65,7 +65,7 @@ const STAGES: { name: string; summary: string; points: string[]; lead: string; d
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm opacity-80">There are more for cleaning, hypothesis tests, regression and model comparison.</p>
+        <p className="mt-3 text-sm opacity-80">There are more for cleaning, hypothesis tests, regression, classifiers, clustering and model comparison.</p>
       </>
     ),
   },
