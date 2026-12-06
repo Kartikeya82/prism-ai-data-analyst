@@ -745,20 +745,28 @@
   transition: opacity 450ms ease;
 }
 
-[data-on] > .stage-card::after {
-  opacity: 1;
-  transition-delay: 380ms;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   [data-on] > .stage-card::after {
-    animation: edge-run 3.2s linear infinite;
+    animation: edge-run 2.8s 380ms linear both;
   }
 }
 
+/* One lap, from the arrow round the panel and back to it, then gone. The head of the light is
+   345deg past the start angle, so -255deg puts it at the right-hand middle. */
 @keyframes edge-run {
+  from {
+    --edge-a: -255deg;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
   to {
-    --edge-a: 360deg;
+    --edge-a: 105deg;
+    opacity: 0;
   }
 }
 
