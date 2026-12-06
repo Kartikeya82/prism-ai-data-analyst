@@ -722,9 +722,50 @@
   transition-delay: 380ms;
 }
 
+/* A spot of light runs around the edge of the lit panel. */
+@property --edge-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.stage-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--edge-a), transparent 0deg, transparent 250deg, color-mix(in oklab, var(--accent) 35%, transparent) 300deg, var(--accent) 345deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  filter: drop-shadow(0 0 6px var(--accent));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 450ms ease;
+}
+
+[data-on] > .stage-card::after {
+  opacity: 1;
+  transition-delay: 380ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-on] > .stage-card::after {
+    animation: edge-run 3.2s linear infinite;
+  }
+}
+
+@keyframes edge-run {
+  to {
+    --edge-a: 360deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage-card,
-  .stage-card::before {
+  .stage-card::before,
+  .stage-card::after {
     transition: none;
   }
 }
