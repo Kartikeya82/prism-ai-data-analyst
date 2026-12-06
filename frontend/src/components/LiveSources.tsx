@@ -37,7 +37,7 @@ export function LiveSources() {
         {SOURCES.map((item, column) => (
           <div key={item.name} data-anim style={step(column * 2 + 2)} onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(column)}>
             <h3>
-              <button type="button" aria-pressed={column === active} onClick={() => setActive(column)} onFocus={() => setActive(column)} className={`cursor-pointer rounded-sm border-b-2 pb-1 text-left font-display text-2xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${column === active ? 'border-accent' : 'border-transparent text-muted hover:text-ink'}`}>
+              <button type="button" aria-pressed={column === active} onClick={() => setActive(column)} onFocus={() => setActive(column)} className={`cursor-pointer border-b-2 pb-1 text-left font-display text-2xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${column === active ? 'border-accent' : 'border-transparent text-muted hover:text-ink'}`}>
                 {item.name}
               </button>
             </h3>
