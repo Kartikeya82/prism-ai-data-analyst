@@ -65,7 +65,7 @@ export function PhasePanel({ phase, built }: { phase: number | null; built: numb
           Point at a phase to see what it covers. {built} of {DETAILS.reduce((sum, d) => sum + d.weeks.length, 0)} weeks are built.
         </p>
       ) : (
-        <>
+        <div key={phase} className="panel-swap">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h3 className="text-2xl font-semibold tracking-tight">
               Phase {phase + 1}: {detail.name}
@@ -93,7 +93,7 @@ export function PhasePanel({ phase, built }: { phase: number | null; built: numb
               )
             })}
           </ol>
-        </>
+        </div>
       )}
     </div>
   )

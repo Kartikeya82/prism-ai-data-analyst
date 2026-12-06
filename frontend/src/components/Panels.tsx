@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { lastAnswer, loadChats, saveChats, type Chat, type Turn } from '../chats'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { deleteChat, getChat, hasAnswers, lastAnswer, listChats, moveOldChats, saveChat, type Chat, type Summary, type Turn } from '../chats'
 import { AnswerView } from './AnswerView'
 import { ChatHistory } from './ChatHistory'
 import { ChatPanel } from './ChatPanel'
@@ -13,31 +13,56 @@ import { Workspace } from './Workspace'
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
 export function Panels({ live = false }: { live?: boolean }) {
-  const [chats, setChats] = useState<Chat[]>(() => (live ? loadChats() : []))
+  const [opened, setOpened] = useState<Record<string, Chat>>({}) // the chats worked on or opened in this visit
+  const [summaries, setSummaries] = useState<Summary[]>([])
+  const [query, setQuery] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
-  const active = chats.find((chat) => chat.id === activeId)
+  const saved = useRef(new Map<string, number>()) // the `updated` of each chat as last saved
+  const active = activeId ? opened[activeId] : undefined
   const answer = lastAnswer(active)
 
-  useEffect(() => {
-    if (live) saveChats(chats)
-  }, [live, chats])
+  const refresh = useCallback((text: string) => listChats(text).then(setSummaries, () => {}), [])
 
-  // Leaving a chat that was never asked anything drops it, so the list holds only real chats.
+  useEffect(() => {
+    if (!live) return
+    const timer = setTimeout(() => moveOldChats().then(() => refresh(query)), query ? 200 : 0)
+    return () => clearTimeout(timer)
+  }, [live, query, refresh])
+
+  // Each chat is saved shortly after it changes.
+  useEffect(() => {
+    if (!live) return
+    const timers = Object.values(opened)
+      .filter((chat) => hasAnswers(chat) && saved.current.get(chat.id) !== chat.updated)
+      .map((chat) =>
+        setTimeout(() => {
+          saved.current.set(chat.id, chat.updated)
+          saveChat(chat).then(() => refresh(query), () => saved.current.delete(chat.id))
+        }, 400),
+      )
+    return () => timers.forEach(clearTimeout)
+  }, [live, opened, query, refresh])
+
   const select = (id: string | null) => {
-    setChats((before) => before.filter((chat) => chat.id === id || chat.turns.length > 0))
-    setActiveId(id)
+    if (id === null || opened[id]) return setActiveId(id)
+    getChat(id).then((chat) => {
+      saved.current.set(chat.id, chat.updated)
+      setOpened((before) => ({ ...before, [chat.id]: chat }))
+      setActiveId(chat.id)
+    }, () => refresh(query))
   }
   const start = (dataset: Dataset) => {
     const chat: Chat = { id: crypto.randomUUID(), dataset, turns: [], updated: Date.now() }
-    setChats((before) => [chat, ...before.filter((c) => c.turns.length > 0)])
+    setOpened((before) => ({ ...before, [chat.id]: chat }))
     setActiveId(chat.id)
   }
   const remove = (id: string) => {
-    setChats((before) => before.filter((chat) => chat.id !== id))
+    deleteChat(id).then(() => refresh(query), () => refresh(query))
+    setOpened((before) => Object.fromEntries(Object.entries(before).filter(([key]) => key !== id)))
     if (id === activeId) setActiveId(null)
   }
   const update = (id: string, change: (before: Turn[]) => Turn[]) =>
-    setChats((before) => before.map((chat) => (chat.id === id ? { ...chat, turns: change(chat.turns), updated: Date.now() } : chat)))
+    setOpened((before) => (before[id] ? { ...before, [id]: { ...before[id], turns: change(before[id].turns), updated: Date.now() } } : before))
 
   return (
     <div className="flex flex-1 flex-col gap-3 rounded-2xl border border-line bg-frame p-3 lg:grid lg:min-h-0 lg:grid-cols-[13rem_minmax(0,1fr)_18rem] xl:grid-cols-[15rem_minmax(0,1fr)_22rem]">
@@ -55,7 +80,7 @@ export function Panels({ live = false }: { live?: boolean }) {
       ) : (
         <ChatPanel />
       )}
-      {live ? <ChatHistory chats={chats} activeId={activeId} onSelect={select} onDelete={remove} /> : <DataRail dataset={null} />}
+      {live ? <ChatHistory chats={summaries} activeId={activeId} query={query} onQuery={setQuery} onSelect={select} onDelete={remove} /> : <DataRail dataset={null} />}
     </div>
   )
 }

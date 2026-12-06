@@ -200,7 +200,7 @@ export default function Landing() {
                     {Array.from({ length: phase.weeks }, (_, w) => (
                       <span
                         key={w}
-                        style={{ ...step(before + w), transitionDelay: `${before + w < lit ? (before + w) * 45 : (WEEKS - before - w) * 25}ms` }}
+                        style={{ ...step(before + w), transitionDelay: `${before + w < lit ? (before + w) * 10 : (WEEKS - before - w) * 6}ms` }}
                         className={`tick h-10 flex-1 rounded-sm border ${before + w >= lit ? 'border-line bg-card' : before + w < WEEKS_BUILT ? 'lit border-accent bg-accent' : 'lit preview border-accent bg-accent/30'}`}
                       />
                     ))}

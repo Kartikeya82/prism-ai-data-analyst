@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.api.chats import router as chats_router
 from backend.api.connections import router as connections_router
 from backend.api.datasets import router as datasets_router
 from backend.api.health import router as health_router
@@ -36,3 +37,4 @@ app.include_router(datasets_router)
 app.include_router(connections_router)
 app.include_router(sessions_router)
 app.include_router(reports_router)
+app.include_router(chats_router)

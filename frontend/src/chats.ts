@@ -1,46 +1,40 @@
+import { request } from './api'
 import type { Answer } from './components/AnswerView'
 import type { Dataset } from './components/FileUpload'
 
 export type Turn = { question: string; finding?: string; error?: string; answer?: Answer }
 export type Chat = { id: string; dataset: Dataset; turns: Turn[]; updated: number }
+export type Summary = { id: string; updated: number; title: string; source: string; questions: number }
 
-const KEY = 'prism-chats-v1'
-const MAX_CHATS = 30
-const MAX_BYTES = 3_500_000 // browsers allow about 5 MB per site
+const json = { 'Content-Type': 'application/json' }
 
-// Kept in this browser only. Charts are left out, as they are large, and so is the report link,
-// which stops working when the backend restarts.
-const slim = (answer: Answer): Answer => ({
-  ...answer,
-  charts: [],
-  report_url: undefined,
-  sections: answer.sections?.map((section) => ({ ...section, charts: [] })),
-})
+// Chats are kept by the backend, in Prism's own folder on this computer.
+export const listChats = (query = ''): Promise<Summary[]> => request(`/chats?q=${encodeURIComponent(query)}`).then((body) => body.chats)
+export const getChat = (id: string): Promise<Chat> => request(`/chats/${id}`)
+export const deleteChat = (id: string) => request(`/chats/${id}`, { method: 'DELETE' })
 
 const settled = (turn: Turn) => turn.finding !== undefined || turn.error !== undefined
+export const hasAnswers = (chat: Chat) => chat.turns.some(settled)
 
-export function loadChats(): Chat[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter((chat) => chat?.id && chat.dataset && Array.isArray(chat.turns)) : []
-  } catch {
-    return []
-  }
-}
+// A question still being answered is not saved, and neither is the report link, which stops
+// working when the backend restarts.
+export const saveChat = (chat: Chat) =>
+  request(`/chats/${chat.id}`, {
+    method: 'PUT',
+    headers: json,
+    body: JSON.stringify({ ...chat, turns: chat.turns.filter(settled).map((turn) => (turn.answer ? { ...turn, answer: { ...turn.answer, report_url: undefined } } : turn)) }),
+  })
 
-export function saveChats(chats: Chat[]) {
-  const kept = chats
-    .map((chat) => ({ ...chat, turns: chat.turns.filter(settled).map((turn) => (turn.answer ? { ...turn, answer: slim(turn.answer) } : turn)) }))
-    .filter((chat) => chat.turns.length > 0)
-    .sort((a, b) => b.updated - a.updated)
-    .slice(0, MAX_CHATS)
-  try {
-    while (kept.length && JSON.stringify(kept).length > MAX_BYTES) kept.pop() // the oldest go first
-    localStorage.setItem(KEY, JSON.stringify(kept))
-  } catch {
-    // Storage is full or blocked: the chats simply are not kept.
-  }
-}
-
-export const chatTitle = (chat: Chat) => chat.turns[0]?.question ?? chat.dataset.name
 export const lastAnswer = (chat: Chat | undefined) => chat?.turns.findLast((turn) => turn.answer)?.answer ?? null
+
+// Chats an earlier version kept in this browser are moved to the backend once.
+export async function moveOldChats() {
+  const old = localStorage.getItem('prism-chats-v1')
+  if (!old) return
+  try {
+    for (const chat of JSON.parse(old) as Chat[]) await saveChat(chat)
+    localStorage.removeItem('prism-chats-v1')
+  } catch {
+    // The backend is not running: they stay where they are, to be moved next time.
+  }
+}
