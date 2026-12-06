@@ -8,6 +8,7 @@ effect size and the sample size, and is recomputed with scipy.stats by an indepe
 from typing import Literal, TypedDict
 
 from backend.analytics.charts.plotly_charts import Chart
+from backend.analytics.charts.selector import charts_for
 from backend.analytics.stats import hypothesis
 from backend.analytics.validation import verifier
 from backend.execution import sandbox
@@ -15,7 +16,7 @@ from orchestration.tools.eda_tools import (
     NormalityResult,
     SourceInput,
     ValidationResult,
-    _analyse,
+    _load,
     _locate,
     _spec,
 )
@@ -87,13 +88,21 @@ class HypothesisOutput(TypedDict):
 def run_hypothesis_test(args: HypothesisInput) -> HypothesisOutput:
     """Compares groups or tests an association, choosing the test by rule."""
     return sandbox.run(
-        _analyse,
-        "run_hypothesis_test",
+        _test,
         _locate(args),
-        hypothesis.run_hypothesis_test,
-        verifier.verify_hypothesis,
         (args.get("value"), args.get("group"), args.get("a"), args.get("b")),
     )["result"]
+
+
+def _test(source: dict, arguments: tuple) -> dict:
+    # Columns that an encoding step split into yes/no columns are put back first.
+    frame = hypothesis.restore_groups(_load(source), list(arguments[1:]))
+    output = hypothesis.run_hypothesis_test(frame, *arguments)
+    return {
+        **output,
+        "validation": verifier.verify_hypothesis(frame, output),
+        "charts": charts_for("run_hypothesis_test", frame, output),
+    }
 
 
 _TEXT = {"type": "string"}

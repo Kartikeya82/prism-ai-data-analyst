@@ -31,6 +31,24 @@ def _ranks(values: np.ndarray) -> tuple[np.ndarray, float]:
     return average[inverse], float(np.sum(counts**3 - counts))
 
 
+def restore_groups(frame: pd.DataFrame, names: list) -> pd.DataFrame:
+    """A column that an encoding step replaced by one yes/no column per value (region_East,
+    region_West, ...) is put back as one column, when every row has exactly one of them."""
+    for name in names:
+        if name is None or name in frame.columns:
+            continue
+        parts = [
+            c
+            for c in frame.columns
+            if c.startswith(f"{name}_") and column_type(frame[c]) == "boolean"
+        ]
+        flags = frame[parts].fillna(False).astype(int).to_numpy() if parts else None
+        if flags is not None and len(parts) >= 2 and (flags.sum(axis=1) == 1).all():
+            labels = np.array([c[len(name) + 1 :] for c in parts])
+            frame = frame.assign(**{name: labels[flags.argmax(axis=1)]})
+    return frame
+
+
 def run_hypothesis_test(
     frame: pd.DataFrame,
     value: str | None = None,

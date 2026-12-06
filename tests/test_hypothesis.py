@@ -165,3 +165,35 @@ def test_the_question_through_the_api_shows_p_effect_and_n(store):
     assert "Student t-test" in body["method_citation"] and "Shapiro-Wilk" in body["method_citation"]
     assert [c["kind"] for c in body["charts"]] == ["box"]
     assert "stats.ttest_ind" in body["code"]
+
+
+def test_a_column_split_by_one_hot_encoding_is_put_back():
+    rng = np.random.default_rng(5)
+    region = rng.choice(["East", "West", "North"], 120)
+    frame = pd.DataFrame({"revenue": rng.normal(10, 2, 120) + (region == "West") * 3})
+    for name in ("East", "West", "North"):
+        frame[f"region_{name}"] = region == name
+    from backend.analytics.stats.hypothesis import restore_groups
+    from backend.data.schema import typed
+
+    frame = typed(frame)
+    schema = {
+        "columns": [
+            {"name": c, "type": "numeric" if c == "revenue" else "boolean"} for c in frame.columns
+        ]
+    }
+    assert route("is there a significant difference in revenue between region", schema) == (
+        "run_hypothesis_test",
+        {"value": "revenue", "group": "region"},
+    )
+    restored = restore_groups(frame, ["region"])
+    out = run(restored, "revenue", "region")
+    assert out["test"] in ("anova", "kruskal") and {g["name"] for g in out["groups"]} == {
+        "East",
+        "West",
+        "North",
+    }
+    assert checked(restored, out)["status"] == "pass"
+    assert (
+        "region" not in restore_groups(frame.drop(columns=["region_East"]), ["region"]).columns
+    )  # one level missing: not a full set

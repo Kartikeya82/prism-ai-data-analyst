@@ -96,11 +96,27 @@ COMPARE = [
 ASSOCIATED = r"is (.+?) (?:associated|related|dependent) (?:with|to|on) (.+)"
 
 
+def _group(text: str, schema: dict) -> str | None:
+    """A column to compare by: a categorical or yes/no column, or the name an encoding step split
+    into yes/no columns (region for region_East, region_West, ...)."""
+    if found := _column(text, schema, GROUP_KINDS):
+        return found
+    wanted = re.sub(r"^the ", "", re.sub(r"[\s_]+", " ", text.strip().lower()))
+    options = {wanted, wanted.removesuffix("s"), wanted.removesuffix("es")} - {""}
+    parts: dict[str, int] = {}
+    for c in schema["columns"]:
+        if c["type"] == "boolean" and "_" in c["name"]:
+            prefix = c["name"].rsplit("_", 1)[0]
+            parts[prefix] = parts.get(prefix, 0) + 1
+    found = [p for p, n in parts.items() if n >= 2 and re.sub(r"[\s_]+", " ", p.lower()) in options]
+    return found[0] if len(found) == 1 else None
+
+
 def _hypothesis(text: str, schema: dict) -> tuple[str, dict] | None:
     for pattern in COMPARE:
         if match := re.fullmatch(pattern, text):
             value = _column(match[1], schema, ("numeric",))
-            group = _column(match[2], schema, GROUP_KINDS)
+            group = _group(match[2], schema)
             if value and group:
                 return "run_hypothesis_test", {"value": value, "group": group}
     if match := re.fullmatch(ASSOCIATED, text):
