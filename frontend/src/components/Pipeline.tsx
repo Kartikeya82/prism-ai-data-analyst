@@ -155,19 +155,21 @@ export function Pipeline() {
         <span className="dots-h absolute top-[0.9375rem] right-[10%] left-[10%] [--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]" aria-hidden />
         <span className="dots-h dots-fast absolute top-[0.9375rem] left-[10%] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] [--dot:var(--accent)] motion-reduce:transition-none" style={{ width: `${(active / last) * 80}%` }} aria-hidden />
         {STAGES.map((stage, i) => (
-          <button key={stage.name} id={`stage-tab-${i}`} role="tab" type="button" aria-selected={i === active} aria-controls="stage-panel" aria-label={stage.name} tabIndex={i === active ? 0 : -1} onClick={() => choose(i)} className="group relative flex min-h-11 cursor-pointer flex-col items-center gap-3 rounded-lg px-1 pt-2.5 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <button key={stage.name} id={`stage-tab-${i}`} role="tab" type="button" aria-selected={i === active} aria-controls="stage-panel" aria-label={stage.name} tabIndex={i === active ? 0 : -1} onClick={() => choose(i)} onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(i)} className="group relative flex min-h-11 cursor-pointer flex-col items-center gap-3 rounded-lg px-1 pt-2.5 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             <span className={`relative z-10 size-3.5 rounded-full border-2 transition-all duration-300 ${i <= active ? 'border-accent bg-accent' : 'border-line bg-page group-hover:border-accent'} ${i === active ? 'scale-[1.35]' : ''}`} />
             <span className={`hidden text-sm leading-snug transition-colors md:block ${i === active ? 'font-semibold text-ink' : 'text-muted group-hover:text-ink'}`}>{stage.name}</span>
           </button>
         ))}
       </div>
 
-      <div key={active} id="stage-panel" role="tabpanel" aria-labelledby={`stage-tab-${active}`} className="pop-in mt-10 grid gap-8 border-t border-line pt-10 lg:min-h-[23rem] lg:grid-cols-12 lg:gap-x-10">
-        <div className="lg:col-span-4">
-          <h3 className="font-display text-[clamp(1.5rem,1.2rem+1vw,2.125rem)] leading-tight">{STAGES[active].name}</h3>
-          <p className="mt-3 leading-relaxed text-muted">{STAGES[active].summary}</p>
+      <div id="stage-panel" role="tabpanel" aria-labelledby={`stage-tab-${active}`} className="glass-panel mt-10 rounded-3xl p-6 sm:p-8 lg:min-h-[27rem]">
+        <div key={active} className="pop-in grid gap-8 lg:grid-cols-12 lg:gap-x-10">
+          <div className="lg:col-span-4">
+            <h3 className="font-display text-[clamp(1.5rem,1.2rem+1vw,2.125rem)] leading-tight">{STAGES[active].name}</h3>
+            <p className="mt-3 leading-relaxed text-ink">{STAGES[active].summary}</p>
+          </div>
+          <div className="lg:col-span-8">{STAGES[active].body}</div>
         </div>
-        <div className="lg:col-span-8">{STAGES[active].body}</div>
       </div>
     </div>
   )

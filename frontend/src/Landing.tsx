@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Logo } from './components/Logo'
 import { Panels } from './components/Panels'
+import { LiveSources } from './components/LiveSources'
 import { Pipeline } from './components/Pipeline'
 import { PrismSplit } from './components/PrismSplit'
 import { RoadmapTrack } from './components/Roadmap'
@@ -18,24 +19,6 @@ const primary =
   'cta inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-7 font-semibold text-on-accent'
 
 const step = (i: number) => ({ '--i': i }) as CSSProperties
-
-const LIVE = [
-  {
-    name: 'A watched folder',
-    steps: ['You name a folder on this computer.', 'A CSV, Parquet or JSON file lands in it.', 'Prism waits until the file stops growing, loads it, and shows which columns were added, removed or changed.', 'You ask about it like any other file.'],
-    limit: 'Local folders only. Subfolders are not watched.',
-  },
-  {
-    name: 'A polled API',
-    steps: ['You give the address of a JSON API and how often to read it.', 'Prism makes a plain GET at that interval.', 'The reply becomes a table and a dataset.', 'If the columns change, you get an alert and a new version.'],
-    limit: 'One address you name. No login is sent and redirects are not followed. https, or http on localhost.',
-  },
-  {
-    name: 'A Kafka stream',
-    steps: ['Events go into a Kafka topic.', 'Spark reads them in 10-second batches and appends them to a Delta table.', 'The Live stream panel shows rows, latency and schema drift.', 'Each batch is logged to MLflow, and one click turns the table into a dataset to ask about.'],
-    limit: 'Runs on this computer in Docker. The events come from a simulated producer.',
-  },
-] as const
 
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
@@ -134,25 +117,7 @@ export default function Landing() {
             <p className={lead} data-anim style={step(1)}>
               Besides uploads, Prism can pick up new data on its own. Whatever arrives becomes an ordinary dataset, so the same checked answers work on every source.
             </p>
-            <div className="mt-14 grid gap-14 lg:grid-cols-3 lg:gap-x-10">
-              {LIVE.map((source, column) => (
-                <div key={source.name} data-anim style={step(column * 2 + 2)}>
-                  <h3 className="font-display text-2xl">{source.name}</h3>
-                  <div className="relative mt-6">
-                  <span className="dots-v absolute inset-y-0 -left-0.5 [--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]" aria-hidden />
-                  <ol className="grid gap-5">
-                    {source.steps.map((text, n) => (
-                      <li key={text} className="flow-step relative pl-6 leading-relaxed text-muted" style={{ '--n': n, '--c': column } as CSSProperties}>
-                        <span className="flow-dot absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
-                        {text}
-                      </li>
-                    ))}
-                  </ol>
-                  </div>
-                  <p className="mt-6 border-t border-line pt-4 text-sm text-muted">{source.limit}</p>
-                </div>
-              ))}
-            </div>
+            <LiveSources />
           </div>
         </Reveal>
 
