@@ -325,3 +325,13 @@ def test_a_method_name_with_a_column_is_still_a_data_question(model, session):
     body = ask(session, "pearson correlation of units_sold and revenue").json()
 
     assert body["tool"] == "compute_correlation"
+
+
+@pytest.mark.parametrize("question", ["which correlation it used", "what test did you run?"])
+def test_which_method_questions_are_answered_from_the_last_answer(model, session, question):
+    ask(session, "do EDA")
+
+    body = ask(session, question).json()
+
+    assert model.calls == [] and "Spearman correlation" in body["finding"]
+    assert body["sections"] is None

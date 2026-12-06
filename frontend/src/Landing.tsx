@@ -3,6 +3,7 @@ import { Logo } from './components/Logo'
 import { Panels } from './components/Panels'
 import { PrismSplit } from './components/PrismSplit'
 import { Reveal } from './components/Reveal'
+import { Roadmap } from './components/Roadmap'
 import { ThemeSwitch } from './components/ThemeSwitch'
 import { markOpening } from './opening'
 import { useTheme } from './theme'
@@ -39,16 +40,6 @@ const LEDGER = [
   ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 50 rows of the result, to word the finding']],
 ] as const
 
-const PHASES = [
-  { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
-  { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
-  { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
-  { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
-]
-
-// Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 9
-const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -187,33 +178,7 @@ export default function Landing() {
         <Reveal id="roadmap" className={section}>
           <div className={wrap}>
             <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in four phases, one checkpoint at a time.</h2>
-            <div role="img" aria-label={`${WEEKS_BUILT} of ${WEEKS} weeks built`} className="mt-14 flex gap-3">
-              {PHASES.map((phase, p) => {
-                const before = PHASES.slice(0, p).reduce((sum, x) => sum + x.weeks, 0)
-                return (
-                  <div key={phase.name} className="flex gap-1" style={{ flex: phase.weeks }}>
-                    {Array.from({ length: phase.weeks }, (_, w) => (
-                      <span key={w} style={step(before + w)} className={`tick h-10 flex-1 rounded-sm ${before + w < WEEKS_BUILT ? 'done bg-accent' : 'border border-line bg-card'}`} />
-                    ))}
-                  </div>
-                )
-              })}
-            </div>
-            <ol className="mt-12">
-              {PHASES.map((phase, i) => (
-                <li key={phase.name} data-anim style={step(i)} className="row-hover grid gap-3 border-t border-line py-8 lg:grid-cols-12 lg:gap-x-10">
-                  <div className="flex gap-5 lg:col-span-5">
-                    <span className="font-display text-4xl leading-none text-accent">{i + 1}</span>
-                    <div>
-                      <h3 className="text-lg font-semibold">{phase.name}</h3>
-                      <p className="text-sm text-muted">{phase.when}</p>
-                    </div>
-                  </div>
-                  <p className={`lg:col-span-3 ${phase.goal.startsWith('“') ? 'font-mono text-[0.8125rem]' : 'text-sm'}`}>{phase.goal}</p>
-                  <p className="text-muted lg:col-span-4">{phase.status}</p>
-                </li>
-              ))}
-            </ol>
+            <Roadmap />
           </div>
         </Reveal>
 

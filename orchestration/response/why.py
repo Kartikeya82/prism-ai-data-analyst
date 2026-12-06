@@ -3,10 +3,13 @@
 import re
 from difflib import get_close_matches
 
-ASKS_WHY = re.compile(r"\b(why|how come|explain|which method|what method)\b", re.IGNORECASE)
+ASKS_WHY = re.compile(
+    r"\b(why|how come|explain|(which|what) (method|correlation|test|rule|outlier|kind of))\b",
+    re.IGNORECASE,
+)
 NAMES_METHOD = re.compile(
     r"\b(pearson|spearman|iqr|z[- ]?scores?|method|normality|normal)\b"
-    r"|\byou\b.*\b(appl(y|ied)|use[d]?|chose|choose|pick(ed)?)\b",
+    r"|\byou\b.*\b(appl(y|ied)|use[d]?|chose|choose|pick(ed)?|run|ran)\b",
     re.IGNORECASE,
 )
 
