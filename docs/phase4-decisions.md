@@ -70,3 +70,17 @@ plan and is not built.
 - A problem (unreachable, error status, not JSON, not records) is an event in the list; the same
   problem again only refreshes its time. Polling resumes after a restart.
 - A nominated address that points at an internal machine is allowed: the user typed it.
+
+## Week 21: Kafka producer
+
+- `docker-compose.yml`: one `confluentinc/cp-kafka:7.7.1` broker in KRaft mode (no ZooKeeper), bound
+  to `127.0.0.1:9092` so only this computer can reach it. Other containers use `kafka:29092`.
+  Start it with `docker compose up -d kafka`.
+- `streaming/kafka_producer.py` (`python -m streaming.kafka_producer --kind sensor|transaction
+  --rate 5 --count 0 --seed 42 --drift-after N`) sends JSON events to the topic `prism-events`. With
+  `--drift-after` it adds one field partway through (`firmware` or `channel`), which the Week 22
+  consumer must flag. Events are reproducible from the seed (apart from the timestamp).
+- Uses `confluent-kafka` over IPv4 (`localhost` resolves to `::1` first on Windows, which Docker
+  does not publish). Exits non-zero if the broker never answers.
+- Checked by sending 20 events and reading them back with `kafka-console-consumer`.
+- Added packages (user approved): `confluent-kafka`, and `deltalake` for Week 23.
