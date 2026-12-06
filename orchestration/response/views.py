@@ -106,6 +106,8 @@ def tables(tool: str, output: dict) -> list[dict]:
         return [_transform_table(output)]
     if tool == "run_hypothesis_test":
         return _hypothesis_tables(output)
+    if tool == "run_regression":
+        return _regression_tables(output)
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -189,6 +191,74 @@ def _hypothesis_tables(output: dict) -> list[dict]:
                     )
                 ],
                 "Observed counts",
+            )
+        )
+    return tables
+
+
+def _regression_tables(output: dict) -> list[dict]:
+    linear = output["kind"] == "linear"
+    if linear:
+        facts = [
+            ["R-squared", output["r2"]],
+            ["adjusted R-squared", output["adj_r2"]],
+            ["Durbin-Watson", output["durbin_watson"]],
+        ]
+        coefficients = _table(
+            ["term", "coefficient", "std. error", "t", "p-value"],
+            [[c["name"], c["coef"], c["se"], c["t"], c["p"]] for c in output["coefficients"]],
+            "Coefficients",
+        )
+    else:
+        facts = [
+            ["predicts", f"{output['target']} = {output['classes'][1]}"],
+            ["accuracy (on the rows used to fit)", output["accuracy"]],
+            ["ROC AUC (on the rows used to fit)", output["roc_auc"]],
+        ]
+        coefficients = _table(
+            ["term", "coefficient", "odds ratio"],
+            [[c["name"], c["coef"], c["odds_ratio"]] for c in output["coefficients"]],
+            "Coefficients",
+        )
+    facts = [["kind", "linear regression" if linear else "logistic regression"]] + facts
+    facts += [["sample size", output["n_used"]], ["rows left out (gaps)", output["n_dropped"]]]
+    tables = [_table(["measure", "value"], facts), coefficients]
+    if not linear:
+        a, b = output["classes"]
+        (tn, fp), (fn, tp) = output["confusion_matrix"]
+        tables.append(
+            _table(["actual \\ predicted", a, b], [[a, tn, fp], [b, fn, tp]], "Confusion matrix")
+        )
+        tables.append(
+            _table(
+                ["class", "precision", "recall", "F1", "rows"],
+                [
+                    [r["class"], r["precision"], r["recall"], r["f1"], r["support"]]
+                    for r in output["report"]
+                ],
+                "Per class",
+            )
+        )
+    tables.append(
+        _table(
+            ["predictor", "VIF", "note"],
+            [
+                [
+                    v["name"],
+                    v["vif"],
+                    "high: it overlaps with other predictors" if v["high"] else "",
+                ]
+                for v in output["vif"]
+            ],
+            "Overlap between predictors",
+        )
+    )
+    if output["excluded"]:
+        tables.append(
+            _table(
+                ["column", "left out because"],
+                [[e["column"], e["reason"]] for e in output["excluded"]],
+                "Left out",
             )
         )
     return tables
@@ -414,6 +484,71 @@ def sections(report: dict) -> list[dict]:
     return result
 
 
+def _regression_citation(output: dict, place: str) -> str:
+    linear = output["kind"] == "linear"
+    n, target = output["n_used"], output["target"]
+    head = (
+        f"I fitted an ordinary least squares regression (statsmodels) of {target} on "
+        f"{len(output['predictors'])} predictors from {place}, n={n:,}. "
+        if linear
+        else f"I fitted an unpenalised logistic regression (scikit-learn) predicting "
+        f"{target} = {output['classes'][1]} from {len(output['predictors'])} predictors in {place}, "
+        f"n={n:,}. "
+    )
+    text = head + "Rows with a gap in any used column were left out"
+    text += f" ({output['n_dropped']:,}); nothing was filled in. "
+    if output["dropped_first"]:
+        text += (
+            "Each text column became 0/1 columns, the first level left as the baseline ("
+            + ", ".join(output["dropped_first"][:4])
+            + "). "
+        )
+    if linear:
+        dw = output["durbin_watson"]
+        reading = (
+            "close to 2, so no sign that neighbouring residuals are related"
+            if 1.5 <= dw <= 2.5
+            else "away from 2, so neighbouring residuals look related, which makes the p-values less reliable"
+        )
+        text += f"R-squared {output['r2']:.3f}. Durbin-Watson {dw:.2f}: {reading}. "
+    else:
+        text += (
+            f"Accuracy {output['accuracy']:.1%} and ROC AUC {output['roc_auc']:.3f} are measured on the "
+            "same rows the model was fitted on, so they are optimistic: they are not a test on new data. "
+        )
+    high = [v["name"] for v in output["vif"] if v["high"]]
+    if high:
+        text += (
+            "Warning: "
+            + ", ".join(high[:4])
+            + " overlap strongly with other predictors (VIF above 10), so their separate coefficients are unstable. "
+        )
+    if output["dropped_rows_warning"]:
+        text += "Warning: " + output["dropped_rows_warning"] + " "
+    if output["excluded"]:
+        text += f"{len(output['excluded'])} columns were left out; see the table. "
+    return text.strip() + " An association in these figures is not a cause."
+
+
+def _regression_code(output: dict) -> list[str]:
+    columns = output["columns"]
+    lines = [
+        "import statsmodels.api as sm",
+        f"data = df[{[*columns, output['target']]!r}].dropna()",
+        f"X = pd.get_dummies(data[{columns!r}], drop_first=True, dtype=float)",
+        f"y = data[{output['target']!r}]",
+    ]
+    if output["kind"] == "linear":
+        lines += ["fit = sm.OLS(y, sm.add_constant(X)).fit()", "print(fit.summary())"]
+    else:
+        lines += [
+            f"y = (y.astype(str) == {output['classes'][1]!r}).astype(int)",
+            "fit = sm.Logit(y, sm.add_constant(X)).fit()",
+            "print(fit.summary())",
+        ]
+    return lines
+
+
 def _hypothesis_citation(output: dict, place: str) -> str:
     test, effect = output["test"], output["effect_size"]
     p = _p({"p_value": output["p_value"]})
@@ -537,6 +672,8 @@ def citation(tool: str, output: dict, source: dict) -> str:
         )
     if tool == "run_hypothesis_test":
         return _hypothesis_citation(output, place)
+    if tool == "run_regression":
+        return _regression_citation(output, place)
     if tool == "encode_categorical":
         return (
             f"I applied fixed rules to the text columns of {place}: up to 10 distinct values become "
@@ -614,6 +751,8 @@ def note(output: dict) -> str:
         or output.get("distributions")
     ):
         text += " The normality test results come from scipy alone and are not cross-checked."
+    if "predictors" in output:
+        text += " The fit comes from statsmodels or scikit-learn; the check refitted it with numpy and statsmodels."
     if "distributions" in output:
         text += " Each section's checks are listed on the page."
     return text
@@ -656,6 +795,8 @@ def code(tool: str, output: dict, source: dict) -> str:
         ]
     elif tool == "run_hypothesis_test":
         lines += _hypothesis_code(output)
+    elif tool == "run_regression":
+        lines += _regression_code(output)
     elif tool in ("encode_categorical", "scale_numeric", "create_features"):
         lines += ["print(df.dtypes)", "print(df.nunique())", "print(df.describe().T)"]
     elif tool == "detect_issues":

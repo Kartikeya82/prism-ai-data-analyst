@@ -112,6 +112,23 @@ def _hypothesis(output: dict) -> str:
     return f"{output['test_name']}: {output['value']} {verdict} between {output['group']} groups ({figures})."
 
 
+def _regression(output: dict) -> str:
+    n, target = output["n_used"], output["target"]
+    if output["kind"] == "linear":
+        strongest = max(
+            (c for c in output["coefficients"] if c["name"] != "const"), key=lambda c: abs(c["t"])
+        )
+        p = "p<0.001" if strongest["p"] < 0.001 else f"p={strongest['p']:.3f}"
+        return (
+            f"The columns explain {output['r2']:.0%} of the variation in {target} (R²={output['r2']:.2f}, n={n:,}); "
+            f"the clearest predictor is {strongest['name']} (coefficient {strongest['coef']:.3g}, {p})."
+        )
+    return (
+        f"The model classifies {target} = {output['classes'][1]} with {output['accuracy']:.1%} accuracy "
+        f"and ROC AUC {output['roc_auc']:.2f} on the rows it was fitted on (n={n:,})."
+    )
+
+
 def _transform_plan(output: dict) -> str:
     steps = output["steps"]
     if not steps:
@@ -136,6 +153,7 @@ def _plan(output: dict) -> str:
 WRITERS = {
     "detect_issues": _issues,
     "run_hypothesis_test": _hypothesis,
+    "run_regression": _regression,
     "propose_cleaning_plan": _plan,
     "encode_categorical": _transform_plan,
     "scale_numeric": _transform_plan,

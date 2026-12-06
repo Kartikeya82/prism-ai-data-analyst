@@ -16,6 +16,7 @@ def test_tools_registered():
         "analyse_categorical",
         "run_full_eda",
         "run_hypothesis_test",
+        "run_regression",
         "detect_issues",
         "propose_cleaning_plan",
         "encode_categorical",

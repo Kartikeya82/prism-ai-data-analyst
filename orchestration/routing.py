@@ -110,6 +110,21 @@ def _hypothesis(text: str, schema: dict) -> tuple[str, dict] | None:
     return None
 
 
+REGRESSION = r"(?:what|which) (?:columns|variables|factors|features) (?:best )?(?:predict|explain|drive|affect|influence) (.+)"
+EXPLICIT_REGRESSION = r"(?:please )?(?:run|fit|do) (?:a |an )?(linear|logistic) regression (?:of|for|on|predicting) (.+)"
+
+
+def _regression(text: str, schema: dict) -> tuple[str, dict] | None:
+    if match := re.fullmatch(REGRESSION, text):
+        if target := _column(match[1], schema, ("numeric", "boolean", "categorical")):
+            return "run_regression", {"target": target}
+    if match := re.fullmatch(EXPLICIT_REGRESSION, text):
+        kinds = ("numeric",) if match[1] == "linear" else ("boolean", "categorical")
+        if target := _column(match[2], schema, kinds):
+            return "run_regression", {"target": target}
+    return None
+
+
 def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
     for tool, pattern, arguments in TRANSFORMS:
         if re.fullmatch(pattern, text):
@@ -137,7 +152,7 @@ def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
 
 def route(question: str, schema: dict) -> tuple[str, dict] | None:
     text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
-    if found := _transform(text, schema) or _hypothesis(text, schema):
+    if found := _transform(text, schema) or _hypothesis(text, schema) or _regression(text, schema):
         return found
     for tool, pattern in ROUTES:
         if re.fullmatch(pattern, text):

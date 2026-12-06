@@ -23,7 +23,17 @@ KDE_POINTS = 200
 
 
 class Chart(TypedDict):
-    kind: Literal["histogram", "box", "scatter", "heatmap", "bar", "contingency"]
+    kind: Literal[
+        "histogram",
+        "box",
+        "scatter",
+        "heatmap",
+        "bar",
+        "contingency",
+        "residuals",
+        "qq",
+        "scale_location",
+    ]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}
     validation: dict  # a ValidationResult, added by the verifier

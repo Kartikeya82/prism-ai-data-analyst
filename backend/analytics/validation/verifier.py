@@ -671,3 +671,128 @@ def _check_contingency(frame, data, layout) -> list[tuple]:
         ("contingency.y", [html.unescape(y) for y in heat["y"]], [str(x) for x in table.index]),
         ("contingency.z", heat["z"], table.to_numpy().tolist()),
     ]
+
+
+def _refit(frame: pd.DataFrame, output: dict):
+    """The design rebuilt from the chosen columns with pandas, and the least-squares fit by numpy."""
+    rows = frame[[*output["columns"], output["target"]]].dropna()
+    parts = {}
+    for name in output["columns"]:
+        if column_type(rows[name]) == "categorical":
+            for level in sorted(rows[name].astype(str).unique())[1:]:
+                parts[f"{name}_{level}"] = (rows[name].astype(str) == level).astype(float)
+        else:
+            parts[name] = rows[name].astype(float)
+    X = pd.DataFrame(parts)[output["predictors"]]
+    return rows, X
+
+
+def verify_linear(frame: pd.DataFrame, output: dict) -> dict:
+    """Coefficients, standard errors, t, p, R-squared, Durbin-Watson and VIF refitted with numpy
+    (least squares) and scipy.stats.t, from a design table rebuilt with pandas."""
+    rows, X = _refit(frame, output)
+    y = rows[output["target"]].to_numpy(dtype=float)
+    A = np.column_stack([np.ones(len(X)), X.to_numpy()])
+    n, k = A.shape
+    beta = np.linalg.lstsq(A, y, rcond=None)[0]
+    resid = y - A @ beta
+    sigma2 = float(resid @ resid) / (n - k)
+    se = np.sqrt(np.diag(np.linalg.inv(A.T @ A)) * sigma2)
+    t = beta / se
+    p = 2 * stats.t.sf(np.abs(t), n - k)
+    tss = float(((y - y.mean()) ** 2).sum())
+    r2 = 1 - float(resid @ resid) / tss
+    checks = [
+        ("n_used", output["n_used"], n),
+        ("n_dropped", output["n_dropped"], len(frame) - n),
+        ("r2", output["r2"], r2, P_TOLERANCE),
+        ("adj_r2", output["adj_r2"], 1 - (1 - r2) * (n - 1) / (n - k), P_TOLERANCE),
+        (
+            "durbin_watson",
+            output["durbin_watson"],
+            float((np.diff(resid) ** 2).sum() / (resid @ resid)),
+            P_TOLERANCE,
+        ),
+    ]
+    for item, b, e, tv, pv in zip(output["coefficients"], beta, se, t, p):
+        name = item["name"]
+        checks += [
+            (f"{name}.coef", item["coef"], float(b), P_TOLERANCE),
+            (f"{name}.se", item["se"], float(e), P_TOLERANCE),
+            (f"{name}.t", item["t"], float(tv), P_TOLERANCE),
+            (f"{name}.p", item["p"], float(pv), P_TOLERANCE),
+        ]
+    if len(X.columns) > 1:
+        inverse = np.linalg.pinv(np.corrcoef(X.to_numpy(), rowvar=False))
+        for item, v in zip(output["vif"], np.diag(inverse)):
+            if item["vif"] is not None:
+                checks.append((f"{item['name']}.vif", item["vif"], float(v), 1e-4))
+    return _verdict(checks)
+
+
+def verify_model_chart(frame: pd.DataFrame, output: dict, chart: dict) -> dict:
+    """That a residual chart draws the residuals of the least-squares fit refitted with numpy."""
+    rows, X = _refit(frame, output)
+    y = rows[output["target"]].to_numpy(dtype=float)
+    A = np.column_stack([np.ones(len(X)), X.to_numpy()])
+    fitted = A @ np.linalg.lstsq(A, y, rcond=None)[0]
+    resid = y - fitted
+    data = chart["figure"]["data"][0]
+    step = max(1, math.ceil(len(y) / len(data["x"]))) if len(data["x"]) else 1
+    kind = chart["kind"]
+    if kind == "qq":
+        z = np.sort(resid / np.sqrt((resid**2).sum() / (len(resid) - A.shape[1])))
+        theirs_x = stats.norm.ppf((np.arange(1, len(z) + 1) - 0.5) / len(z))
+        s = slice(None, None, step)
+        checks = [_close("qq.sample", data["y"], z[s]), _close("qq.theory", data["x"], theirs_x[s])]
+    else:
+        s = slice(None, None, step)
+        if kind == "residuals":
+            checks = [_close("residuals.y", data["y"], resid[s])]
+        else:
+            scale = resid / np.sqrt((resid**2).sum() / (len(resid) - A.shape[1]))
+            checks = [_close("scale_location.y", data["y"], np.sqrt(np.abs(scale))[s])]
+        checks.append(_close(f"{kind}.x", data["x"], fitted[s]))
+    return _verdict(checks)
+
+
+def verify_logistic(frame: pd.DataFrame, output: dict) -> dict:
+    """Coefficients from statsmodels' Logit (to 1e-4: the two solvers stop at slightly different
+    points), the confusion matrix from pandas, AUC and the per-class figures from scikit-learn."""
+    import statsmodels.api as sm
+    from sklearn import metrics
+
+    rows, X = _refit(frame, output)
+    y = (rows[output["target"]].astype(str) == output["classes"][1]).astype(int).to_numpy()
+    n = len(y)
+    checks = [("n_used", output["n_used"], n), ("n_dropped", output["n_dropped"], len(frame) - n)]
+    try:
+        fit = sm.Logit(y, sm.add_constant(X.to_numpy(), has_constant="add")).fit(
+            disp=0, maxiter=200
+        )
+    except Exception:  # noqa: BLE001 - the solver's own failure means no second opinion on the fit
+        return {**_verdict(checks), "status": "warn"}
+    probabilities = np.asarray(fit.predict())
+    predicted = (probabilities >= 0.5).astype(int)
+    for item, b in zip(output["coefficients"], fit.params):
+        checks.append((f"{item['name']}.coef", item["coef"], float(b), 1e-4))
+        checks.append((f"{item['name']}.odds_ratio", item["odds_ratio"], float(np.exp(b)), 1e-3))
+    table = pd.crosstab(pd.Series(y, name="a"), pd.Series(predicted, name="b")).reindex(
+        index=[0, 1], columns=[0, 1], fill_value=0
+    )
+    checks += [
+        ("confusion_matrix", output["confusion_matrix"], table.to_numpy().tolist()),
+        ("accuracy", output["accuracy"], float(metrics.accuracy_score(y, predicted)), 1e-12),
+        ("roc_auc", output["roc_auc"], float(metrics.roc_auc_score(y, probabilities)), 1e-6),
+    ]
+    precision, recall, f1, support = metrics.precision_recall_fscore_support(
+        y, predicted, labels=[0, 1], zero_division=0
+    )
+    for i, item in enumerate(output["report"]):
+        checks += [
+            (f"{item['class']}.precision", item["precision"], float(precision[i]), 1e-12),
+            (f"{item['class']}.recall", item["recall"], float(recall[i]), 1e-12),
+            (f"{item['class']}.f1", item["f1"], float(f1[i]), 1e-12),
+            (f"{item['class']}.support", item["support"], int(support[i])),
+        ]
+    return _verdict(checks)

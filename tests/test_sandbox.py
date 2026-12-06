@@ -48,3 +48,23 @@ def test_network_refused():
 def test_runs_sql():
     result = sandbox.run(run_sql, "SELECT COUNT(*) AS n FROM data", CSV)["result"]
     assert result["n"][0] == 50000
+
+
+def _fit_the_model_libraries():
+    """Imports scikit-learn, statsmodels and xgboost and fits a tiny model with each: on Linux this
+    runs under the 2 GB address-space limit, which large numeric libraries can exceed."""
+    import numpy as np
+    import statsmodels.api as sm
+    import xgboost
+    from sklearn.linear_model import LogisticRegression
+
+    x = np.arange(40.0).reshape(-1, 1)
+    y = (x[:, 0] % 3 == 0).astype(int)
+    sm.OLS(x[:, 0], sm.add_constant(x)).fit()
+    LogisticRegression().fit(x, y)
+    xgboost.XGBClassifier(n_estimators=3, n_jobs=1).fit(x, y)
+    return True
+
+
+def test_model_libraries_fit_inside_the_sandbox():
+    assert sandbox.run(_fit_the_model_libraries)["result"] is True

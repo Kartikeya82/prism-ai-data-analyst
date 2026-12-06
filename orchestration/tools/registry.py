@@ -5,6 +5,7 @@ from typing import Callable
 
 from orchestration.tools import cleaning_tools as cleaning
 from orchestration.tools import eda_tools as eda
+from orchestration.tools import regression_tools as regression
 from orchestration.tools import stats_tools as stats
 from orchestration.tools import transform_tools as transform
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
@@ -141,5 +142,15 @@ register(
         stats.HypothesisInput,
         stats.HypothesisOutput,
         stats.run_hypothesis_test,
+    )
+)
+
+register(
+    Tool(
+        "run_regression",
+        "Explain or predict one column from the others.",
+        regression.RegressionInput,
+        regression.RegressionOutput,
+        regression.run_regression,
     )
 )

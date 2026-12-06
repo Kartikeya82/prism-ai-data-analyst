@@ -85,3 +85,32 @@ most column names.
 - Phrases such as "is there a significant difference in X between Y" route without a model, and a
   plural group name ("regions") matches its column. Boxes by group, or a table of counts, are drawn
   and checked against the data.
+
+## Week 13: regression
+
+`run_regression` (`orchestration/tools/regression_tools.py`, `backend/analytics/stats/regression.py`,
+shared column rules in `backend/analytics/ml/features.py`). One tool instead of two: a rule picks
+linear (numeric target) or logistic (yes/no or two-valued text target); the model supplies at most
+the target and the predictors it names. The user approved the rules (6 Dec 2026).
+- Predictors: columns that cannot help are left out and reported with the reason: the target itself,
+  columns an earlier step made from it, dates ("add date parts first"), one-value columns,
+  identifier-like columns, text columns with more than 10 values ("label-encode it first"). Text
+  columns of up to 10 values become 0/1 columns with the first level as the baseline; up to 30
+  predictors. Rows with a gap in a used column are dropped and counted (a warning above 20 %);
+  nothing is filled in.
+- Linear: statsmodels OLS, with coefficient, standard error, t, p, R-squared, adjusted R-squared,
+  Durbin-Watson (with its reading) and the VIF of every predictor (flagged above 10). Charts:
+  residuals against fitted, normal Q-Q, spread of the residuals (every k-th point above 5,000).
+- Logistic: unpenalised scikit-learn fit (tight tolerance), coefficients with odds ratios, accuracy,
+  ROC AUC, confusion matrix and per-class precision, recall and F1. These are measured on the rows
+  used to fit and are labelled in-sample. Refused: classes of fewer than 5 rows, perfectly
+  separable classes, a fit that does not converge ("scale the numeric columns first").
+- Verifier: the design is rebuilt with pandas and refitted with numpy least squares (coefficients,
+  se, t, p, R-squared, Durbin-Watson, VIF to 1e-6; chart values against the refit). The logistic fit
+  is checked against statsmodels Logit (coefficients to 1e-4), the confusion matrix against
+  pandas, AUC and per-class figures against scikit-learn.
+- "What factors affect X", "which columns predict X" and "run a linear/logistic regression of X"
+  route without a model. The citation always ends "An association in these figures is not a cause."
+- New libraries: scikit-learn, statsmodels, xgboost (`xgboost-cpu` on Linux). The sandbox now caps
+  OpenMP, MKL and numexpr threads too; a test fits all three libraries under the 2 GB limit
+  (checked in Docker on Linux).
