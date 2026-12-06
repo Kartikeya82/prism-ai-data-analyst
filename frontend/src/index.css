@@ -286,7 +286,7 @@
     animation: draw 700ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
   }
 
-  [data-seen] .tick {
+  [data-seen] .week {
     animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i) * 55ms);
   }
@@ -348,20 +348,9 @@
   }
 }
 
-/* The weeks bar fills as a phase is pointed at, and empties when the pointer leaves. */
-.tick {
-  transition:
-    background-color 200ms ease-out,
-    border-color 200ms ease-out,
-    box-shadow 200ms ease-out;
-}
-
-.tick.lit {
-  box-shadow: 0 0 18px 2px color-mix(in oklab, var(--accent) 55%, transparent);
-}
-
-.tick.preview {
-  box-shadow: 0 0 12px 0 color-mix(in oklab, var(--accent) 35%, transparent);
+/* The weeks bar: each week fills by a width the page sets every frame, so the sweep is smooth. */
+.week-fill {
+  box-shadow: 0 0 14px 1px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 
 /* Glass: a blurred, tinted body; a bright rim that fades along the edge; a soft sheen that
@@ -370,6 +359,7 @@
 .glass-panel,
 .phase-card:hover,
 .phase-card:focus-visible,
+.phase-card[data-touring],
 .phase-card[aria-pressed='true'] {
   position: relative;
   background:
@@ -390,6 +380,7 @@
 .glass-panel::before,
 .phase-card:hover::before,
 .phase-card:focus-visible::before,
+.phase-card[data-touring]::before,
 .phase-card[aria-pressed='true']::before {
   content: '';
   position: absolute;
@@ -415,6 +406,7 @@
 
 .phase-card:hover,
 .phase-card:focus-visible,
+.phase-card[data-touring],
 .phase-card[aria-pressed='true'] {
   translate: 6px 0;
 }
@@ -424,6 +416,7 @@
 :root:not([data-theme='dark']) .glass-panel,
 :root:not([data-theme='dark']) .phase-card:hover,
 :root:not([data-theme='dark']) .phase-card:focus-visible,
+:root:not([data-theme='dark']) .phase-card[data-touring],
 :root:not([data-theme='dark']) .phase-card[aria-pressed='true'] {
   background:
     linear-gradient(118deg, rgb(255 255 255 / 0.72) 0%, rgb(255 255 255 / 0.3) 34%, rgb(255 255 255 / 0) 34.4%),
@@ -439,6 +432,7 @@
 :root:not([data-theme='dark']) .glass-panel::before,
 :root:not([data-theme='dark']) .phase-card:hover::before,
 :root:not([data-theme='dark']) .phase-card:focus-visible::before,
+:root:not([data-theme='dark']) .phase-card[data-touring]::before,
 :root:not([data-theme='dark']) .phase-card[aria-pressed='true']::before {
   background: linear-gradient(135deg, rgb(255 255 255 / 0.95), rgb(20 38 29 / 0.18) 45%, rgb(20 38 29 / 0.1) 60%, rgb(255 255 255 / 0.7));
 }
@@ -460,9 +454,6 @@
     animation: none;
   }
 
-  .tick {
-    transition: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

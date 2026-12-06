@@ -14,8 +14,11 @@ export function EmptyWorkspace({ onLoad }: { onLoad: (dataset: Dataset) => void 
     <section aria-label="Results" data-land-clip className="@container flex min-h-[calc(100dvh-7rem)] min-w-0 flex-col rounded-xl border border-line bg-soft p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto">
       <div className="my-auto w-full py-6">
         <h2 className="text-center text-lg font-semibold">Load a file, then ask about it.</h2>
-        <div className="mx-auto max-w-xs">
-          <FileUpload again={false} onLoad={onLoad} />
+        <div className="mx-auto max-w-md">
+          <div className="mx-auto max-w-xs">
+            <FileUpload again={false} onLoad={onLoad} />
+          </div>
+          <p className="my-5 flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
           <ConnectionForm onOpen={onLoad} />
         </div>
       </div>

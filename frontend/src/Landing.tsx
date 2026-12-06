@@ -1,8 +1,8 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Logo } from './components/Logo'
 import { Panels } from './components/Panels'
 import { PrismSplit } from './components/PrismSplit'
-import { PhasePanel, phaseEnd } from './components/Roadmap'
+import { RoadmapTrack } from './components/Roadmap'
 import { Reveal } from './components/Reveal'
 import { ThemeSwitch } from './components/ThemeSwitch'
 import { markOpening } from './opening'
@@ -37,7 +37,7 @@ const RULES = [
 
 const LEDGER = [
   ['Stays on your machine', ['The file itself', 'Every query, run locally']],
-  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 50 rows of the result, to word the finding']],
+  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 20 rows of the result, to word the finding']],
 ] as const
 
 const PHASES = [
@@ -49,7 +49,6 @@ const PHASES = [
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
 const WEEKS_BUILT = 9
-const WEEKS = PHASES.reduce((sum, phase) => sum + phase.weeks, 0)
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -65,10 +64,6 @@ function Split({ title, body, children }: { title: string; body: string; childre
 
 export default function Landing() {
   const { dark, toggle } = useTheme()
-  const [hover, setHover] = useState<number | null>(null) // the phase under the pointer or focus
-  const [pinned, setPinned] = useState<number | null>(null) // a tap, for screens without a pointer
-  const phase = hover ?? pinned
-  const lit = phase === null ? 0 : phaseEnd(phase) // weeks lit on the bar
 
   return (
     <div className="overflow-x-clip">
@@ -192,50 +187,7 @@ export default function Landing() {
         <Reveal id="roadmap" className={section}>
           <div className={wrap}>
             <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in four phases, one checkpoint at a time.</h2>
-            <div role="img" aria-label={`${WEEKS_BUILT} of ${WEEKS} weeks built`} className="mt-14 flex gap-3">
-              {PHASES.map((phase, p) => {
-                const before = PHASES.slice(0, p).reduce((sum, x) => sum + x.weeks, 0)
-                return (
-                  <div key={phase.name} className="flex gap-1" style={{ flex: phase.weeks }}>
-                    {Array.from({ length: phase.weeks }, (_, w) => (
-                      <span
-                        key={w}
-                        style={{ ...step(before + w), transitionDelay: `${before + w < lit ? (before + w) * 10 : (WEEKS - before - w) * 6}ms` }}
-                        className={`tick h-10 flex-1 rounded-sm border ${before + w >= lit ? 'border-line bg-card' : before + w < WEEKS_BUILT ? 'lit border-accent bg-accent' : 'lit preview border-accent bg-accent/30'}`}
-                      />
-                    ))}
-                  </div>
-                )
-              })}
-            </div>
-            <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:items-stretch">
-              <ol className="lg:col-span-5">
-                {PHASES.map((phase, i) => (
-                  <li key={phase.name} data-anim style={step(i)} className="py-1">
-                    <button
-                      type="button"
-                      onMouseEnter={() => setHover(i)}
-                      onMouseLeave={() => setHover(null)}
-                      onFocus={() => setHover(i)}
-                      onBlur={() => setHover(null)}
-                      onClick={() => setPinned(pinned === i ? null : i)}
-                      aria-pressed={pinned === i}
-                      className="phase-card flex w-full cursor-pointer gap-5 rounded-2xl px-5 py-6 text-left"
-                    >
-                      <span className="font-display text-4xl leading-none text-accent">{i + 1}</span>
-                      <span>
-                        <span className="block text-lg font-semibold">{phase.name}</span>
-                        <span className="block text-sm text-muted">{phase.when}</span>
-                        <span className="mt-2 block text-muted">{phase.status}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <div className="lg:col-span-7">
-                <PhasePanel phase={phase} built={WEEKS_BUILT} />
-              </div>
-            </div>
+            <RoadmapTrack phases={PHASES} built={WEEKS_BUILT} />
           </div>
         </Reveal>
 
