@@ -1,43 +1,127 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-const STAGES = [
+const TOOLS = [
+  ['run_sql_query', 'Run a SQL query on a dataset.'],
+  ['run_full_eda', 'A full exploratory report on the dataset.'],
+  ['describe_dataset', 'Descriptive statistics per column.'],
+  ['detect_outliers', 'Find outliers in numeric columns.'],
+  ['compute_correlation', 'Correlation between two columns.'],
+  ['compute_correlation_matrix', 'Correlation between all numeric columns.'],
+  ['analyse_distribution', 'Shape of one numeric column.'],
+  ['analyse_categorical', 'Value counts for categorical columns.'],
+]
+
+const RULES = [
+  ['Normality test', [['n under 5,000', 'Shapiro-Wilk'], ['n 5,000 or more', 'D’Agostino-Pearson']]],
+  ['Correlation', [['both columns roughly normal', 'Pearson'], ['otherwise', 'Spearman']]],
+  ['Two groups', [['normal, equal variance', 't-test'], ['otherwise', 'Mann-Whitney U']]],
+] as const
+
+const LEDGER = [
+  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
+  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 20 rows of the result, to word the finding']],
+] as const
+
+const rows = 'border-t border-line py-2.5 leading-relaxed'
+const List = ({ items }: { items: string[] }) => (
+  <ul>
+    {items.map((item) => (
+      <li key={item} className={rows}>
+        {item}
+      </li>
+    ))}
+  </ul>
+)
+
+const STAGES: { name: string; summary: string; points: string[]; lead: string; detail: ReactNode }[] = [
   {
     name: 'You ask',
     summary: 'Your file stays where it is.',
     points: ['Stays here: the file itself and every query.', 'Sent to the model provider: your question, the columns’ names, types and null rates, and up to 20 rows of the result.', 'Loading a file sends nothing.'],
+    lead: 'You ask in plain language. Prism reads your file on your own computer, and sends the model only what it needs to understand the question and to word the answer.',
+    detail: (
+      <div className="grid gap-8 sm:grid-cols-2">
+        {LEDGER.map(([title, items]) => (
+          <div key={title}>
+            <h4 className="font-display text-xl">{title}</h4>
+            <List items={[...items]} />
+          </div>
+        ))}
+      </div>
+    ),
   },
   {
     name: 'A tool is chosen',
     summary: 'The model picks the tool. It never writes the code.',
     points: ['It chooses from a fixed catalogue, so every answer traces to a named tool and its query.', 'Eight for analysis, such as run_sql_query, describe_dataset and compute_correlation.', 'More for cleaning, tests, regression and model comparison.'],
+    lead: 'The model’s only job is to read the question and pick one tool from a fixed list, with its arguments. It cannot write or run its own code, so every answer traces to a named tool and its query. Common questions are matched by written patterns, and then no model is called at all.',
+    detail: (
+      <>
+        <ul className="grid gap-x-8 sm:grid-cols-2">
+          {TOOLS.map(([name, description]) => (
+            <li key={name} className="border-t border-line py-2.5">
+              <code className="font-mono text-sm font-medium break-all">{name}</code>
+              <span className="block text-sm opacity-80">{description}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-sm opacity-80">There are more for cleaning, hypothesis tests, regression and model comparison.</p>
+      </>
+    ),
   },
   {
     name: 'A rule picks the method',
     summary: 'Which test fits is not the model’s call.',
     points: ['Normality: Shapiro-Wilk under 5,000 rows, D’Agostino-Pearson above.', 'Correlation: Pearson if both columns look normal, otherwise Spearman.', 'Two groups: t-test if normal with equal variance, otherwise Mann-Whitney U.', 'Any significance claim shows p-value, effect size and sample size.'],
+    lead: 'Which statistical method fits is decided by written rules that look at the column types and run the assumption checks first. The model is never asked to choose a test, and any significance claim comes with its p-value, effect size and sample size.',
+    detail: (
+      <dl className="grid gap-6 sm:grid-cols-3">
+        {RULES.map(([group, rule]) => (
+          <div key={group} className="border-t border-line pt-3">
+            <dt className="font-semibold">{group}</dt>
+            {rule.map(([condition, method]) => (
+              <dd key={method} className="mt-3">
+                <span className="block font-mono text-[0.8125rem] opacity-80">{condition}</span>
+                <span className="mt-0.5 flex items-center gap-2 font-semibold">
+                  <span className="h-px w-5 bg-accent" aria-hidden />
+                  {method}
+                </span>
+              </dd>
+            ))}
+          </div>
+        ))}
+      </dl>
+    ),
   },
   {
     name: 'It runs on your computer',
     summary: 'DuckDB runs each query where your file is.',
     points: ['Queries run on Prism’s own typed reading of the file.', 'Database connections are read-only.', 'Uploaded files are kept in a .prism folder next to the app, and nowhere else.'],
+    lead: 'The chosen tool runs on your own machine. A SQL question goes to DuckDB, which reads Prism’s own typed copy of your file, and a connected database is only ever read, never written.',
+    detail: <List items={['Queries run on your own computer, on Prism’s own typed reading of the file.', 'Database connections are read-only.', 'Uploaded files are kept in a .prism folder next to the app, and nowhere else.']} />,
   },
   {
     name: 'It is checked again',
     summary: 'The figures are not taken on trust.',
     points: ['Analysis figures are recomputed by a second piece of code, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that is all it is.', 'Every answer shows the finding, the method, the code and the validation.'],
+    lead: 'Before an answer is shown, a second and independent piece of code recomputes its figures. The answer carries a validation badge that says exactly what was checked, including when all that was possible is a check of the query’s structure.',
+    detail: <List items={['The analysis tools’ figures are recomputed independently, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that this is all it is.', 'Every answer shows four parts: the finding, the method, the code and the validation.']} />,
   },
 ]
 
 const STEP_MS = 5000
 const dim = '[--dot:color-mix(in_oklab,var(--muted)_55%,transparent)]'
 
-// A question followed through Prism as five panels. The lit one moves on by itself while the section is
-// on screen and points at the next; pointing at a panel holds it, and a click keeps it.
+// A question followed through Prism as five panels. The lit one moves on by itself while the section is on
+// screen and sends a pulse along the dotted line to the next. Pointing at a panel lifts its full account
+// into the middle; a click keeps it open.
 export function Pipeline() {
   const [active, setActive] = useState(0)
   const [auto, setAuto] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [visible, setVisible] = useState(false)
   const [hover, setHover] = useState(false)
+  const [shown, setShown] = useState<number | null>(null)
+  const [pinned, setPinned] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const last = STAGES.length - 1
 
@@ -48,34 +132,71 @@ export function Pipeline() {
   }, [])
 
   useEffect(() => {
-    if (!auto || !visible || hover) return
+    if (!auto || !visible || hover || shown !== null) return
     const timer = setInterval(() => setActive((a) => (a + 1) % STAGES.length), STEP_MS)
     return () => clearInterval(timer)
-  }, [auto, visible, hover])
+  }, [auto, visible, hover, shown])
 
-  const choose = (i: number) => {
+  useEffect(() => {
+    if (!pinned) return
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) {
+        setPinned(false)
+        setShown(null)
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [pinned])
+
+  const peek = (i: number) => {
     setActive(i)
-    setAuto(false)
+    setShown(i)
   }
+  const close = () => {
+    setPinned(false)
+    setShown(null)
+  }
+  const stage = shown === null ? null : STAGES[shown]
 
   return (
-    <div ref={root} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-      <ol id="stage-list" className="grid gap-6 lg:grid-cols-5 lg:gap-x-9">
-        {STAGES.map((stage, i) => {
+    <div
+      ref={root}
+      className="relative"
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => {
+        setHover(false)
+        if (!pinned) setShown(null)
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && close()}
+      onBlur={(event) => !root.current?.contains(event.relatedTarget as Node) && !pinned && setShown(null)}
+    >
+      <ol id="stage-list" className={`grid gap-6 transition-opacity duration-500 motion-reduce:transition-none lg:grid-cols-5 lg:gap-x-9 ${stage ? 'lg:opacity-35' : ''}`}>
+        {STAGES.map((item, i) => {
           const on = i === active
           return (
-            <li key={stage.name} className="relative" onPointerEnter={(event) => event.pointerType === 'mouse' && setActive(i)}>
-              <div className={`h-full rounded-2xl p-5 transition-[translate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${on ? 'stage-lit glass-panel -translate-y-1.5' : 'border border-line bg-soft/60'}`}>
+            <li key={item.name} data-on={on || undefined} className="relative" onPointerEnter={(event) => event.pointerType === 'mouse' && peek(i)}>
+              <div className={`glass-panel h-full rounded-2xl p-5 transition-[opacity,translate] duration-700 ease-out motion-reduce:transition-none ${on ? '-translate-y-1.5 opacity-100' : 'opacity-70'}`}>
                 <h3>
-                  <button type="button" aria-expanded={on} onClick={() => choose(i)} onFocus={() => setActive(i)} className={`w-full cursor-pointer text-left font-display text-xl leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${on ? 'text-ink' : 'text-muted'}`}>
-                    {stage.name}
+                  <button
+                    type="button"
+                    aria-expanded={on}
+                    onClick={() => {
+                      setAuto(false)
+                      peek(i)
+                      setPinned(true)
+                    }}
+                    onFocus={() => peek(i)}
+                    className="w-full cursor-pointer text-left font-display text-xl leading-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+                  >
+                    {item.name}
                   </button>
                 </h3>
                 <div className={`${on ? 'block' : 'hidden'} lg:block`}>
-                  <p className={`mt-3 text-sm leading-relaxed ${on ? 'text-ink' : 'text-muted'}`}>{stage.summary}</p>
+                  <p className="mt-3 text-sm leading-relaxed text-ink">{item.summary}</p>
                   <ul className="mt-3">
-                    {stage.points.map((point) => (
-                      <li key={point} className={`border-t border-line py-2.5 text-sm leading-relaxed ${on ? 'text-ink' : 'text-muted'}`}>
+                    {item.points.map((point) => (
+                      <li key={point} className="border-t border-line py-2.5 text-sm leading-relaxed text-ink/80">
                         {point}
                       </li>
                     ))}
@@ -84,13 +205,14 @@ export function Pipeline() {
               </div>
               {i < last && (
                 <>
-                  <span aria-hidden className="absolute top-9 -right-9 hidden h-3 w-9 items-center lg:flex">
-                    <span className={`dots-h w-full ${on ? 'dots-fast [--dot:var(--accent)]' : dim}`} />
-                    <svg viewBox="0 0 12 12" className={`absolute -right-0.5 size-3 ${on ? 'stage-point text-accent' : 'text-muted/60'}`}>
+                  <span aria-hidden className="link absolute top-9 -right-9 hidden h-3 w-9 items-center lg:flex">
+                    <span className={`dots-h w-full transition-opacity duration-700 ${on ? 'dots-fast [--dot:var(--accent)]' : `opacity-70 ${dim}`}`} />
+                    <span className="link-pulse absolute left-0 size-1.5 rounded-full bg-accent opacity-0" />
+                    <svg viewBox="0 0 12 12" className={`absolute -right-0.5 size-3 transition-colors duration-700 ${on ? 'text-accent' : 'text-muted/60'}`}>
                       <path d="M3 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </span>
-                  <svg aria-hidden viewBox="0 0 12 12" className={`absolute -bottom-[1.1rem] left-1/2 size-3 -translate-x-1/2 lg:hidden ${on ? 'text-accent' : 'text-muted/60'}`}>
+                  <svg aria-hidden viewBox="0 0 12 12" className={`absolute -bottom-[1.1rem] left-1/2 size-3 -translate-x-1/2 transition-colors duration-700 lg:hidden ${on ? 'text-accent' : 'text-muted/60'}`}>
                     <path d="M1 3l5 6 5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </>
@@ -99,6 +221,25 @@ export function Pipeline() {
           )
         })}
       </ol>
+
+      {stage && (
+        <div className={`peek-in absolute top-1/2 left-1/2 z-20 hidden w-[min(46rem,94%)] -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-page/90 lg:block ${pinned ? '' : 'pointer-events-none'}`}>
+          <div role={pinned ? 'dialog' : undefined} aria-label={pinned ? stage.name : undefined} className="glass-panel rounded-3xl p-7 sm:p-9">
+            <div key={shown} className="panel-swap text-ink">
+              <h3 className="font-display text-[clamp(1.75rem,1.4rem+1vw,2.5rem)] leading-tight">{stage.name}</h3>
+              <p className="mt-3 max-w-[62ch] leading-relaxed">{stage.lead}</p>
+              <div className="mt-6">{stage.detail}</div>
+            </div>
+            {pinned && (
+              <button type="button" onClick={close} aria-label="Close" className="absolute top-4 right-4 grid size-10 cursor-pointer place-items-center rounded-full border border-line bg-card/60 hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">
+                <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                  <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
