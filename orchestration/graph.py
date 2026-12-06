@@ -29,6 +29,7 @@ from orchestration.tools.regression_tools import SPECS as REGRESSION_SPECS
 from orchestration.tools.sql_tool import SPEC
 from orchestration.tools.stats_tools import SPECS as _HYPOTHESIS_SPECS
 from orchestration.tools.transform_tools import SPECS as TRANSFORM_SPECS
+from orchestration.tracking import mlflow_logger
 
 STATS_SPECS = [*_HYPOTHESIS_SPECS, *REGRESSION_SPECS, *ML_SPECS]
 PREP_SPECS = [*CLEANING_SPECS, *TRANSFORM_SPECS]
@@ -191,10 +192,10 @@ def _plan_key(state: OrchestrationState) -> tuple:
 
 
 def plan_node(state: OrchestrationState) -> dict:
-    name, arguments = _choose(state)
+    name, arguments, planned_by = _choose(state)
     if name in ("detect_outliers", "run_full_eda"):
         arguments = {**arguments, "method": state["intent"]["outlier_method"]}
-    return {"current_plan": {"tool": name, "arguments": arguments}}
+    return {"current_plan": {"tool": name, "arguments": arguments, "planned_by": planned_by}}
 
 
 EXPLAIN_MODEL = re.compile(
@@ -218,16 +219,17 @@ def _explain_route(state: OrchestrationState) -> tuple[str, dict] | None:
     return "explain_model", {}
 
 
-def _choose(state: OrchestrationState) -> tuple[str, dict]:
+def _choose(state: OrchestrationState) -> tuple[str, dict, str]:
+    """The tool and its arguments, and who chose them: "rule" or "model" (also from its cache)."""
     if explained := _explain_route(state):
-        return explained
+        return (*explained, "rule")
     if routed := route(state["question"], state["dataset_schema"]):
-        return routed
+        return (*routed, "rule")
     key = _plan_key(state)
     if key in PLANS:
         PLANS.move_to_end(key)
         name, arguments = PLANS[key]
-        return name, dict(arguments)
+        return name, dict(arguments), "model"
     messages = [
         {
             "role": "system",
@@ -254,7 +256,7 @@ def _choose(state: OrchestrationState) -> tuple[str, dict]:
     PLANS[key] = (name, dict(arguments))
     if len(PLANS) > PLAN_CACHE_SIZE:
         PLANS.popitem(last=False)
-    return name, arguments
+    return name, arguments, "model"
 
 
 def _arguments(spec: dict, given: dict) -> dict:
@@ -457,4 +459,6 @@ GRAPH = _build()
 
 
 def run(state: OrchestrationState) -> dict:
-    return GRAPH.invoke(state)["response"]
+    final = GRAPH.invoke(state)
+    mlflow_logger.submit(final)
+    return final["response"]

@@ -1,0 +1,29 @@
+# Phase 4 decisions (Plan v2: MLflow, live data, Kafka)
+
+Plan v2 (`Implementation Plan v2 Restructured Phase Order.pdf`, 6 Dec 2026) puts Advanced Features
+before Polish: Phase 4 is Weeks 17-23, and the old Phase 4 (reports, demo flows, README) becomes
+Phase 5 (Weeks 24-27). Phases 1-3 are unchanged. v2's stack lines (Phi-4 Tier 2, Gemini Tier 3) are
+out of date; the real stack is in CLAUDE.md. v2's "clustering" in Weeks 14-15 is not in the first
+plan and is not built.
+
+## Week 17: MLflow setup and automatic logging
+
+- `orchestration/tracking/mlflow_logger.py`; `graph.run()` hands each finished run to it.
+- Every answered question is one run in experiment `prism`: parameters `dataset_id`, `query`,
+  `llm_tier` (the models that really ran, or `none` when rules did everything); metrics `row_count`,
+  `null_pct`, `result_rows`, and up to 20 correlation coefficients (`r_x__y`); tags `prism.tool`,
+  `prism.method`, `prism.validation`, `prism.planned_by`, `prism.plot_format`; the plots as PNG
+  artefacts, and `answer.json` (finding, citation, code, validation).
+- Store: `.prism/mlflow/` holds `mlflow.db` (SQLite) and `artifacts/`. MLflow 3.18 refuses its old
+  file store ("maintenance mode"), so SQLite is used; it is still local files only. View with
+  `mlflow ui --backend-store-uri sqlite:///<repo>/.prism/mlflow/mlflow.db` (port 5000).
+- Telemetry is switched off (data stays local). Logging runs on one background thread; a failure is
+  written to the log and never reaches the answer. Answers that skip the graph ("why did you use
+  that method?", a question Prism cannot read) are not logged.
+- Plots: PNG through `kaleido` (needs Chrome or Edge). If the export fails, the Plotly JSON is
+  stored instead and `prism.export_warning` says why. Full-EDA answers carry no plots, so none are
+  logged for them.
+- A failed log cannot be shown on its own answer (it happens after the answer returns). Week 18
+  can decide whether that needs a visible badge.
+- Tests never write to `.prism` (`tests/conftest.py` switches logging off); `tests/test_tracking.py`
+  reads the runs back.
