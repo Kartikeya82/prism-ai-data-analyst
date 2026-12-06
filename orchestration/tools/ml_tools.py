@@ -7,9 +7,11 @@ the target and predictors it names. Nothing is saved: a model is refitted when n
 
 from typing import Literal, TypedDict
 
+import numpy as np
+
 from backend.analytics.charts import model_charts
 from backend.analytics.charts.plotly_charts import Chart
-from backend.analytics.ml import comparator, trainer
+from backend.analytics.ml import comparator, evaluator, importance, shap_explainer, trainer
 from backend.analytics.validation import verifier
 from backend.data import versions
 from backend.execution import sandbox
@@ -89,6 +91,16 @@ class MlOutput(TypedDict, total=False):
     charts: list[Chart]
 
 
+class ExplainOutput(MlOutput, total=False):
+    """MlOutput plus `importance` ({method, description, items}: scores that add up to 1) and `shap`
+    ({method, output, base_value, n_rows, mean_abs, row}). SHAP values are for up to 200 held-out
+    rows; each row's values plus the base value equal the model's output (checked to 1e-3). Charts:
+    importance, SHAP bar, beeswarm, one row's contributions, then the model's performance."""
+
+    importance: dict
+    shap: dict
+
+
 def compare_models(args: MlInput) -> MlOutput:
     """Trains the whole menu, picks the best by cross-validation and evaluates it on held-out rows."""
     return _run(args, None)
@@ -116,38 +128,132 @@ def _run(args: MlInput, model: str | None, task: str | None = None) -> MlOutput:
     )["result"]
 
 
-def _train(source: dict, target: str, features, task, model, history) -> MlOutput:
-    frame = _load(source)
+def _compute(frame, target: str, features, task, model, history) -> tuple[dict, dict]:
     prepared = comparator.prepare(frame, target, features, _derived(frame, target, history), task)
-    names = [model] if model else None
     if model and model not in (
         trainer.REGRESSORS if prepared["problem"] == "regression" else trainer.CLASSIFIERS
     ):
         raise ValueError(f"{model} does not fit a {prepared['problem']} problem.")
-    result = comparator.compare(prepared, names)
+    result = comparator.compare(prepared, [model] if model else None)
+    keys = (
+        "columns",
+        "classes",
+        "n_rows",
+        "n_used",
+        "sampled",
+        "n_dropped",
+        "dropped_rows_warning",
+        "dropped_first",
+        "excluded",
+    )
     output = {
         "problem": prepared["problem"],
         "target": target,
-        **{
-            k: prepared[k]
-            for k in (
-                "columns",
-                "classes",
-                "n_rows",
-                "n_used",
-                "sampled",
-                "n_dropped",
-                "dropped_rows_warning",
-                "dropped_first",
-                "excluded",
-            )
-        },
+        **{k: prepared[k] for k in keys},
         "predictors": list(prepared["X"].columns),
         **result,
     }
+    return output, prepared
+
+
+def _train(source: dict, target: str, features, task, model, history) -> MlOutput:
+    output, _ = _compute(_load(source), target, features, task, model, history)
+    frame = _load(source)
     output["validation"] = verifier.verify_ml(frame, output)
     chart = model_charts.comparison_chart(output["models"], output["metric"])
     output["charts"] = [{**chart, "validation": verifier.verify_comparison_chart(output, chart)}]
+    return output
+
+
+def explain_model(args: MlInput) -> ExplainOutput:
+    """Why the best model predicts what it does: its own feature importances and SHAP values, with
+    the model's performance charts. The comparison is run again (same seeds, same answer)."""
+    if "target" not in args:
+        raise sandbox.ExecutionError(
+            "There is no model to explain yet. Ask me to predict a column first."
+        )
+    return sandbox.run(
+        _explain,
+        _locate(args),
+        args["target"],
+        args.get("features"),
+        args.get("task"),
+        versions.history(args["dataset_id"]) if "dataset_id" in args else [],
+    )["result"]
+
+
+def _explain(source: dict, target: str, features, task, history) -> ExplainOutput:
+    frame = _load(source)
+    output, prepared = _compute(frame, target, features, task, None, history)
+    problem, classes, best = output["problem"], output["classes"], output["best"]
+    X, y = prepared["X"], prepared["y"]
+    model, Xtr, Xte, ytr, yte, guess = evaluator.fit_holdout(best, problem, X, y)
+    output["importance"] = importance.importances(best, model, Xtr)
+    sample = shap_explainer.sample(Xte)
+    found = shap_explainer.explain(best, problem, model, Xtr, sample, len(classes))
+    values, base = found["values"], found["base"]
+    names = list(X.columns)
+    labels = (
+        [target] if problem == "regression" else classes[1:] if problem == "binary" else classes
+    )
+    idx = 0 if len(labels) == 1 else int(np.bincount(y).argmax())
+    mean = np.abs(values).mean(axis=(0, 2))
+    order = np.argsort(-mean, kind="stable")
+    output["shap"] = {
+        "method": (
+            "TreeExplainer"
+            if importance.family(best) in ("forest", "xgboost")
+            else "LinearExplainer"
+        ),
+        "output": labels[idx],
+        "base_value": float(base[idx]),
+        "n_rows": len(sample),
+        "mean_abs": [{"feature": names[i], "value": float(mean[i])} for i in order],
+        "row": {
+            "prediction": float(found["output"][0, idx]),
+            "contributions": [
+                {"feature": n, "value": float(v)} for n, v in zip(names, values[0, :, idx])
+            ],
+        },
+    }
+    ev = output["evaluation"]
+    charts = [
+        model_charts.importance_chart(
+            output["importance"]["items"], output["importance"]["method"]
+        ),
+        model_charts.shap_bar_chart(output["shap"]["mean_abs"], labels[idx]),
+        model_charts.shap_beeswarm_chart(
+            list(order), names, values[:, :, idx], sample.to_numpy(), labels[idx]
+        ),
+        model_charts.shap_force_chart(
+            names,
+            values[0, :, idx],
+            float(base[idx]),
+            output["shap"]["row"]["prediction"],
+            labels[idx],
+        ),
+    ]
+    if problem == "regression":
+        charts += [
+            model_charts.actual_vs_predicted_chart(yte, guess),
+            model_charts.residuals_chart(guess, yte - guess),
+        ]
+    else:
+        charts.append(model_charts.confusion_chart(ev["confusion_matrix"], classes))
+        if problem == "binary":
+            charts.append(
+                model_charts.roc_chart(yte, model.predict_proba(Xte)[:, 1], ev["roc_auc"])
+            )
+    charts.append(model_charts.comparison_chart(output["models"], output["metric"]))
+    art = {"values": values, "base": base, "idx": idx, "charts": charts}
+    ml = verifier.verify_ml(frame, output)
+    ex, chart_verdicts = verifier.verify_explain(frame, output, art)
+    output["validation"] = {
+        "status": "fail" if ml["discrepancies"] or ex["discrepancies"] else "pass",
+        "checked_values": ml["checked_values"] + ex["checked_values"],
+        "discrepancies": ml["discrepancies"] + ex["discrepancies"],
+    }
+    output["charts"] = [{**c, "validation": v} for c, v in zip(charts, chart_verdicts)]
     return output
 
 
@@ -157,6 +263,13 @@ SPECS = [
         "compare_models",
         "Predict one column from the others: trains logistic or linear regression, random forest and XGBoost, compares them and evaluates the best (target, features, task). Set task only if the user said classify or predict as a number.",
         ("target",),
+        target=_TEXT,
+        features=_NAMES,
+        task={"type": ["string", "null"], "enum": ["classification", "regression", None]},
+    ),
+    _spec(
+        "explain_model",
+        "Explain the best model: which columns matter and why it predicts what it does. For 'explain the best model' after a prediction question; the target is remembered.",
         target=_TEXT,
         features=_NAMES,
         task={"type": ["string", "null"], "enum": ["classification", "regression", None]},

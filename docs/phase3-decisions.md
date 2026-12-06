@@ -142,3 +142,34 @@ planner's decisions (6 Dec 2026).
   separate loop, and the held-out figures derived again from a refit with pandas, scikit-learn and
   ranks (AUC to 1e-6). A chart of cross-validation scores with their standard deviations is drawn and
   checked. The confusion matrix, ROC curve and residual charts for models are Week 15, as in the plan.
+
+## Week 15: importance, SHAP and model charts
+
+`explain_model` (`orchestration/tools/ml_tools.py`, `backend/analytics/ml/{importance,shap_explainer}.py`).
+"Explain the best model" refers to the last model question: the graph copies that turn's target,
+columns and task (`graph._explain_route`), and the comparison is run again (same seeds, same best
+model). With no earlier model question the answer says so.
+- Importance by the model's own measure: mean decrease in impurity (forest), gain (XGBoost),
+  absolute standardised coefficients (logistic and linear regression, so that units do not matter).
+  The citation states the method and a one-sentence description, as in the plan.
+- SHAP (`shap` 0.54): TreeExplainer for the forest and XGBoost, LinearExplainer for the linear
+  models, on up to 200 held-out rows (every k-th row). A multiclass chart shows the largest class.
+- Charts, each checked: importance bar, SHAP bar, beeswarm, one row's contributions (the plan's force
+  plot, drawn as bars), confusion matrix, ROC curve (binary), actual against predicted and residuals
+  (regression), and the model comparison.
+- Verifier: importance recomputed a second way (per-tree averages, XGBoost gain, a numpy
+  standardised fit); SHAP checked for its defining property, base value plus a row's values equals
+  the model's own output (1e-3); every chart compared with figures derived again from a refit
+  (ROC area against the AUC, confusion matrix against pandas).
+- SHAP and importance describe what the model relies on, not what causes the outcome; the
+  citation says so.
+
+## Week 16: integration
+
+`tests/test_phase3_acceptance.py` runs upload, clean, encode, scale, predict and explain through the
+API on three datasets: the demo retail file (50,000 rows, "will an order be returned"), a synthetic
+medical file with a 6 % positive class, missing values and repeated rows, and a synthetic
+house-price file. Only the cleaning approval is manual (the test ticks the default boxes). Every
+response must carry a finding, method citation, code and a validation indicator that is not "fail".
+Worst measured time of one model question (20,000 rows, 29 predictors): about 30 s to compare and 35 s
+to explain, against the 60 s sandbox limit.

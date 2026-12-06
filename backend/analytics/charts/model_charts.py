@@ -89,3 +89,147 @@ def comparison_chart(models: list[dict], metric: str) -> dict:
     }
     label = "Accuracy (higher is better)" if metric == "accuracy" else "RMSE (lower is better)"
     return _chart("comparison", f"Cross-validation {metric} by model", [bars], "Model", label)
+
+
+TOP_FEATURES = 15
+BEESWARM_FEATURES = 10
+FORCE_BARS = 8
+
+
+def _bars(names: list[str], values: list[float], name: str) -> dict:
+    """A horizontal bar chart with the largest bar at the top."""
+    return {"type": "bar", "orientation": "h", "name": name, "x": values[::-1], "y": names[::-1]}
+
+
+def importance_chart(items: list[dict], method: str) -> dict:
+    top = items[:TOP_FEATURES]
+    data = [_bars([i["feature"] for i in top], [i["value"] for i in top], "importance")]
+    return _chart(
+        "importance", f"Feature importance ({method})", data, "Share of the total importance", ""
+    )
+
+
+def shap_bar_chart(items: list[dict], output: str) -> dict:
+    top = items[:TOP_FEATURES]
+    data = [_bars([i["feature"] for i in top], [i["value"] for i in top], "mean |SHAP|")]
+    return _chart(
+        "shap_bar",
+        f"Average effect on {output} (mean |SHAP|)",
+        data,
+        "Mean absolute SHAP value",
+        "",
+    )
+
+
+def jitter(i: int) -> float:
+    """A fixed offset from the row number, so that the same data draws the same swarm."""
+    return ((i * 37) % 11 - 5) / 25
+
+
+def shap_beeswarm_chart(
+    order: list[int], names: list[str], values: np.ndarray, sample: np.ndarray, output: str
+) -> dict:
+    """values and sample: (rows, columns). One dot per row and column, the top columns first,
+    coloured by the column's value from lowest (0) to highest (1)."""
+    x, y, colour = [], [], []
+    top = order[:BEESWARM_FEATURES]
+    for place, j in enumerate(top):
+        column = sample[:, j]
+        span = column.max() - column.min()
+        shade = (column - column.min()) / span if span else np.zeros(len(column))
+        for i in range(len(column)):
+            x.append(float(values[i, j]))
+            y.append(len(top) - 1 - place + jitter(i))
+            colour.append(float(shade[i]))
+    data = [
+        {
+            "type": "scatter",
+            "mode": "markers",
+            "name": "rows",
+            "x": x,
+            "y": y,
+            "marker": {
+                "size": 5,
+                "opacity": 0.7,
+                "color": colour,
+                "colorscale": "Viridis",
+                "showscale": True,
+                "colorbar": {"title": {"text": "Column value"}},
+            },
+        }
+    ]
+    chart = _chart(
+        "shap_beeswarm",
+        f"How each column moves {output} (SHAP, one dot per row)",
+        data,
+        "SHAP value",
+        "",
+    )
+    chart["figure"]["layout"]["yaxis"].update(
+        tickmode="array", tickvals=list(range(len(top))), ticktext=[names[j] for j in top][::-1]
+    )
+    return chart
+
+
+def shap_force_chart(
+    names: list[str], contribution: np.ndarray, base: float, output: float, label: str
+) -> dict:
+    """What moved one row's prediction away from the average: its largest contributions."""
+    order = np.argsort(-np.abs(contribution), kind="stable")[:FORCE_BARS]
+    data = [
+        _bars([names[j] for j in order], [float(contribution[j]) for j in order], "contribution")
+    ]
+    title = f"One row: average {base:.3g} to {output:.3g} ({label})"
+    return _chart(
+        "shap_force", title, data, "SHAP value (push towards a higher or lower output)", ""
+    )
+
+
+def confusion_chart(matrix: list[list[int]], classes: list[str]) -> dict:
+    data = [
+        {
+            "type": "heatmap",
+            "x": classes,
+            "y": classes,
+            "z": matrix,
+            "text": matrix,
+            "texttemplate": "%{text}",
+            "showscale": False,
+        }
+    ]
+    chart = _chart("confusion", "Confusion matrix (held-out rows)", data, "Predicted", "Actual")
+    chart["figure"]["layout"]["yaxis"]["autorange"] = "reversed"
+    return chart
+
+
+def roc_points(truth: np.ndarray, scores: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """False and true positive rates at every distinct score, highest first, from (0, 0)."""
+    order = np.argsort(-scores, kind="stable")
+    truth, scores = truth[order], scores[order]
+    last = np.r_[np.flatnonzero(np.diff(scores)), len(scores) - 1]
+    tps = np.cumsum(truth)[last]
+    fps = 1 + last - tps
+    return np.r_[0, fps / fps[-1]], np.r_[0, tps / tps[-1]]
+
+
+def roc_chart(truth: np.ndarray, scores: np.ndarray, auc: float) -> dict:
+    fpr, tpr = roc_points(truth, scores)
+    data = [
+        _line(fpr.tolist(), tpr.tolist(), f"model (AUC {auc:.3f})"),
+        _line([0, 1], [0, 1], "guessing"),
+    ]
+    return _chart(
+        "roc", "ROC curve (held-out rows)", data, "False positive rate", "True positive rate"
+    )
+
+
+def actual_vs_predicted_chart(actual: np.ndarray, predicted: np.ndarray) -> dict:
+    ends = [float(min(actual.min(), predicted.min())), float(max(actual.max(), predicted.max()))]
+    data = [_points(predicted, actual), _line(ends, ends, "perfect")]
+    return _chart(
+        "actual_vs_predicted",
+        "Actual against predicted (held-out rows)",
+        data,
+        "Predicted",
+        "Actual",
+    )

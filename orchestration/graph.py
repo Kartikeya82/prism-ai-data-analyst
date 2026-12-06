@@ -48,6 +48,7 @@ STATS_WORDS = re.compile(
 STATS_LINES = """- run_hypothesis_test: whether a numeric column differs between groups, or two categorical columns are associated.
 - run_regression: which columns explain or predict one column (a number, or a yes/no); the method is chosen by rule.
 - compare_models: predict or classify one column from the others with several models, and compare them.
+- explain_model: explain the best model: feature importance and SHAP.
 """
 PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
 - propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.
@@ -195,7 +196,30 @@ def plan_node(state: OrchestrationState) -> dict:
     return {"current_plan": {"tool": name, "arguments": arguments}}
 
 
+EXPLAIN_MODEL = re.compile(
+    r"(?:please |can you )?(?:explain|interpret) (?:the |this )?(?:best |chosen )?(?:model|predictions?)"
+    r"|(?:show )?(?:the )?(?:feature importances?|shap(?: values| summary)?)"
+    r"|(?:which|what) (?:columns|features) (?:matter|are important)(?: most)? (?:in|for|to) (?:the |this )?(?:best )?model"
+)
+MODEL_TOOLS = ("compare_models", "train_classifier", "train_regressor", "explain_model")
+
+
+def _explain_route(state: OrchestrationState) -> tuple[str, dict] | None:
+    """ "Explain the best model" refers to the last model question, whose target is remembered."""
+    text = re.sub(r"\s+", " ", state["question"].strip().lower()).rstrip("?.! ")
+    if not EXPLAIN_MODEL.fullmatch(text):
+        return None
+    for turn in reversed(state.get("conversation_history", [])):
+        if turn["tool"] in MODEL_TOOLS:
+            return "explain_model", {
+                k: v for k, v in turn["arguments"].items() if k in ("target", "features", "task")
+            }
+    return "explain_model", {}
+
+
 def _choose(state: OrchestrationState) -> tuple[str, dict]:
+    if explained := _explain_route(state):
+        return explained
     if routed := route(state["question"], state["dataset_schema"]):
         return routed
     key = _plan_key(state)

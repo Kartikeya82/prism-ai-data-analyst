@@ -22,13 +22,18 @@ def _class_report(truth: np.ndarray, predicted: np.ndarray, classes: list[str]) 
     return report
 
 
+def fit_holdout(name: str, problem: str, X: pd.DataFrame, y: np.ndarray):
+    """The fixed 80/20 split, the model fitted on the 80 % and its predictions on the 20 %."""
+    X_train, X_test, y_train, y_test = trainer.holdout(X, y, problem)
+    model = trainer.make(name, problem).fit(X_train, y_train)
+    return model, X_train, X_test, y_train, y_test, model.predict(X_test)
+
+
 def evaluate(name: str, problem: str, X: pd.DataFrame, y: np.ndarray, classes: list[str]) -> dict:
     """Fits `name` on 80 % of the rows and scores it on the other 20 %. For a classifier: confusion
     matrix, accuracy (re-derived from the matrix; they must agree within 0.001), ROC AUC and
     precision, recall and F1 per class. For a regressor: RMSE, MAE and R-squared."""
-    X_train, X_test, y_train, y_test = trainer.holdout(X, y, problem)
-    model = trainer.make(name, problem).fit(X_train, y_train)
-    predicted = model.predict(X_test)
+    model, X_train, X_test, y_train, y_test, predicted = fit_holdout(name, problem, X, y)
     base = {"model": name, "n_train": len(y_train), "n_test": len(y_test)}
     if problem == "regression":
         residual = y_test - predicted

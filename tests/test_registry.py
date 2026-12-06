@@ -18,6 +18,7 @@ def test_tools_registered():
         "run_hypothesis_test",
         "run_regression",
         "compare_models",
+        "explain_model",
         "train_classifier",
         "train_regressor",
         "detect_issues",

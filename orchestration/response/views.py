@@ -266,7 +266,7 @@ def _regression_tables(output: dict) -> list[dict]:
     return tables
 
 
-ML_TOOLS = ("compare_models", "train_classifier", "train_regressor")
+ML_TOOLS = ("compare_models", "train_classifier", "train_regressor", "explain_model")
 PROBLEM_NAMES = {
     "binary": "binary classification",
     "multiclass": "multiclass classification",
@@ -331,6 +331,22 @@ def _ml_tables(output: dict) -> list[dict]:
                 "Per class (held-out rows)",
             )
         )
+    if "importance" in output:
+        imp, sh = output["importance"], output["shap"]
+        tables.append(
+            _table(
+                ["column", "importance"],
+                [[i["feature"], i["value"]] for i in imp["items"]],
+                f"Feature importance ({imp['method']})",
+            )
+        )
+        tables.append(
+            _table(
+                ["column", "mean |SHAP|"],
+                [[i["feature"], i["value"]] for i in sh["mean_abs"]],
+                f"Average effect on {sh['output']} (SHAP, {sh['n_rows']} held-out rows)",
+            )
+        )
     if output["excluded"]:
         tables.append(
             _table(
@@ -370,6 +386,14 @@ def _ml_citation(output: dict, place: str) -> str:
         )
     if output["dropped_rows_warning"]:
         text += " Warning: " + output["dropped_rows_warning"]
+    if "importance" in output:
+        imp, sh = output["importance"], output["shap"]
+        text += (
+            f" Feature importances are computed as {imp['method']}: {imp['description']}."
+            f" SHAP values come from shap.{sh['method']} on {sh['n_rows']} held-out rows: each row's values "
+            f"add up to the model's output for {sh['output']} minus its average ({sh['base_value']:.3g}). "
+            "They describe what the model relies on, not what causes the outcome."
+        )
     return text
 
 
@@ -389,6 +413,13 @@ def _ml_code(output: dict) -> list[str]:
         if rmse
         else "print(cross_val_score(model, X, y, cv=5, scoring='accuracy'))  # stratified folds"
     )
+    if "importance" in output:
+        lines += [
+            "import shap",
+            "model.fit(X, y)",
+            "print(dict(zip(X.columns, model.feature_importances_)))  # or abs coefficients for linear models",
+            "shap.summary_plot(shap.TreeExplainer(model).shap_values(X.iloc[:200]), X.iloc[:200])",
+        ]
     return lines
 
 

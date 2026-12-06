@@ -145,6 +145,18 @@ def _ml(output: dict) -> str:
     return f"{kind.capitalize()} of {output['target']}: {best} did best, {score} (n={output['n_used']:,}).{warn}"
 
 
+def _explain(output: dict) -> str:
+    top = [i["feature"] for i in output["shap"]["mean_abs"][:3]]
+    ev, best = output["evaluation"], output["best"]
+    score = (
+        f"RMSE {ev['rmse']:.3g}" if output["metric"] == "rmse" else f"accuracy {ev['accuracy']:.1%}"
+    )
+    return (
+        f"{best} did best ({score} on held-out rows, n={output['n_used']:,}); "
+        f"it relies most on {', '.join(top)} (SHAP: what the model uses, not what causes {output['target']})."
+    )
+
+
 def _transform_plan(output: dict) -> str:
     steps = output["steps"]
     if not steps:
@@ -171,6 +183,7 @@ WRITERS = {
     "run_hypothesis_test": _hypothesis,
     "run_regression": _regression,
     "compare_models": _ml,
+    "explain_model": _explain,
     "train_classifier": _ml,
     "train_regressor": _ml,
     "propose_cleaning_plan": _plan,

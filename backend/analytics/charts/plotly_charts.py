@@ -34,6 +34,13 @@ class Chart(TypedDict):
         "qq",
         "scale_location",
         "comparison",
+        "importance",
+        "shap_bar",
+        "shap_beeswarm",
+        "shap_force",
+        "confusion",
+        "roc",
+        "actual_vs_predicted",
     ]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}

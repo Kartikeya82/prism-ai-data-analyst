@@ -3,13 +3,12 @@ import { request, postJson } from '../api'
 import { deleteChat, getChat, hasAnswers, lastAnswer, listChats, moveOldChats, saveChat, type Chat, type Summary, type Turn } from '../chats'
 import { AnswerView } from './AnswerView'
 import { ChatHistory } from './ChatHistory'
-import { ChatPanel } from './ChatPanel'
 import { DataPreview } from './DataPreview'
 import { DataRail } from './DataRail'
 import { EmptyWorkspace } from './EmptyWorkspace'
 import type { Dataset } from './FileUpload'
 import { LiveChat, sessionOf } from './LiveChat'
-import { Workspace } from './Workspace'
+import { Preview } from './Preview'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
@@ -87,14 +86,11 @@ export function Panels({ live = false }: { live?: boolean }) {
         </DataPreview>
       ) : live ? (
         <EmptyWorkspace onLoad={start} />
-      ) : (
-        <Workspace />
-      )}
+      ) : null}
       {live ? (
         <LiveChat key={`chat-${active?.id}`} chatId={active?.id} dataset={active?.dataset} turns={active?.turns ?? []} onTurns={(change) => active && update(active.id, change)} />
-      ) : (
-        <ChatPanel />
-      )}
+      ) : null}
+      {!live && <Preview />}
       {live ? <ChatHistory chats={summaries} activeId={activeId} query={query} onQuery={setQuery} onSelect={select} onDelete={remove} /> : <DataRail dataset={null} />}
     </div>
   )

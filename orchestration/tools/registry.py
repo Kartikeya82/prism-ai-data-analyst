@@ -165,6 +165,13 @@ for _tool in [
         ml.compare_models,
     ),
     Tool(
+        "explain_model",
+        "Feature importance and SHAP for the best model.",
+        ml.MlInput,
+        ml.ExplainOutput,
+        ml.explain_model,
+    ),
+    Tool(
         "train_classifier",
         "Cross-validate one classifier of the menu.",
         ml.MlInput,

@@ -1,37 +1,36 @@
-import { REGIONS, millions } from '../example'
+import type { Scene } from '../example'
 
-const MAX = 25e6
-const TICKS = [25e6, 20e6, 15e6, 10e6, 5e6, 0]
-
-export function RegionChart() {
+// Bars grow to their height when `grown` turns true; the label of each bar appears after it.
+export function RegionChart({ scene, grown = true }: { scene: Scene; grown?: boolean }) {
+  const max = scene.ticks[0]
   return (
-    <figure aria-label="Bar chart of total revenue by region">
+    <figure aria-label={`Bar chart: ${scene.title.toLowerCase()}`}>
       <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-2">
         <div className="-my-1.5 flex h-[calc(14rem+0.75rem)] flex-col justify-between text-right text-xs text-muted tabular-nums" aria-hidden>
-          {TICKS.map((tick) => (
+          {scene.ticks.map((tick) => (
             <span key={tick} className="leading-none">
-              {tick / 1e6}M
+              {scene.tickLabel(tick)}
             </span>
           ))}
         </div>
         <div className="relative h-56">
           <div className="absolute inset-0 flex flex-col justify-between" aria-hidden>
-            {TICKS.map((tick) => (
+            {scene.ticks.map((tick) => (
               <span key={tick} className="border-t border-dashed border-line" />
             ))}
           </div>
           <div className="relative flex h-full items-end justify-around">
-            {REGIONS.map((region) => (
+            {scene.bars.map((bar, i) => (
               <div
-                key={region.name}
-                className="chart-bar relative w-[min(4.5rem,18%)] rounded-t-md transition-[filter] duration-150 hover:brightness-110"
-                style={{
-                  height: `${(region.revenue / MAX) * 100}%`,
-                  background: region.color,
-                }}
+                key={bar.name}
+                className="relative w-[min(4.5rem,18%)] rounded-t-md transition-[height,filter] duration-[900ms] ease-out hover:brightness-110"
+                style={{ height: grown ? `${(bar.value / max) * 100}%` : '0%', background: bar.color, transitionDelay: grown ? `${i * 130}ms` : '0ms' }}
               >
-                <span className="absolute -top-8 left-1/2 -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-xs font-semibold text-card tabular-nums">
-                  {millions(region.revenue)}
+                <span
+                  className="absolute -top-8 left-1/2 -translate-x-1/2 rounded-md bg-ink px-2 py-0.5 text-xs font-semibold text-card tabular-nums transition-opacity duration-500"
+                  style={{ opacity: grown ? 1 : 0, transitionDelay: grown ? `${700 + i * 130}ms` : '0ms' }}
+                >
+                  {scene.valueLabel(bar.value)}
                 </span>
               </div>
             ))}
@@ -39,9 +38,9 @@ export function RegionChart() {
         </div>
         <span />
         <div className="flex justify-around text-sm font-medium">
-          {REGIONS.map((region) => (
-            <span key={region.name} className="w-[min(4.5rem,18%)] text-center">
-              {region.name}
+          {scene.bars.map((bar) => (
+            <span key={bar.name} className="w-[min(4.5rem,18%)] text-center">
+              {bar.name}
             </span>
           ))}
         </div>

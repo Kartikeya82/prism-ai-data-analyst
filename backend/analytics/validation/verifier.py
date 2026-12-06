@@ -924,3 +924,156 @@ def verify_comparison_chart(output: dict, chart: dict) -> dict:
             ("comparison.std", data["error_y"]["array"], [m["cv_std"] for m in output["models"]]),
         ]
     )
+
+
+def _own_importance(kind: str, model, Xtr: pd.DataFrame, ytr: np.ndarray) -> np.ndarray:
+    """Importance scores worked out a second way, not through the model's feature_importances_."""
+    if kind == "forest":
+        raw = np.mean([tree.feature_importances_ for tree in model.estimators_], axis=0)
+    elif kind == "xgboost":
+        gain = model.get_booster().get_score(importance_type="gain")
+        raw = np.array([gain.get(name, 0.0) for name in Xtr.columns])
+    elif kind == "logistic":
+        from sklearn.linear_model import LogisticRegression
+
+        spread = Xtr.std(ddof=0).to_numpy()
+        fit = LogisticRegression(max_iter=2000, random_state=42).fit(
+            (Xtr.to_numpy() - Xtr.mean().to_numpy()) / spread, ytr
+        )
+        raw = np.abs(fit.coef_).mean(axis=0)
+    else:
+        A = np.column_stack([np.ones(len(Xtr)), Xtr.to_numpy()])
+        raw = np.abs(np.linalg.lstsq(A, ytr, rcond=None)[0][1:]) * Xtr.std(ddof=0).to_numpy()
+    return raw / raw.sum()
+
+
+def verify_explain(frame: pd.DataFrame, output: dict, art: dict) -> tuple[dict, list[dict]]:
+    """The importance scores recomputed a second way; SHAP values checked for the property that
+    defines them (average output plus the row's values equals the model's output); and every chart
+    compared with figures derived again from a refit. Returns the verdict and one verdict per chart.
+    """
+    from sklearn import metrics
+
+    from backend.analytics.ml import evaluator
+    from backend.analytics.ml import importance as imp
+    from backend.analytics.ml import shap_explainer as se
+
+    problem, best = output["problem"], output["best"]
+    trainer, rows, X, y = _ml_inputs(frame, output)
+    model, Xtr, Xte, ytr, yte, guess = evaluator.fit_holdout(best, problem, X, y)
+    own = _own_importance(imp.family(best), model, Xtr, ytr)
+    ours = {i["feature"]: i["value"] for i in output["importance"]["items"]}
+    checks = [
+        (f"importance.{name}", ours[name], float(v), 1e-5) for name, v in zip(Xtr.columns, own)
+    ]
+    sample = se.sample(Xte)
+    raw = se._binary_output(
+        se.raw_output(best, problem, model, sample), best, problem, len(output["classes"])
+    )
+    values, base = art["values"], art["base"]
+    gap = float(np.abs(base[None, :] + values.sum(axis=1) - raw).max())
+    checks += [
+        ("shap.additivity", gap <= 1e-3, True),
+        (
+            "shap.mean_abs",
+            [i["value"] for i in output["shap"]["mean_abs"]],
+            sorted(np.abs(values).mean(axis=(0, 2)).tolist(), reverse=True),
+            1e-9,
+        ),
+    ]
+    idx, row = art["idx"], output["shap"]["row"]
+    checks.append(("shap.row_prediction", row["prediction"], float(raw[0, idx]), 1e-3))
+    verdicts = {}
+    names = list(Xtr.columns)
+    top = [i["feature"] for i in output["importance"]["items"][:15]]
+    for chart in art["charts"]:
+        kind, data = chart["kind"], chart["figure"]["data"]
+        if kind == "importance":
+            c = [
+                ("chart.importance", data[0]["y"][::-1], top),
+                (
+                    "chart.importance.values",
+                    data[0]["x"][::-1],
+                    [float(own[names.index(n)]) for n in top],
+                    1e-5,
+                ),
+            ]
+            c = [c[0]] + [(c[1][0], bool(np.allclose(c[1][1], c[1][2], atol=1e-5)), True)]
+        elif kind == "shap_bar":
+            mean = np.abs(values).mean(axis=(0, 2))
+            order = np.argsort(-mean, kind="stable")[:15]
+            c = [
+                (
+                    "chart.shap_bar",
+                    bool(np.allclose(data[0]["x"][::-1], mean[order], atol=1e-9)),
+                    True,
+                ),
+                ("chart.shap_bar.names", data[0]["y"][::-1], [names[i] for i in order]),
+            ]
+        elif kind == "shap_beeswarm":
+            order = np.argsort(-np.abs(values).mean(axis=(0, 2)), kind="stable")[:10]
+            expected = [float(values[i, j, idx]) for j in order for i in range(values.shape[0])]
+            c = [
+                ("chart.shap_beeswarm", bool(np.allclose(data[0]["x"], expected, atol=1e-9)), True)
+            ]
+        elif kind == "shap_force":
+            contribution = values[0, :, idx]
+            c = [
+                (
+                    "chart.shap_force.sum",
+                    float(base[idx] + contribution.sum()),
+                    float(raw[0, idx]),
+                    1e-3,
+                ),
+                (
+                    "chart.shap_force.bars",
+                    bool(
+                        np.allclose(
+                            sorted(np.abs(data[0]["x"])),
+                            sorted(np.sort(np.abs(contribution))[::-1][: len(data[0]["x"])]),
+                            atol=1e-9,
+                        )
+                    ),
+                    True,
+                ),
+            ]
+        elif kind == "confusion":
+            k = len(output["classes"])
+            table = pd.crosstab(pd.Series(yte, name="a"), pd.Series(guess, name="b")).reindex(
+                index=range(k), columns=range(k), fill_value=0
+            )
+            c = [("chart.confusion", data[0]["z"], table.to_numpy().tolist())]
+        elif kind == "roc":
+            fpr, tpr, _ = metrics.roc_curve(
+                yte, model.predict_proba(Xte)[:, 1], drop_intermediate=False
+            )
+            x, y_ = np.asarray(data[0]["x"]), np.asarray(data[0]["y"])
+            area = float(np.sum((x[1:] - x[:-1]) * (y_[1:] + y_[:-1]) / 2))
+            c = [
+                ("chart.roc.area", area, output["evaluation"]["roc_auc"], 1e-6),
+                (
+                    "chart.roc.points",
+                    bool(
+                        np.allclose(
+                            np.unique(np.c_[x, y_], axis=0),
+                            np.unique(np.c_[fpr, tpr], axis=0),
+                            atol=1e-9,
+                        )
+                    ),
+                    True,
+                ),
+            ]
+        elif kind == "actual_vs_predicted":
+            c = [
+                _close("chart.avp.predicted", data[0]["x"], guess),
+                _close("chart.avp.actual", data[0]["y"], yte),
+            ]
+        elif kind == "residuals":
+            c = [_close("chart.residuals", data[0]["y"], yte - guess)]
+        else:
+            continue
+        verdicts[id(chart)] = _verdict(c)
+    chart_verdicts = [
+        verdicts.get(id(chart)) or verify_comparison_chart(output, chart) for chart in art["charts"]
+    ]
+    return _verdict(checks), chart_verdicts
