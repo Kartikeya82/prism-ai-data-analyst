@@ -206,7 +206,7 @@ export function Pipeline() {
               </div>
               {i < last && (
                 <>
-                  <span aria-hidden data-pulse={(prev === i && active === i + 1) || undefined} className="link absolute top-4 -right-10 z-10 hidden size-8 place-items-center lg:grid">
+                  <span aria-hidden data-pulse={(prev === i && active === i + 1) || undefined} className="link absolute top-1/2 -right-10 z-10 -translate-y-1/2 hidden size-8 place-items-center lg:grid">
                     <span className="link-ring absolute inset-0 rounded-full border border-accent opacity-0" />
                     <span className={`grid size-8 place-items-center rounded-full border bg-card transition-colors duration-500 ${on ? 'border-accent text-accent' : 'border-line text-muted'}`}>
                       <svg viewBox="0 0 16 16" className="link-arrow size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
