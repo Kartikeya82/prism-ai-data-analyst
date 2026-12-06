@@ -7,6 +7,7 @@ refused (best effort: compiled extensions can bypass it). Only where the `resour
 
 import io
 import multiprocessing
+import os
 import socket
 import time
 from collections.abc import Callable
@@ -20,6 +21,14 @@ except ImportError:  # Windows
 
 TIMEOUT_SECONDS = 60
 MEMORY_BYTES = 2 * 1024**3
+
+if resource:
+    # The limit counts reserved address space, not memory in use. Left alone, these libraries
+    # reserve more for every processor core, so on a large machine a small query would hit it.
+    # Set here because a new process reads them as it starts.
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    os.environ.setdefault("MALLOC_ARENA_MAX", "2")
+    os.environ.setdefault("ARROW_DEFAULT_MEMORY_POOL", "system")
 
 
 class ExecutionError(Exception):

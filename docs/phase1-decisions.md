@@ -37,6 +37,10 @@ figures independently, and the interface says so.
 The network block replaces Python's socket functions, so compiled code could bypass it; this is why
 DuckDB's own external access is also off. A Windows job object could add a memory limit later.
 
+The memory limit counts reserved address space, and DuckDB, OpenBLAS, Arrow and the C library
+reserve it per thread or per processor core. They are therefore held to a few threads. Without
+that, ordinary queries failed as "out of memory" on Linux with 20 cores while using about 200 MB.
+
 ## Other choices
 
 - Uploads are kept in `.prism/` until deleted, and sessions live in memory.

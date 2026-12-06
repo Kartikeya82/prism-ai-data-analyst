@@ -31,6 +31,9 @@ def run_frame(query: str, frame: pd.DataFrame) -> pd.DataFrame:
     """The result of `query` on `frame`, which the query sees as the table `data`."""
     check_select(query)
     config = {
+        # Few threads: each reserves address space, which the sandbox's memory limit counts.
+        "threads": 4,
+        "async_threads": 4,
         "autoload_known_extensions": False,
         "autoinstall_known_extensions": False,
         "python_enable_replacements": False,
