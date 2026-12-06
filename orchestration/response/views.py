@@ -3,6 +3,8 @@
 All of it is fixed text and code. The model only picks the tool and words the finding.
 """
 
+import json
+
 TESTS = {"shapiro": "Shapiro-Wilk", "dagostino": "D'Agostino-Pearson"}
 BADLY_FITTED = "not approximately normally distributed"
 
@@ -421,6 +423,67 @@ def _ml_code(output: dict) -> list[str]:
             "shap.summary_plot(shap.TreeExplainer(model).shap_values(X.iloc[:200]), X.iloc[:200])",
         ]
     return lines
+
+
+WHOLE_TABLE_TOOLS = (
+    "run_full_eda",
+    "describe_dataset",
+    "detect_outliers",
+    "compute_correlation_matrix",
+)
+MODEL_TOOLS = (
+    "compare_models",
+    "train_classifier",
+    "train_regressor",
+    "explain_model",
+    "run_regression",
+)
+
+
+def rescale_note(
+    tool: str, arguments: dict, rescaled: list[str], query: str = ""
+) -> tuple[str, str] | None:
+    """(short, long) warning when an answer is about a column that an earlier step rescaled, whose
+    sums, averages and errors are then not in the original units; None if nothing applies."""
+    if not rescaled or tool in (
+        "detect_issues",
+        "propose_cleaning_plan",
+        "encode_categorical",
+        "scale_numeric",
+        "create_features",
+    ):
+        return None
+    if tool == "run_sql_query":
+        involved = [c for c in rescaled if c.lower() in query.lower()]
+    elif tool in MODEL_TOOLS:
+        target = arguments.get("target")
+        named = arguments.get("features")
+        involved = [c for c in rescaled if c == target]
+        if (
+            tool == "run_regression"
+        ):  # its coefficients are per standard deviation of each predictor
+            involved += [c for c in rescaled if c != target and (not named or c in named)]
+    else:
+        text = json.dumps(arguments).lower()
+        involved = [c for c in rescaled if f'"{c.lower()}"' in text]
+        if not involved and tool in WHOLE_TABLE_TOOLS and not arguments.get("columns"):
+            involved = list(rescaled)
+    if not involved:
+        return None
+    shown = ", ".join(involved[:4]) + (
+        f" and {len(involved) - 4} more" if len(involved) > 4 else ""
+    )
+    one = len(involved) == 1
+    short = (
+        f"Note: {shown} {'was' if one else 'were'} rescaled by an earlier step, so "
+        f"{'it is' if one else 'they are'} not in the original units."
+    )
+    long = (
+        f"Warning: {shown} {'was' if one else 'were'} standardised or rescaled to 0-1 by an earlier step, "
+        f"so sums, averages and errors for {'it' if one else 'them'} are not in the original units, and "
+        "regression coefficients are per standard deviation. Ask on the original file for real units."
+    )
+    return short, long
 
 
 def _transform_table(output: dict) -> dict:

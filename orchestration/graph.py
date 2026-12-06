@@ -13,6 +13,7 @@ import duckdb
 import openai
 from langgraph.graph import END, START, StateGraph
 
+from backend.data import versions
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.data.schema import DatasetSchema
 from backend.execution.sandbox import ExecutionError
@@ -356,6 +357,20 @@ def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
     return fallback, False
 
 
+def _rescaled(source: dict, schema: DatasetSchema) -> list[str]:
+    """Columns of this file that an earlier approved step standardised or rescaled to 0-1."""
+    if "dataset_id" not in source:
+        return []
+    names = [
+        step["column"]
+        for version in versions.history(source["dataset_id"])
+        for step in version["steps"]
+        if step["kind"] in ("standard", "minmax")
+    ]
+    present = {c["name"] for c in schema["columns"]}
+    return [n for n in dict.fromkeys(names) if n in present]
+
+
 def explain_node(state: OrchestrationState) -> dict:
     plan, results = state["current_plan"], state["execution_results"]
     tool, arguments, source = plan["tool"], plan["arguments"], state["source"]
@@ -388,6 +403,12 @@ def explain_node(state: OrchestrationState) -> dict:
         finding, by_rule = written, True
     else:
         finding, by_model = _finding(state["question"], method, results)
+    if ran:
+        note = views.rescale_note(
+            tool, arguments, _rescaled(source, state["dataset_schema"]), arguments.get("query", "")
+        )
+        if note:
+            finding, cited = f"{finding} {note[0]}", f"{cited} {note[1]}"
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
     cleaning = (
         {"steps": results["output"]["steps"], "flagged": results["output"]["flagged"]}
