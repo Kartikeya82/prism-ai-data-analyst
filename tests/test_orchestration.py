@@ -296,3 +296,14 @@ def test_why_without_an_earlier_answer_or_a_method_goes_to_the_model(model, sess
     assert len(model.calls) == 2
     ask(session, "why is revenue lower in the north?")
     assert len(model.calls) == 4  # a question about the data, not the method
+
+
+@pytest.mark.parametrize("question", ["why spearson coeff?", "why pearson coefficient used?"])
+def test_why_after_a_full_eda_explains_the_correlation_method(model, session, question):
+    ask(session, "perform EDA on this dataset")
+
+    body = ask(session, question).json()
+
+    assert model.calls == []
+    assert "Spearman correlation for every pair because" in body["finding"]
+    assert body["finding_by_rule"] is False and body["sections"] is None

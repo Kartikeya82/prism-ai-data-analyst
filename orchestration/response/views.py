@@ -221,12 +221,15 @@ def citation(tool: str, output: dict, source: dict) -> str:
     place = where(source)
     if tool == "run_full_eda":
         method = next((c["method"] for c in output["outliers"]["columns"].values()), "iqr")
-        return (
+        text = (
             f"I ran every analysis tool in turn on {place}, each with the method it uses on its "
             f"own: statistics, outliers ({'z-scores, as you asked' if method == 'zscore' else 'IQR, the default'}), "
             "correlation, distributions of the first 6 numeric columns and counts of the first 6 "
             "categorical ones. Each figure was recomputed with pandas or scipy."
         )
+        if output.get("correlation"):
+            text += " " + citation("compute_correlation_matrix", output["correlation"], source)
+        return text
     if tool == "describe_dataset":
         return (
             f"I computed statistics for {output['column_count']} columns over "
