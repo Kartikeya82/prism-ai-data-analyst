@@ -48,7 +48,7 @@ export function StreamPanel({ onOpen }: { onOpen: (dataset: Dataset) => void }) 
 
   const last = summary?.batches[summary.batches.length - 1]
   return (
-    <details className="mt-4 border-t border-line pt-3 text-sm">
+    <details className="py-3 text-sm">
       <summary className="cursor-pointer font-semibold">Live stream{summary?.running && <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-on-accent">live</span>}</summary>
       {summary && summary.total_batches === 0 && <p className="mt-2 text-xs text-muted">No batches yet. Start Kafka and the consumer (see the README), then send events.</p>}
       {summary && summary.total_batches > 0 && (

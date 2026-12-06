@@ -38,6 +38,7 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
   const [interval, setInterval_] = useState(60)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState<'folder' | 'api'>('folder')
 
   const load = useCallback(
     () =>
@@ -101,41 +102,9 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
   }
 
   return (
-    <details className="mt-4 border-t border-line pt-3 text-sm">
+    <details className="py-3 text-sm">
       <summary className="cursor-pointer font-semibold">Live sources{sources.length > 0 && ` (${sources.length})`}</summary>
-      <p className="mt-2 text-xs text-muted">Name a folder on this computer. A CSV, Parquet or JSON file that lands in it is loaded for you, and the columns that changed are shown.</p>
-      <form onSubmit={watch} className="mt-2 grid gap-2">
-        <label className="grid gap-1">
-          <span className="sr-only">Folder to watch</span>
-          <input required value={path} onChange={(e) => setPath(e.target.value)} placeholder="C:\data\inbox" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-xs" />
-        </label>
-        <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg border border-line bg-card px-3 font-semibold hover:border-accent disabled:cursor-wait disabled:opacity-60">
-          Watch this folder
-        </button>
-      </form>
-      <p className="mt-4 text-xs text-muted">Or give the address of a JSON API. Prism reads it on a schedule with a plain GET, sends no login, and keeps the data on this computer.</p>
-      <form onSubmit={poll} className="mt-2 grid gap-2">
-        <label className="grid gap-1">
-          <span className="sr-only">API address</span>
-          <input required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/api/orders" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-xs" />
-        </label>
-        <label className="grid gap-1">
-          <span className="text-xs font-semibold text-muted">Read it every</span>
-          <select value={interval} onChange={(e) => setInterval_(Number(e.target.value))} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 text-sm">
-            {[10, 30, 60, 300, 3600].map((s) => (
-              <option key={s} value={s}>
-                {s < 60 ? `${s} seconds` : s < 3600 ? `${s / 60} ${s === 60 ? 'minute' : 'minutes'}` : '1 hour'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg border border-line bg-card px-3 font-semibold hover:border-accent disabled:cursor-wait disabled:opacity-60">
-          Poll this address
-        </button>
-      </form>
-      {error && <ErrorCard title="That did not work" message={error} />}
-
-      <ul className="mt-3 grid gap-3">
+      <ul className="mt-3 grid gap-3 empty:hidden">
         {sources.map((source) => (
           <li key={source.id} className="rounded-lg border border-line bg-soft p-2">
             <div className="flex items-start gap-2">
@@ -166,6 +135,48 @@ export function SourcesPanel({ onOpen }: { onOpen: (dataset: Dataset) => void })
           </li>
         ))}
       </ul>
+
+      <div role="group" aria-label="Kind of source" className="mt-3 grid grid-cols-2 gap-1 rounded-lg border border-line bg-soft p-1">
+        {(['folder', 'api'] as const).map((kind) => (
+          <button key={kind} type="button" aria-pressed={mode === kind} onClick={() => { setMode(kind); setError(null) }} className="min-h-9 cursor-pointer rounded-md text-xs font-semibold text-muted aria-pressed:bg-card aria-pressed:text-ink">
+            {kind === 'folder' ? 'Folder' : 'API'}
+          </button>
+        ))}
+      </div>
+      {mode === 'folder' ? (
+        <form onSubmit={watch} className="mt-2 grid gap-2">
+          <p className="text-xs text-muted">New CSV, Parquet or JSON files in this folder are loaded for you.</p>
+          <label className="grid gap-1">
+            <span className="sr-only">Folder to watch</span>
+            <input required value={path} onChange={(e) => setPath(e.target.value)} placeholder="C:\data\inbox" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-xs" />
+          </label>
+          <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg border border-line bg-card px-3 font-semibold hover:border-accent disabled:cursor-wait disabled:opacity-60">
+            Watch this folder
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={poll} className="mt-2 grid gap-2">
+          <p className="text-xs text-muted">Read with a plain GET, no login sent. The data stays on this computer.</p>
+          <label className="grid gap-1">
+            <span className="sr-only">API address</span>
+            <input required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/api/orders" spellCheck={false} className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-xs" />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="shrink-0 text-xs font-semibold text-muted">Every</span>
+            <select value={interval} onChange={(e) => setInterval_(Number(e.target.value))} className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-soft px-3 text-sm">
+              {[10, 30, 60, 300, 3600].map((s) => (
+                <option key={s} value={s}>
+                  {s < 60 ? `${s} seconds` : s < 3600 ? `${s / 60} ${s === 60 ? 'minute' : 'minutes'}` : '1 hour'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg border border-line bg-card px-3 font-semibold hover:border-accent disabled:cursor-wait disabled:opacity-60">
+            Poll this address
+          </button>
+        </form>
+      )}
+      {error && <ErrorCard title="That did not work" message={error} />}
     </details>
   )
 }
