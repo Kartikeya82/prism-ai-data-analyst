@@ -293,6 +293,17 @@
     animation: draw 700ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
   }
 
+  /* The steps of each live source light up in turn, down the line; the columns start a little apart. */
+  [data-seen] .flow-step {
+    animation: flow-lit 7.6s ease-in-out infinite;
+    animation-delay: calc(1s + var(--n) * 1.4s + var(--c) * 0.5s);
+  }
+
+  [data-seen] .flow-dot {
+    animation: flow-dot 7.6s ease-in-out infinite;
+    animation-delay: calc(1s + var(--n) * 1.4s + var(--c) * 0.5s);
+  }
+
   [data-seen] .week {
     animation: rise 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--i) * 55ms);
@@ -540,5 +551,31 @@
   30% {
     translate: 0 -0.3rem;
     opacity: 0.4;
+  }
+}
+
+@keyframes flow-lit {
+  0%,
+  24%,
+  100% {
+    color: var(--muted);
+  }
+  5%,
+  17% {
+    color: var(--ink);
+  }
+}
+
+@keyframes flow-dot {
+  0%,
+  24%,
+  100% {
+    background: var(--line);
+    scale: 1;
+  }
+  5%,
+  17% {
+    background: var(--accent);
+    scale: 1.4;
   }
 }

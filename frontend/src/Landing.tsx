@@ -1,6 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import { Logo } from './components/Logo'
 import { Panels } from './components/Panels'
+import { Pipeline } from './components/Pipeline'
 import { PrismSplit } from './components/PrismSplit'
 import { RoadmapTrack } from './components/Roadmap'
 import { Reveal } from './components/Reveal'
@@ -10,35 +11,13 @@ import { useTheme } from './theme'
 
 const wrap = 'mx-auto w-full max-w-[76rem] px-5 md:px-10'
 const section = 'border-t border-line py-[clamp(6rem,12vw,11rem)]'
+const tight = 'border-t border-line py-[clamp(4rem,8vw,7rem)]'
 const h2 = 'font-display text-[clamp(2rem,1.3rem+2.8vw,3.75rem)] leading-[1.04] tracking-[-0.015em]'
 const lead = 'mt-6 max-w-[54ch] text-[clamp(1.0625rem,1rem+0.35vw,1.25rem)] leading-relaxed text-muted'
 const primary =
   'cta inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-7 font-semibold text-on-accent'
-const note = 'mt-5 text-sm text-muted'
 
 const step = (i: number) => ({ '--i': i }) as CSSProperties
-
-const TOOLS = [
-  ['run_sql_query', 'Run a SQL query on a dataset.'],
-  ['run_full_eda', 'A full exploratory report on the dataset.'],
-  ['describe_dataset', 'Descriptive statistics per column.'],
-  ['detect_outliers', 'Find outliers in numeric columns.'],
-  ['compute_correlation', 'Correlation between two columns.'],
-  ['compute_correlation_matrix', 'Correlation between all numeric columns.'],
-  ['analyse_distribution', 'Shape of one numeric column.'],
-  ['analyse_categorical', 'Value counts for categorical columns.'],
-]
-
-const RULES = [
-  ['Normality test', [['n under 5,000', 'Shapiro-Wilk'], ['n 5,000 or more', 'D’Agostino-Pearson']]],
-  ['Correlation', [['both columns roughly normal', 'Pearson'], ['otherwise', 'Spearman']]],
-  ['Two groups', [['normal, equal variance', 't-test'], ['otherwise', 'Mann-Whitney U']]],
-] as const
-
-const LEDGER = [
-  ['Stays on your machine', ['The file itself', 'Every query, run locally']],
-  ['Sent to the model provider', ['Your question, with column names, types, row count and null rates, capped at 2,000 characters', 'Up to 20 rows of the result, to word the finding']],
-] as const
 
 const LIVE = [
   {
@@ -68,18 +47,6 @@ const PHASES = [
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
 const WEEKS_BUILT = 23
-
-function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
-  return (
-    <div className={`${wrap} grid gap-12 lg:grid-cols-12 lg:gap-x-10`}>
-      <div className="lg:col-span-5" data-anim>
-        <h2 className={h2}>{title}</h2>
-        <p className={lead}>{body}</p>
-      </div>
-      <div className="lg:col-span-6 lg:col-start-7">{children}</div>
-    </div>
-  )
-}
 
 export default function Landing() {
   const { dark, toggle } = useTheme()
@@ -149,61 +116,19 @@ export default function Landing() {
           </figure>
         </Reveal>
 
-        <Reveal className={section}>
-          <Split title="The model picks the tool. It never writes the code." body="Instead of writing fresh code for each question, Prism’s model may only choose from a fixed catalogue of tools, so an answer can be traced to a named tool and its query.">
-            <ul className="border-t border-line">
-              {TOOLS.map(([name, description], i) => (
-                <li key={name} data-anim style={step(i)} className="row-hover grid gap-1 border-b border-line py-5 sm:grid-cols-[13rem_1fr] sm:items-baseline">
-                  <code className="font-mono text-sm font-medium">{name}</code>
-                  <span className="text-muted">{description}</span>
-                </li>
-              ))}
-            </ul>
-            <p className={note}>All of these work today. The figures from the analysis tools are recomputed independently.</p>
-          </Split>
-        </Reveal>
-
-        <Reveal className={section}>
-          <Split title="The method is chosen by rules you can read." body="Which test fits your data will not be the model’s call. Prism is designed to check the data first, then follow written rules, and to show p-value, effect size and sample size with any significance claim.">
-            <dl>
-              {RULES.map(([group, rows], g) => (
-                <div key={group} data-anim style={step(g * 2)} className="border-t border-line py-6">
-                  <dt className="text-lg font-semibold">{group}</dt>
-                  {rows.map(([condition, method]) => (
-                    <dd key={method} className="row-hover mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <span className="font-mono text-[0.8125rem] text-muted sm:w-64">{condition}</span>
-                      <span className="rule-line hidden h-px w-10 bg-accent sm:block" aria-hidden />
-                      <span className="font-semibold">{method}</span>
-                    </dd>
-                  ))}
-                </div>
-              ))}
-            </dl>
-            <p className={note}>The normality, correlation and two-group rules all work today.</p>
-          </Split>
-        </Reveal>
-
-        <Reveal className={section}>
-          <Split title="Your file stays where it is." body="DuckDB runs each query on your own computer, and database connections are read-only.">
-            <div className="grid gap-10 sm:grid-cols-2">
-              {LEDGER.map(([title, items], column) => (
-                <div key={title} data-anim style={step(column * 3)}>
-                  <h3 className="font-display text-2xl">{title}</h3>
-                  <ul className="mt-4">
-                    {items.map((item) => (
-                      <li key={item} className="border-t border-line py-4 leading-relaxed text-muted">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+        <Reveal className={tight}>
+          <div className={wrap}>
+            <h2 className={`${h2} max-w-[20ch]`} data-anim>Every answer can be checked.</h2>
+            <p className={lead} data-anim style={step(1)}>
+              Follow one question through Prism. Pick a stage to see what happens there.
+            </p>
+            <div className="mt-12" data-anim style={step(2)}>
+              <Pipeline />
             </div>
-            <p className={note}>Loading a file sends nothing; asking a question sends what is listed here. The provider is set in a settings file: Groq, Google Gemini or OpenRouter.</p>
-          </Split>
+          </div>
         </Reveal>
 
-        <Reveal id="live-data" className={section}>
+        <Reveal id="live-data" className={tight}>
           <div className={wrap}>
             <h2 className={`${h2} max-w-[20ch]`} data-anim>Data that arrives by itself.</h2>
             <p className={lead} data-anim style={step(1)}>
@@ -214,9 +139,9 @@ export default function Landing() {
                 <div key={source.name} data-anim style={step(column * 2 + 2)}>
                   <h3 className="font-display text-2xl">{source.name}</h3>
                   <ol className="mt-6 grid gap-5 border-l border-line">
-                    {source.steps.map((text) => (
-                      <li key={text} className="relative pl-6 leading-relaxed text-muted">
-                        <span className="absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
+                    {source.steps.map((text, n) => (
+                      <li key={text} className="flow-step relative pl-6 leading-relaxed text-muted" style={{ '--n': n, '--c': column } as CSSProperties}>
+                        <span className="flow-dot absolute top-[0.6em] -left-[0.3125rem] size-2.5 rounded-full bg-accent" aria-hidden />
                         {text}
                       </li>
                     ))}
