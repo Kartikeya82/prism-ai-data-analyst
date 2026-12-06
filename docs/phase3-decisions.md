@@ -173,3 +173,20 @@ house-price file. Only the cleaning approval is manual (the test ticks the defau
 response must carry a finding, method citation, code and a validation indicator that is not "fail".
 Worst measured time of one model question (20,000 rows, 29 predictors): about 30 s to compare and 35 s
 to explain, against the 60 s sandbox limit.
+
+## Added after Phase 3 (user's requests, 6 Dec 2026)
+
+- **Rescaled-column warning.** When an answer is about a column that an approved scaling step
+  standardised or rescaled to 0-1 (found from the dataset's version history), the finding and the
+  method citation say so: sums, averages and errors are then not in the original units, and
+  regression coefficients are per standard deviation. A model's own errors are flagged only when the
+  target was rescaled. Cleaning and transform tools are not flagged.
+- **Model menu** (`ModelMenu.tsx`, `backend/api/models.py`, `orchestration/llm/custom.py`). A header
+  button shows the model for each tier (picks the analysis tool; words the finding) and lets the user
+  add any OpenAI-compatible model: name, address, model id, key. User's choices: saved in
+  `.prism/models.json` (git-ignored); any model, chosen per tier. The key is read only by the backend
+  and shown in the browser only as its last four characters. The address must be https, or
+  http://localhost for a model on this computer (no key needed). OpenRouter models must end in
+  `:free`. A model is used by a tier only after one small test call (a tool call for the tool tier),
+  and a failure changes nothing. "The .env default" restores the earlier choice. All model calls
+  still go through `complete()`.

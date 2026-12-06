@@ -6,8 +6,11 @@ import os
 from typing import Literal
 from urllib.parse import urlsplit
 
+import openai
 from dotenv import load_dotenv
 from openai import OpenAI
+
+from orchestration.llm import custom
 
 load_dotenv()
 log = logging.getLogger("prism.llm")
@@ -33,7 +36,10 @@ class MissingApiKey(RuntimeError):
 
 
 def provider_for(tier: Literal["light", "reasoning"]) -> tuple[str, str, str]:
-    """Return (model, base URL, API key variable) for a tier."""
+    """Return (model, base URL, API key variable) for a tier. An added model, picked by the user in
+    the browser, comes first; its "variable" is custom:<id>, read from the private store."""
+    if chosen := custom.active(tier):
+        return chosen["model"], chosen["base_url"], f"custom:{chosen['id']}"
     prefix, default_provider, default_model = TIERS[tier]
     provider = os.getenv(f"{prefix}_PROVIDER", default_provider)
     model = os.getenv(f"{prefix}_MODEL", default_model)
@@ -57,11 +63,26 @@ def _azure_base_url() -> str:
     return f"https://{parts.netloc}/openai/v1/"
 
 
+def _key(key_env: str) -> str:
+    if key_env.startswith("custom:"):
+        record = custom.get(key_env.split(":", 1)[1])
+        key = record["key"] if record else ""
+        # A model on this computer may need no key; the client still wants some text.
+        return key or ("none" if record and record["base_url"].startswith("http://") else "")
+    return os.getenv(key_env) or ""
+
+
 def complete(messages: list, tools: list, tier: Literal["light", "reasoning"]) -> dict:
     """Return {"content": str | None, "tool_calls": [{"name": str, "arguments": dict}]}."""
     model, base_url, key_env = provider_for(tier)
-    key = os.getenv(key_env)
+    return _call(model, base_url, key_env, messages, tools, tier)
+
+
+def _call(model: str, base_url: str, key_env: str, messages: list, tools: list, tier: str) -> dict:
+    key = _key(key_env)
     if not key:
+        if key_env.startswith("custom:"):
+            raise MissingApiKey(f"The API key for {model} is not set. Add it in the model menu.")
         raise MissingApiKey(f"{key_env} is not set. Add it to .env and restart the backend.")
     headers = {"api-key": key} if key_env == "AZURE_PHI4_KEY" else {}
     client = OpenAI(
@@ -92,3 +113,52 @@ def complete(messages: list, tools: list, tier: Literal["light", "reasoning"]) -
             for c in message.tool_calls or []
         ],
     }
+
+
+PING = {
+    "type": "function",
+    "function": {
+        "name": "ping",
+        "description": "Call this tool.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
+}
+
+
+def check(record: dict, tier: Literal["light", "reasoning"]) -> None:
+    """One small call to an added model before a tier uses it. Tool selection needs a model that
+    calls tools; wording a finding only needs text. Raises ValueError with a sentence to show."""
+    key_env = f"custom:{record['id']}"
+    try:
+        if tier == "light":
+            said = _call(
+                record["model"],
+                record["base_url"],
+                key_env,
+                [{"role": "user", "content": "Call the ping tool."}],
+                [PING],
+                tier,
+            )
+            if not said["tool_calls"]:
+                raise ValueError(
+                    "This model did not call a tool, so it cannot pick Prism's tools. Use it to word findings instead."
+                )
+        else:
+            said = _call(
+                record["model"],
+                record["base_url"],
+                key_env,
+                [{"role": "user", "content": "Reply with the word ok."}],
+                [],
+                tier,
+            )
+            if not (said["content"] or "").strip():
+                raise ValueError("This model sent back no text.")
+    except MissingApiKey as error:
+        raise ValueError(str(error)) from None
+    except openai.APIStatusError as error:
+        raise ValueError(
+            f"The provider refused the request (HTTP {error.status_code}). Check the address, model id and key."
+        ) from None
+    except openai.OpenAIError:
+        raise ValueError("Could not reach the provider. Check the address.") from None

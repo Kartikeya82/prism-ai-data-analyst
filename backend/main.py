@@ -9,6 +9,7 @@ from backend.api.chats import router as chats_router
 from backend.api.connections import router as connections_router
 from backend.api.datasets import router as datasets_router
 from backend.api.health import router as health_router
+from backend.api.models import router as models_router
 from backend.api.reports import router as reports_router
 from backend.api.sessions import router as sessions_router
 
@@ -38,3 +39,4 @@ app.include_router(connections_router)
 app.include_router(sessions_router)
 app.include_router(reports_router)
 app.include_router(chats_router)
+app.include_router(models_router)

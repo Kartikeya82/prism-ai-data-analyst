@@ -60,7 +60,7 @@ frontend/  backend/  orchestration/  tests/  docs/  data/  scripts/
 ## Project rules
 
 - All model calls go through `complete()` in `orchestration/llm/provider.py`. Never call a
-  provider client directly. Provider and model come from `.env`.
+  provider client directly. Provider and model come from `.env`, unless the user picks a model they added in the header's Model menu (user's request, 6 Dec 2026; kept in `.prism/models.json`, keys never sent to the browser; each is tested with one small call before use; OpenRouter stays free-only).
 - Define the tool interface (name, description, input/output TypedDicts, callable) before
   implementing a tool.
 - Every response has: Finding, Method citation, Code block, Validation indicator.
