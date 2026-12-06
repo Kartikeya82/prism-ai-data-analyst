@@ -25,6 +25,7 @@ for (const element of document.querySelectorAll('.chart')) {
   const figure = JSON.parse(document.getElementById(element.dataset.figure).textContent);
   const axis = {gridcolor: line, griddash: 'dash', zerolinecolor: line, linecolor: line, automargin: true};
   if (figure.data[0].type === 'heatmap') figure.data[0].colorscale = [[0, '#4b5e52'], [0.5, '#fffdf8'], [1, '#1f5c43']];
+  for (const trace of figure.data) if (trace.type === 'bar') trace.marker = {...trace.marker, line: {color: '#fffdf8', width: 2}};
   const layout = {...figure.layout, title: undefined, xaxis: {...axis, ...figure.layout.xaxis},
     yaxis: {...axis, ...figure.layout.yaxis}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
     font: {color: ink, size: 12}, colorway: ['#2b6a49', '#14432f', '#528f69', '#8fb597'],

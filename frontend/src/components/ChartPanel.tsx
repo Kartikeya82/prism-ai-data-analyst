@@ -25,6 +25,8 @@ function styled({ kind, figure }: Chart) {
   const axis = { gridcolor: colour('line'), griddash: 'dash', zerolinecolor: colour('line'), linecolor: colour('line'), automargin: true }
   const data = structuredClone(figure.data)
   if (kind === 'heatmap') Object.assign(data[0], { colorscale: [[0, colour('muted')], [0.5, colour('card')], [1, colour('accent')]] })
+  // A gap-coloured outline keeps neighbouring bars apart.
+  for (const trace of data) if (trace.type === 'bar') trace.marker = { ...(trace.marker as object), line: { color: colour('card'), width: 2 } }
   const own = structuredClone(figure.layout) as { xaxis?: object; yaxis?: object }
   const layout = {
     ...own,
