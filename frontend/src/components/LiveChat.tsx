@@ -7,6 +7,7 @@ import type { Dataset } from './FileUpload'
 
 // One backend conversation per chat, so that a chat reopened later carries on where it was.
 const sessions = new Map<string, string>()
+export const sessionOf = (chatId: string) => sessions.get(chatId)
 
 // The real conversation about one loaded file or database table. It is remounted when that changes.
 export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string; dataset?: Dataset; turns: Turn[]; onTurns: (update: (before: Turn[]) => Turn[]) => void }) {

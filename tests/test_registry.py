@@ -15,6 +15,8 @@ def test_tools_registered():
         "analyse_distribution",
         "analyse_categorical",
         "run_full_eda",
+        "detect_issues",
+        "propose_cleaning_plan",
     }
 
 

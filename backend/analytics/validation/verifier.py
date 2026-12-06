@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from backend.data.schema import column_type, typed
+
 # Prism's name for each statistic, and the name pandas describe() gives it.
 DESCRIBED = {
     "mean": "mean",
@@ -365,3 +367,94 @@ def _verdict(checks: list[tuple]) -> dict:
         "checked_values": [check[0] for check in checks],
         "discrepancies": discrepancies,
     }
+
+
+def verify_issues(frame: pd.DataFrame, found: dict) -> dict:
+    """Duplicate and missing counts, and the values that would fill gaps, recomputed with pandas.
+    How many values of a text column fail to convert comes from pandas alone: not cross-checked."""
+    checks = [
+        ("row_count", found["row_count"], len(frame)),
+        ("duplicate_rows", found["duplicate_rows"], int(frame.duplicated().sum())),
+    ]
+    for item in found["columns"]:
+        name, column = item["column"], frame[item["column"]]
+        checks.append((f"{name}.null_count", item["null_count"], int(column.isna().sum())))
+        checks.append(
+            (f"{name}.high_null", item["high_null"], bool(column.isna().sum() * 2 > len(frame)))
+        )
+        if item["fill"] and item["type"] == "numeric":
+            median = float(pd.to_numeric(column.astype(str).where(column.notna())).median())
+            checks.append((f"{name}.median", item["fill"]["value"], median))
+        elif item["fill"]:
+            counts = column.dropna().value_counts()
+            tied = sorted(counts[counts == counts.max()].index, key=str)
+            checks.append((f"{name}.mode", str(item["fill"]["value"]), str(tied[0])))
+    return _verdict(checks)
+
+
+def verify_cleaning(before: pd.DataFrame, applied: list[dict], after: pd.DataFrame) -> dict:
+    """Replays the applied steps with pandas on the original table, step by step, and compares row
+    counts, the figures of each step, the missing values left and the whole cleaned table."""
+    ref, checks = before.copy(), []
+    for step in applied:
+        kind, name, p = step["kind"], step["column"], step["parameters"]
+        rows = len(ref)
+        if kind == "drop_duplicates":
+            ref = ref.drop_duplicates().reset_index(drop=True)
+            checks.append((f"{step['id']}.rows_removed", p["rows"], rows - len(ref)))
+        elif kind == "drop_column":
+            checks.append(
+                (f"{name}.null_percent", p["null_percent"], 100 * ref[name].isna().mean())
+            )
+            ref = ref.drop(columns=name)
+        elif kind in ("cast_numeric", "cast_datetime"):
+            text = ref[name].astype(str).str.strip().where(ref[name].notna())
+            if kind == "cast_numeric":
+                ref[name] = pd.to_numeric(text, errors="coerce")
+            else:
+                parsed = pd.to_datetime(text, format="mixed", errors="coerce", utc=True)
+                ref[name] = parsed.dt.tz_localize(None)
+        elif kind == "impute_median":
+            numbers = pd.to_numeric(ref[name].astype(str).where(ref[name].notna()), errors="coerce")
+            middle = float(numbers.median())
+            checks.append((f"{name}.imputed_value", p["value"], middle))
+            checks.append((f"{name}.imputed_count", p["missing"], int(numbers.isna().sum())))
+            ref[name] = numbers.fillna(middle)
+        else:
+            counts = ref[name].dropna().value_counts()
+            tied = sorted(counts[counts == counts.max()].index, key=str)
+            checks.append((f"{name}.imputed_value", str(p["value"]), str(tied[0])))
+            checks.append((f"{name}.imputed_count", p["missing"], int(ref[name].isna().sum())))
+            ref[name] = ref[name].fillna(tied[0])
+        checks.append((f"{step['id']}.rows_after", step["rows_after"], len(ref)))
+        if kind.startswith("impute"):
+            checks.append((f"{name}.missing_after", int(after[name].isna().sum()), 0))
+    checks.append(("rows", len(after), len(ref)))
+    checks.append(("columns", list(after.columns), list(ref.columns)))
+    same = True
+    try:
+        pd.testing.assert_frame_equal(
+            after.reset_index(drop=True),
+            typed(ref.copy()).reset_index(drop=True),
+            check_dtype=False,
+            check_exact=False,
+            rtol=1e-12,
+        )
+    except AssertionError:
+        same = False
+    checks.append(("cleaned_table", same, True))
+    return _verdict(checks)
+
+
+def verify_saved(after: pd.DataFrame, schema: dict) -> dict:
+    """That the file written and read back is the table that was cleaned: rows, column names,
+    missing values and detected types."""
+    checks = [
+        ("file.rows", schema["row_count"], len(after)),
+        ("file.columns", [c["name"] for c in schema["columns"]], list(after.columns)),
+    ]
+    for column in schema["columns"]:
+        name = column["name"]
+        checks.append((f"file.{name}.nulls", column["null_count"], int(after[name].isna().sum())))
+        checks.append((f"file.{name}.type", column["type"], column_type(after[name])))
+    return _verdict(checks)

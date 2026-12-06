@@ -8,6 +8,13 @@ import re
 
 NOUN = r"(?:this |the |my )?(?:dataset|data|file|table)"
 ROUTES = [
+    ("propose_cleaning_plan", rf"(?:please )?(?:clean|clean up|tidy)(?: up)? {NOUN}"),
+    (
+        "detect_issues",
+        rf"(?:(?:check|show|find|detect) )?(?:me )?(?:the )?data (?:quality|issues|problems)"
+        rf"(?: issues)?(?: (?:in|of|for) {NOUN})?"
+        rf"|(?:check|scan) {NOUN} for (?:issues|problems|errors)",
+    ),
     (
         "run_full_eda",
         rf"(?:(?:please )?(?:perform|run|do|give me|show me) )?(?:a |an )?(?:full |complete )?"

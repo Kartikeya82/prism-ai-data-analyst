@@ -50,5 +50,7 @@ def explain(last: dict) -> dict:
         "tables": [],
         "charts": [],
         "sections": None,
+        "cleaning": None,
+        "plan_id": None,
         "report_url": None,
     }

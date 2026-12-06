@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { request, postJson } from '../api'
 import { deleteChat, getChat, hasAnswers, lastAnswer, listChats, moveOldChats, saveChat, type Chat, type Summary, type Turn } from '../chats'
 import { AnswerView } from './AnswerView'
 import { ChatHistory } from './ChatHistory'
@@ -7,7 +8,7 @@ import { DataPreview } from './DataPreview'
 import { DataRail } from './DataRail'
 import { EmptyWorkspace } from './EmptyWorkspace'
 import type { Dataset } from './FileUpload'
-import { LiveChat } from './LiveChat'
+import { LiveChat, sessionOf } from './LiveChat'
 import { Workspace } from './Workspace'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
@@ -64,11 +65,25 @@ export function Panels({ live = false }: { live?: boolean }) {
   const update = (id: string, change: (before: Turn[]) => Turn[]) =>
     setOpened((before) => (before[id] ? { ...before, [id]: { ...before[id], turns: change(before[id].turns), updated: Date.now() } } : before))
 
+  // Applies the ticked cleaning steps. The cleaned version replaces the chat's data from then on.
+  const applyCleaning = async (chat: Chat, planId: string, approved: string[]) => {
+    const session = sessionOf(chat.id)
+    if (!session) throw new Error('This plan has expired. Ask “clean this dataset” again.')
+    const question = `Apply ${approved.length} cleaning step${approved.length === 1 ? '' : 's'}`
+    const response = await postJson(`/sessions/${session}/cleaning/${planId}`, { approved })
+    const { dataset_id, name, schema } = response.dataset
+    const preview = await request(`/datasets/${dataset_id}/preview`)
+    setOpened((before) => ({
+      ...before,
+      [chat.id]: { ...before[chat.id], dataset: { dataset_id, name, schema, preview }, turns: [...before[chat.id].turns, { question, finding: response.finding, answer: { ...response, question } }], updated: Date.now() },
+    }))
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-3 rounded-2xl border border-line bg-frame p-3 lg:grid lg:min-h-0 lg:grid-cols-[13rem_minmax(0,1fr)_18rem] xl:grid-cols-[15rem_minmax(0,1fr)_22rem]">
       {active ? (
         <DataPreview key={active.id} dataset={active.dataset}>
-          {answer && <AnswerView answer={answer} />}
+          {answer && <AnswerView answer={answer} onApply={(planId, approved) => applyCleaning(active, planId, approved)} />}
         </DataPreview>
       ) : live ? (
         <EmptyWorkspace onLoad={start} />

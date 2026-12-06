@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import type { Chart } from './ChartPanel'
 import { AnswerTable, type Table } from './AnswerTable'
+import { CleaningApproval, type Cleaning } from './CleaningApproval'
 import { ReportView, type Section } from './ReportView'
 
 // Loaded only when an answer has charts, so that pages without them stay light.
@@ -21,13 +22,16 @@ export type Answer = {
   charts?: Chart[]
   sections?: Section[] | null // a full report
   report_url?: string
+  cleaning?: Cleaning | null // proposed cleaning steps, to approve
+  plan_id?: string | null
+  version?: { number: number; rows_before: number; rows_after: number } // a cleaned version was saved
   checks?: { checked: number; discrepancies: { value: string; tool: unknown; verifier: unknown }[] } | null
 }
 
 const QUERY_CHECKS = { pass: 'Query check passed', warn: 'No rows returned', fail: 'Query did not run' }
 const ANALYSIS_CHECKS = { pass: 'Figures checked', warn: 'Nothing to check', fail: 'Analysis did not run' }
 
-export function AnswerView({ answer }: { answer: Answer }) {
+export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (planId: string, approved: string[]) => Promise<void> }) {
   const top = useRef<HTMLDivElement>(null)
   // Where the results panel scrolls by itself, bring a new answer into view.
   useEffect(() => {
@@ -54,8 +58,12 @@ export function AnswerView({ answer }: { answer: Answer }) {
         </Suspense>
       )}
 
+      {answer.cleaning && answer.cleaning.steps.length > 0 && answer.plan_id && onApply && (
+        <CleaningApproval key={answer.plan_id} cleaning={answer.cleaning} onApply={(approved) => onApply(answer.plan_id as string, approved)} />
+      )}
+
       <div className="mt-2">
-        {result && result.row_count > 0 && !answer.sections && <AnswerTable table={result} id="answer-heading" />}
+        {result && result.row_count > 0 && !answer.sections && !answer.cleaning?.steps.length && <AnswerTable table={result} id="answer-heading" />}
         {answer.tables?.map((table, i) => <AnswerTable key={`${answer.code}-${i}`} table={table} id={`answer-table-${i}`} />)}
       </div>
 

@@ -100,6 +100,8 @@ def tables(tool: str, output: dict) -> list[dict]:
             _table(["measure", "value"], rows),
             _table(["from", "to", "count"], bins, "Histogram bins"),
         ]
+    if tool in ("detect_issues", "propose_cleaning_plan"):
+        return _cleaning_tables(tool, output)
     rows = [[v["value"], v["count"], v["percent"]] for v in output["values"]]
     if output["other_count"]:
         rows.append(
@@ -110,6 +112,64 @@ def tables(tool: str, output: dict) -> list[dict]:
             ]
         )
     return [_table(["value", "count", "percent"], rows)]
+
+
+STEP_NAMES = {
+    "drop_duplicates": "remove duplicate rows",
+    "drop_column": "drop column",
+    "cast_numeric": "convert to numbers",
+    "cast_datetime": "convert to dates",
+    "impute_median": "fill with the median",
+    "impute_mode": "fill with the most frequent value",
+}
+
+
+def _cleaning_tables(tool: str, output: dict) -> list[dict]:
+    issues = output["issues"] if tool == "propose_cleaning_plan" else output
+    columns = _table(
+        ["column", "type", "missing", "missing %", "text that is really"],
+        [
+            [c["column"], c["type"], c["null_count"], c["null_percent"], c["suggested_type"]]
+            for c in issues["columns"]
+        ],
+        "Columns",
+    )
+    if tool == "detect_issues" or not output["steps"]:
+        return [columns]
+    steps = _table(
+        ["step", "what", "column", "reason", "proposed"],
+        [
+            [
+                s["id"],
+                STEP_NAMES[s["kind"]],
+                s["column"],
+                s["citation"],
+                "on" if s["default_on"] else "off",
+            ]
+            for s in output["steps"]
+        ],
+    )
+    return [steps, columns]
+
+
+def cleaning_code(steps: list[dict]) -> str:
+    """pandas that does what the steps did, from fixed templates, in the order they ran."""
+    lines = ["import pandas as pd", "", 'df = pd.read_csv("your_file.csv")  # the file you loaded']
+    for s in steps:
+        kind, c, p = s["kind"], repr(s["column"]), s["parameters"]
+        if kind == "drop_duplicates":
+            lines.append("df = df.drop_duplicates().reset_index(drop=True)")
+        elif kind == "drop_column":
+            lines.append(f"df = df.drop(columns=[{c}])")
+        elif kind == "cast_numeric":
+            lines.append(f'df[{c}] = pd.to_numeric(df[{c}], errors="coerce")')
+        elif kind == "cast_datetime":
+            lines.append(f'df[{c}] = pd.to_datetime(df[{c}], format="mixed", errors="coerce")')
+        elif kind == "impute_median":
+            lines.append(f"df[{c}] = df[{c}].fillna(df[{c}].median())  # {p['value']:.6g}")
+        else:
+            lines.append(f"df[{c}] = df[{c}].fillna({p['value']!r})")
+    return "\n".join(lines)
 
 
 def _summary(report: dict) -> list[list]:
@@ -282,6 +342,18 @@ def citation(tool: str, output: dict, source: dict) -> str:
             f"(n = {output['n']:,}). Normality: {TESTS[test['test']]} {_p(test)}. The closest fit "
             "is the distribution with the smallest Kolmogorov-Smirnov distance."
         )
+    if tool == "detect_issues":
+        return (
+            f"I counted duplicate rows and missing values in {place} and checked which text "
+            "columns are at least 95% numbers or dates. Counts were recomputed with pandas."
+        )
+    if tool == "propose_cleaning_plan":
+        return (
+            f"I applied fixed rules to the problems found in {place}: duplicates are removed; a "
+            "column over 50% missing is dropped (off until you switch it on); text that is at least "
+            "95% numbers or dates is converted; gaps get the median for numbers and the most "
+            "frequent value otherwise. Nothing changes until you approve steps."
+        )
     flag = " That is a high number of distinct values." if output["high_cardinality"] else ""
     return (
         f"I counted the values of {output['column']} in {place} (n = {output['n']:,}, "
@@ -321,6 +393,8 @@ def note(output: dict) -> str:
     text = f"{checked} checks passed: figures computed with numpy agreed with pandas or scipy."
     if output.get("charts"):
         text += " The values drawn in the charts were checked against the data."
+    if "duplicate_rows" in output or "issues" in output:
+        text += " How many values a conversion could not read comes from pandas alone and is not cross-checked."
     if "normality" in output or output.get("correlation") or output.get("distributions"):
         text += " The normality test results come from scipy alone and are not cross-checked."
     if "distributions" in output:
@@ -362,6 +436,15 @@ def code(tool: str, output: dict, source: dict) -> str:
             "print(num.skew(), num.kurt())",
             "for column in df.select_dtypes('object'):",
             "    print(df[column].value_counts().head(10))",
+        ]
+    elif tool == "detect_issues":
+        lines += ["print(df.duplicated().sum())", "print(df.isna().sum())", "print(df.dtypes)"]
+    elif tool == "propose_cleaning_plan":
+        lines += [
+            "print(df.duplicated().sum())",
+            "print(df.isna().mean() * 100)",
+            "for column in df.select_dtypes('object'):",
+            '    print(column, pd.to_numeric(df[column], errors="coerce").notna().mean())',
         ]
     elif tool in ("compute_correlation", "compute_correlation_matrix"):
         names = [output["x"], output["y"]] if tool == "compute_correlation" else output["columns"]

@@ -461,3 +461,24 @@
     transition: none;
   }
 }
+
+/* The road on the landing page: what has been reached glows, and the head of the light pulses. */
+.route-glow {
+  filter: drop-shadow(0 0 5px var(--color-accent));
+}
+.route-head {
+  filter: drop-shadow(0 0 8px var(--color-accent));
+  animation: route-pulse 1.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes route-pulse {
+  50% {
+    transform: scale(1.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-head {
+    animation: none;
+  }
+}

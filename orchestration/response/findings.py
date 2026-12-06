@@ -86,7 +86,32 @@ def _full(output: dict) -> str:
     return "; ".join(parts) + "."
 
 
+def _issues_text(issues: dict) -> str:
+    columns = issues["columns"]
+    gaps = sum(1 for c in columns if c["null_count"])
+    text = sum(1 for c in columns if c["suggested_type"])
+    return (
+        f"{issues['row_count']:,} rows: {issues['duplicate_rows']:,} duplicate rows, "
+        f"{gaps} columns with missing values, {text} text columns that are really numbers or dates."
+    )
+
+
+def _issues(output: dict) -> str:
+    return _issues_text(output)
+
+
+def _plan(output: dict) -> str:
+    steps = output["steps"]
+    if not steps:
+        return "No issues found to fix: " + _issues_text(output["issues"])
+    off = sum(1 for s in steps if not s["default_on"])
+    extra = f"; {off} proposed switched off" if off else ""
+    return f"{len(steps)} cleaning steps proposed{extra}. Choose the ones to apply."
+
+
 WRITERS = {
+    "detect_issues": _issues,
+    "propose_cleaning_plan": _plan,
     "describe_dataset": _describe,
     "detect_outliers": _outliers,
     "compute_correlation": _correlation,

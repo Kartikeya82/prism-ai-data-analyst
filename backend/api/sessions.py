@@ -9,14 +9,18 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
 from backend.api.connections import describe_table
-from backend.data import registry
+from backend.data import registry, versions
+from backend.db import sqlite
+from backend.execution.sandbox import ExecutionError
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
-from orchestration.response import why
+from orchestration.response import views, why
+from orchestration.tools import cleaning_tools
 
 router = APIRouter(prefix="/sessions")
 SESSIONS: dict[str, dict] = {}
 GONE = "That dataset is not here. Load the file again."
+PLAN_GONE = "This plan has expired. Ask “clean this dataset” again."
 DATABASE_GONE = "That database is not there any more. Connect to it again."
 
 
@@ -28,6 +32,10 @@ class SessionRequest(BaseModel):
 
 class MessageRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class CleaningRequest(BaseModel):
+    approved: list[str]
 
 
 @router.post("", status_code=201)
@@ -104,8 +112,109 @@ def message(session_id: str, request: MessageRequest):
         )
         session["report"] = {"subtitle": label, "sections": response["sections"]}
         response["report_url"] = f"/sessions/{session_id}/report"
+    if response.get("cleaning") and response["cleaning"]["steps"] and "dataset_id" in source:
+        plan_id = uuid4().hex
+        session.setdefault("plans", {})[plan_id] = {
+            "dataset_id": source["dataset_id"],
+            "steps": response["cleaning"]["steps"],  # the server's copy: the browser sends only ids
+        }
+        response["plan_id"] = plan_id
     if response["result"] is not None:
         turn = {key: response[key] for key in ("tool", "arguments")}
         session["history"].append({"question": request.message, **turn})
         session["last"] = {**response, "question": request.message}
     return response
+
+
+@router.post("/{session_id}/cleaning/{plan_id}")
+def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
+    """Applies the steps the user ticked, saves the result as a new version of the dataset and
+    makes it the one this conversation uses from now on."""
+    session = SESSIONS.get(session_id)
+    if session is None:
+        raise HTTPException(
+            404, "That conversation has ended, probably because the backend restarted. Ask again."
+        )
+    plan = session.get("plans", {}).get(plan_id)
+    if plan is None or session["source"].get("dataset_id") != plan["dataset_id"]:
+        raise HTTPException(404, PLAN_GONE)
+    known = {step["id"] for step in plan["steps"]}
+    if unknown := set(request.approved) - known:
+        raise HTTPException(422, f"Unknown steps: {', '.join(sorted(unknown))}.")
+    chosen = [step for step in plan["steps"] if step["id"] in request.approved]
+    if not chosen:
+        raise HTTPException(422, "Choose at least one step to apply.")
+
+    parent = plan["dataset_id"]
+    new_id = uuid4().hex
+    number, name = versions.next_name(parent)
+    target = sqlite.STORE / "uploads" / f"{new_id}.parquet"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out = cleaning_tools.apply_cleaning_plan(
+            {"dataset_id": parent, "steps": chosen, "target": str(target)}
+        )
+    except (ExecutionError, ValueError, LookupError) as error:
+        target.unlink(missing_ok=True)
+        raise HTTPException(422, f"The cleaning did not run: {error}") from None
+    verdict = out["validation"]
+    if verdict["status"] == "fail":
+        target.unlink(missing_ok=True)
+        names = ", ".join(d["value"] for d in verdict["discrepancies"][:5])
+        raise HTTPException(
+            422,
+            f"The cleaned data did not match the independent check ({names}), so no new version was made.",
+        )
+    registry.add(new_id, name, target, out["schema"])
+    versions.add(new_id, parent, out["applied"], out["rows_before"], out["rows_after"])
+    session["source"] = {"dataset_id": new_id}
+    session["history"] = []  # earlier questions may name columns that are gone
+    session["plans"] = {}
+
+    applied = out["applied"]
+    record = registry.get(new_id)
+    table = {
+        "columns": ["version", "step", "what was done"],
+        "rows": [
+            [f"v{v['number']}", step["id"], step["citation"]]
+            for v in versions.history(new_id)
+            for step in v["steps"]
+        ],
+    }
+    table["row_count"] = len(table["rows"])
+    answer = {
+        "tool": "apply_cleaning_plan",
+        "arguments": {"approved": request.approved},
+        "finding": (
+            f"Saved {name}: {out['rows_before']:,} rows became {out['rows_after']:,} "
+            f"after {len(applied)} step{'s' if len(applied) != 1 else ''}. "
+            "Questions from now on use this version."
+        ),
+        "finding_by_model": False,
+        "finding_by_rule": True,
+        "method_citation": " ".join(step["citation"] for step in applied),
+        "code": views.cleaning_code(applied),
+        "validation": verdict["status"],
+        "validation_note": (
+            f"{len(verdict['checked_values'])} checks passed: every step was replayed with pandas and "
+            "the cleaned table, the imputed values and the saved file matched. How many values a "
+            "conversion could not read comes from pandas alone and is not cross-checked."
+        ),
+        "checks": {"checked": len(verdict["checked_values"]), "discrepancies": []},
+        "result": table,
+        "tables": [],
+        "sections": None,
+        "cleaning": None,
+        "plan_id": None,
+        "report_url": None,
+        "charts": [],
+        "dataset": {"dataset_id": new_id, "name": name, "schema": record["schema"]},
+        "version": {
+            "number": number,
+            "parent_id": parent,
+            "rows_before": out["rows_before"],
+            "rows_after": out["rows_after"],
+        },
+    }
+    session["last"] = {**answer, "question": "Clean this dataset"}
+    return answer

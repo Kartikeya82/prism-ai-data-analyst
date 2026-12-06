@@ -20,11 +20,12 @@ from orchestration.llm.provider import MissingApiKey, complete, provider_for
 from orchestration.response import findings, views
 from orchestration.routing import route
 from orchestration.state import OrchestrationState
+from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.registry import TOOLS
 from orchestration.tools.sql_tool import SPEC
 
-TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS]}
+TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *CLEANING_SPECS]}
 ZSCORE_WORDS = re.compile(r"\bz[- ]?scores?\b", re.IGNORECASE)
 
 # Data stays local: LangGraph's optional tracing service is never switched on.
@@ -47,6 +48,8 @@ Which tool:
 - compute_correlation_matrix: which columns are correlated.
 - analyse_distribution: the distribution or skew of one numeric column.
 - analyse_categorical: how often each value of one categorical column appears.
+- detect_issues: a data quality check: duplicate rows, missing values, badly typed columns.
+- propose_cleaning_plan: clean, tidy or fix the dataset; the user approves each step afterwards.
 Give column names exactly as listed. Rules for run_sql_query:
 - Use only the table data and the columns listed below. Put every column name in double quotes.
 - One read-only SELECT (WITH ... SELECT is allowed). No other statements, no semicolons.
@@ -313,6 +316,11 @@ def explain_node(state: OrchestrationState) -> dict:
     else:
         finding, by_model = _finding(state["question"], method, results)
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
+    cleaning = (
+        {"steps": results["output"]["steps"], "flagged": results["output"]["flagged"]}
+        if ran and tool == "propose_cleaning_plan"
+        else None
+    )
     report = views.sections(results["output"]) if ran and tool == "run_full_eda" else None
     return {
         "response": {
@@ -329,6 +337,8 @@ def explain_node(state: OrchestrationState) -> dict:
             "result": table,
             "tables": results.get("more", []),
             "sections": report,
+            "cleaning": cleaning,
+            "plan_id": None,
             "charts": [
                 {key: chart[key] for key in ("kind", "title", "figure")}
                 for chart in results.get("output", {}).get("charts", [])

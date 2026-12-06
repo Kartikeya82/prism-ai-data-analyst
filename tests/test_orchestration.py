@@ -179,7 +179,7 @@ def test_the_planner_is_offered_every_tool_and_no_source_or_method(model, sessio
     ask(session)
     offered = model.calls[0][2]
     assert [t["function"]["name"] for t in offered] == list(graph.TOOL_SPECS)
-    assert len(offered) == 8
+    assert len(offered) == 10
     properties = {p for t in offered for p in t["function"]["parameters"]["properties"]}
     assert properties == {"query", "columns", "x", "y", "column"}
     assert len(json.dumps(offered)) < 2500  # each question pays for these

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Callable
 
+from orchestration.tools import cleaning_tools as cleaning
 from orchestration.tools import eda_tools as eda
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
@@ -84,6 +85,24 @@ for _tool in [
         eda.CategoricalInput,
         eda.CategoricalOutput,
         eda.analyse_categorical,
+    ),
+]:
+    register(_tool)
+
+for _tool in [
+    Tool(
+        "detect_issues",
+        "Data quality issues.",
+        eda.SourceInput,
+        cleaning.DetectIssuesOutput,
+        cleaning.detect_issues,
+    ),
+    Tool(
+        "propose_cleaning_plan",
+        "A cleaning plan to approve.",
+        eda.SourceInput,
+        cleaning.CleaningPlanOutput,
+        cleaning.propose_cleaning_plan,
     ),
 ]:
     register(_tool)
