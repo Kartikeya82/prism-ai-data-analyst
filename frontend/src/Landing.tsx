@@ -43,12 +43,13 @@ const LEDGER = [
 const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
-  { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Not started' },
-  { name: 'Polish', weeks: 3, when: 'Weeks 17 to 19', goal: 'Reports, demos and a technical write-up', status: 'Not started' },
+  { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Built: clean the data with your approval, test hypotheses, fit regressions, compare models and see which columns mattered.' },
+  { name: 'Tracking, live data and streaming', weeks: 7, when: 'Weeks 17 to 23', goal: 'MLflow runs, watched folders, live APIs and Kafka', status: 'In progress: every answer is already recorded as an MLflow run.' },
+  { name: 'Polish and final video', weeks: 4, when: 'Weeks 24 to 27', goal: 'Reports, demos, the write-up and a film', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 9
+const WEEKS_BUILT = 17
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -160,7 +161,7 @@ export default function Landing() {
                 </div>
               ))}
             </dl>
-            <p className={note}>The normality and correlation rules work today. The two-group rule is planned for Phase 3.</p>
+            <p className={note}>The normality, correlation and two-group rules all work today.</p>
           </Split>
         </Reveal>
 
@@ -186,7 +187,7 @@ export default function Landing() {
 
         <Reveal id="roadmap" className={section}>
           <div className={wrap}>
-            <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in four phases, one checkpoint at a time.</h2>
+            <h2 className={`${h2} max-w-[20ch]`} data-anim>Built in five phases, one checkpoint at a time.</h2>
             <RoadmapTrack phases={PHASES} built={WEEKS_BUILT} />
           </div>
         </Reveal>
@@ -205,7 +206,7 @@ export default function Landing() {
       </main>
 
       <footer className={`${wrap} border-t border-line py-10 text-sm text-muted`}>
-        Prism. Phase 1 of 4. Example figures come from a synthetic demo file.
+        Prism. Phase 4 of 5 in progress. Example figures come from a synthetic demo file.
       </footer>
     </div>
   )

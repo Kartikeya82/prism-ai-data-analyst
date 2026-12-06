@@ -66,7 +66,8 @@ const DETAILS: Phase[] = [
   {
     name: "Cleaning, statistics and models",
     goal: "“predict whether an order will be returned”",
-    summary: "From raw data to a trained, explained model. Planned, not built.",
+    summary:
+      "From raw data to a trained, explained model, with every figure checked.",
     weeks: [
       ["Data cleaning", "Missing values, duplicates and type fixes."],
       [
@@ -87,19 +88,56 @@ const DETAILS: Phase[] = [
     ],
   },
   {
-    name: "Polish",
-    goal: "Reports, demos and a technical write-up",
+    name: "Tracking, live data and streaming",
+    goal: "MLflow runs, watched folders, live APIs and Kafka",
+    summary:
+      "Every answer is tracked, new data can arrive by itself, and a live stream can be summarised as it comes in.",
+    weeks: [
+      [
+        "MLflow logging",
+        "Every answer is recorded as a run, with its method, checks and plots.",
+      ],
+      [
+        "Comparing runs",
+        "Two runs side by side in Prism, with badges taken from the run's tags.",
+      ],
+      [
+        "Folder watcher",
+        "A file dropped in a chosen folder is loaded, and the schema changes are shown.",
+      ],
+      [
+        "API polling",
+        "A JSON endpoint is read on a schedule, and column changes raise an alert.",
+      ],
+      [
+        "Kafka producer",
+        "A local Kafka with a simulated stream of events.",
+      ],
+      [
+        "Streaming consumer",
+        "Spark reads the stream in ten-second batches and writes a Delta table.",
+      ],
+      [
+        "Live summary",
+        "A panel that updates as batches arrive, each batch logged to MLflow.",
+      ],
+    ],
+  },
+  {
+    name: "Polish and final video",
+    goal: "Reports, demos, the write-up and a film",
     summary: "Making it ready to show. Planned, not built.",
     weeks: [
       [
         "Reports and history",
-        "Downloadable reports of a whole session, and a history of analyses.",
+        "Downloadable reports of any analysis, and a history of past runs.",
       ],
       ["Demo flows", "Three demonstrations, polished and rehearsed."],
       [
         "Write-up",
         "The README, the technical write-up and the final submission.",
       ],
+      ["Final video", "A three-minute film with a voiceover."],
     ],
   },
 ];
@@ -207,7 +245,7 @@ function RoutePath({ lit }: { lit: number }) {
       <svg
         viewBox="30 10 340 420"
         role="img"
-        aria-label="The route from phase 1 to phase 4"
+        aria-label="The route from phase 1 to phase 5"
         className="absolute inset-0 size-full overflow-visible"
       >
         <defs>
@@ -334,8 +372,8 @@ function useSmooth(target: number) {
 }
 
 // Pointed at nothing, the bar travels the route by itself: start, then each phase to the last.
-const STOPS = [null, 0, 1, 2, 3] as const;
-const STOP_MS = [1400, 2600, 2600, 2600, 2600];
+const STOPS = [null, 0, 1, 2, 3, 4] as const;
+const STOP_MS = [1400, 2600, 2600, 2600, 2600, 2600];
 
 type Row = { name: string; weeks: number; when: string; status: string };
 
