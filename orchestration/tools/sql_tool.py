@@ -1,10 +1,14 @@
-"""run_sql_query: one read-only query on an uploaded file, run in the sandbox."""
+"""run_sql_query: one read-only query on an uploaded file or a SQLite table, run in the sandbox."""
 
 import json
-from typing import TypedDict
+from typing import NotRequired, TypedDict
+
+import pandas as pd
 
 from backend.data import registry
-from backend.data.duckdb_runner import check_select, run_sql
+from backend.data.connections import read_sqlite_table
+from backend.data.duckdb_runner import check_select, run_frame, run_sql
+from backend.data.schema import typed
 from backend.execution import sandbox
 
 MAX_ROWS = 1000
@@ -12,7 +16,10 @@ MAX_ROWS = 1000
 
 class SqlQueryInput(TypedDict):
     query: str
-    dataset_id: str
+    # The source: an uploaded dataset, or a SQLite database file and one of its tables.
+    dataset_id: NotRequired[str]
+    database: NotRequired[str]
+    table: NotRequired[str]
 
 
 class SqlQueryOutput(TypedDict):
@@ -21,7 +28,7 @@ class SqlQueryOutput(TypedDict):
     row_count: int
 
 
-# What the model is told. It supplies the query only; it never sees or chooses a dataset_id.
+# What the model is told. It supplies the query only; it never sees or chooses the source.
 SPEC = {
     "type": "function",
     "function": {
@@ -37,7 +44,15 @@ SPEC = {
 
 
 def query_file(query: str, path: str) -> SqlQueryOutput:
-    frame = run_sql(query, path)
+    return _output(run_sql(query, path))
+
+
+def query_table(query: str, database: str, table: str) -> SqlQueryOutput:
+    frame, _ = read_sqlite_table(database, table)
+    return _output(run_frame(query, typed(frame)))
+
+
+def _output(frame: pd.DataFrame) -> SqlQueryOutput:
     shown = frame.head(MAX_ROWS).to_json(
         orient="split", index=False, date_format="iso", double_precision=15, default_handler=str
     )
@@ -49,8 +64,10 @@ def query_file(query: str, path: str) -> SqlQueryOutput:
 
 
 def run_sql_query(args: SqlQueryInput) -> SqlQueryOutput:
+    check_select(args["query"])  # refused here, before a process is started
+    if "database" in args:
+        return sandbox.run(query_table, args["query"], args["database"], args["table"])["result"]
     record = registry.get(args["dataset_id"])
     if record is None:
         raise LookupError("unknown dataset")
-    check_select(args["query"])  # refused here, before a process is started
     return sandbox.run(query_file, args["query"], record["path"])["result"]

@@ -42,6 +42,10 @@ DuckDB's own external access is also off. A Windows job object could add a memor
 - Uploads are kept in `.prism/` until deleted, and sessions live in memory.
 - The backend refuses requests sent by other websites and answers only to `localhost` and
   `127.0.0.1`.
-- Database connections are read-only and nothing about them is stored. Questions run on uploaded
-  files only.
+- Database connections are read-only and nothing about them is saved to disk. Questions run on
+  uploaded files and on one SQLite table at a time (added at the user's request, 6 Dec 2026).
+  The table is read again for each question; its path stays in memory until the backend stops.
+  Binary columns are left out and named on screen. There is no size limit beyond the 60-second
+  time limit (user's choices). PostgreSQL tables can only be browsed. Views can be asked about.
+  For a database in WAL mode, SQLite may create its `-wal` and `-shm` side files.
 - PostgreSQL tests run only when `PRISM_TEST_PG_DSN` is set.

@@ -1,4 +1,4 @@
-"""A conversation about one uploaded dataset. Sessions live in memory."""
+"""A conversation about one uploaded dataset or SQLite table. Sessions live in memory."""
 
 from pathlib import Path
 from typing import Annotated
@@ -8,6 +8,7 @@ import openai
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, StringConstraints
 
+from backend.api.connections import describe_table
 from backend.data import registry
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
@@ -15,10 +16,13 @@ from orchestration.llm.provider import MissingApiKey
 router = APIRouter(prefix="/sessions")
 SESSIONS: dict[str, dict] = {}
 GONE = "That dataset is not here. Load the file again."
+DATABASE_GONE = "That database is not there any more. Connect to it again."
 
 
 class SessionRequest(BaseModel):
-    dataset_id: str
+    dataset_id: str | None = None
+    database: str | None = None  # the path of a SQLite file
+    table: str | None = None
 
 
 class MessageRequest(BaseModel):
@@ -27,10 +31,20 @@ class MessageRequest(BaseModel):
 
 @router.post("", status_code=201)
 def create(request: SessionRequest):
-    if registry.get(request.dataset_id) is None:
-        raise HTTPException(404, GONE)
+    given = request.model_dump(exclude_none=True)
+    if given.keys() == {"dataset_id"}:
+        if registry.get(request.dataset_id) is None:
+            raise HTTPException(404, GONE)
+        session = {"source": given}
+    elif given.keys() == {"database", "table"}:
+        # Described here rather than taken from the browser.
+        found = describe_table(request.database, request.table)
+        source = {"database": found["database"]["path"], "table": request.table}
+        session = {"source": source, "schema": found["schema"]}
+    else:
+        raise HTTPException(422, "Give a dataset_id, or a database and a table.")
     session_id = uuid4().hex
-    SESSIONS[session_id] = {"dataset_id": request.dataset_id, "history": []}
+    SESSIONS[session_id] = {**session, "history": []}
     return {"session_id": session_id}
 
 
@@ -41,14 +55,21 @@ def message(session_id: str, request: MessageRequest):
         raise HTTPException(
             404, "That conversation has ended, probably because the backend restarted. Ask again."
         )
-    record = registry.get(session["dataset_id"])
-    if record is None or not Path(record["path"]).exists():
-        raise HTTPException(404, GONE)
+    source = session["source"]
+    if "dataset_id" in source:
+        record = registry.get(source["dataset_id"])
+        if record is None or not Path(record["path"]).exists():
+            raise HTTPException(404, GONE)
+        schema = record["schema"]
+    else:
+        if not Path(source["database"]).is_file():
+            raise HTTPException(404, DATABASE_GONE)
+        schema = session["schema"]
     try:
         response = graph.run(
             {
-                "dataset_id": record["id"],
-                "dataset_schema": record["schema"],
+                "source": source,
+                "dataset_schema": schema,
                 "question": request.message,
                 "conversation_history": session["history"],
             }
@@ -56,7 +77,7 @@ def message(session_id: str, request: MessageRequest):
     except graph.NoQuery:
         raise HTTPException(
             422,
-            "Prism could not turn that question into a query on this file. Try naming the columns to use.",
+            "Prism could not turn that question into a query on this data. Try naming the columns to use.",
         ) from None
     except MissingApiKey as error:
         raise HTTPException(503, str(error)) from None

@@ -1,6 +1,5 @@
 """Uploading datasets and previewing them. Nothing here leaves the machine."""
 
-import json
 from pathlib import Path, PurePath
 from typing import BinaryIO
 from uuid import uuid4
@@ -10,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend.data import registry
-from backend.data.schema import SUFFIXES, DatasetSchema, detect_schema, read_table
+from backend.data.schema import SUFFIXES, DatasetSchema, detect_schema, preview_rows, read_table
 from backend.db import sqlite
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -83,7 +82,4 @@ def preview(dataset_id: str):
         frame = read_table(Path(record["path"]), nrows=PREVIEW_ROWS)
     except ValueError as error:
         raise HTTPException(422, f"Could not read {record['name']}: {error}") from error
-    table = json.loads(
-        frame.to_json(orient="split", index=False, date_format="iso", double_precision=15)
-    )
-    return {"columns": table["columns"], "rows": table["data"]}
+    return preview_rows(frame)

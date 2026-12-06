@@ -21,7 +21,7 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
             <p className="mt-1 text-sm text-muted">
               {count.format(dataset.schema.row_count)} rows, {dataset.schema.columns.length} columns
             </p>
-            <p className="text-sm text-muted">{fileSize(dataset.schema.file_size)}</p>
+            <p className="text-sm break-all text-muted">{dataset.database ? `Table in ${dataset.database.name}` : fileSize(dataset.schema.file_size)}</p>
           </>
         ) : onLoad ? (
           <p className="text-sm text-muted">No file loaded</p>
@@ -54,7 +54,7 @@ export function DataRail({ dataset, onLoad }: { dataset: Dataset | null; onLoad?
           Load a file
         </a>
       )}
-      {onLoad && <ConnectionForm />}
+      {onLoad && <ConnectionForm onOpen={onLoad} />}
     </aside>
   )
 }

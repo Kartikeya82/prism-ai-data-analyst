@@ -1,10 +1,14 @@
 """Read-only connections to the user's own databases."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import TypedDict
 
+import pandas as pd
 import psycopg
+
+from backend.data.schema import describe, preview_rows, tidy
 
 Connection = sqlite3.Connection | psycopg.Connection
 
@@ -54,3 +58,31 @@ def get_schema(connection: Connection, table: str) -> list[ColumnInfo]:
             table.split(".", 1),
         )
     return [{"name": name, "type": kind} for name, kind in rows.fetchall()]
+
+
+def read_sqlite_table(path: str, table: str) -> tuple[pd.DataFrame, list[str]]:
+    """The whole table, and the names of the columns left out because they hold binary data."""
+    with closing(connect_sqlite(path)) as connection:
+        # Only a name the database itself lists goes into the query, and then quoted.
+        if table not in list_tables(connection):
+            raise LookupError(f"There is no table named {table} in {Path(path).name}.")
+        quoted = '"' + table.replace('"', '""') + '"'
+        frame = pd.read_sql_query(f"SELECT * FROM {quoted}", connection)
+    binary = [
+        bool(frame.iloc[:, i].map(lambda value: isinstance(value, bytes)).any())
+        for i in range(frame.shape[1])
+    ]
+    if all(binary):
+        raise ValueError("Every column in this table holds binary data.")
+    left_out = [str(name) for name, is_binary in zip(frame.columns, binary) if is_binary]
+    return tidy(frame.iloc[:, [i for i, is_binary in enumerate(binary) if not is_binary]]), left_out
+
+
+def describe_sqlite_table(path: str, table: str, preview: int) -> dict:
+    """What the workspace shows about a table: its schema, first rows and left-out columns."""
+    frame, left_out = read_sqlite_table(path, table)
+    return {
+        "schema": describe(frame, Path(path).stat().st_size),
+        "preview": preview_rows(frame.head(preview)),
+        "left_out": left_out,
+    }

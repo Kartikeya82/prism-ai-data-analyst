@@ -1,4 +1,4 @@
-"""Running one read-only query on an uploaded file, in a locked-down in-memory DuckDB."""
+"""Running one read-only query on a table of the user's, in a locked-down in-memory DuckDB."""
 
 from pathlib import Path
 
@@ -24,7 +24,12 @@ def run_sql(query: str, file_path: str) -> pd.DataFrame:
     """The result of `query` on the file, which the query sees as the table `data`."""
     check_select(query)
     # Read by Prism's own reader, so the query sees exactly what the schema describes.
-    frame = typed_table(Path(file_path))
+    return run_frame(query, typed_table(Path(file_path)))
+
+
+def run_frame(query: str, frame: pd.DataFrame) -> pd.DataFrame:
+    """The result of `query` on `frame`, which the query sees as the table `data`."""
+    check_select(query)
     config = {
         "autoload_known_extensions": False,
         "autoinstall_known_extensions": False,

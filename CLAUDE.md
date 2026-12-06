@@ -96,6 +96,8 @@ example data in `frontend/src/example.ts` appears only on the landing page.
 Phase 1 (Weeks 1-5) is built (approved 6 Dec 2026). Decisions are in `docs/phase1-decisions.md`.
 User choices: queries run on Prism's own typed reading of the file; the citation says GROUP BY
 only when the query has one; the backend refuses other websites and unknown host names.
+Questions on one SQLite table (an addition to Phase 1, approved 6 Dec 2026): read live and
+read-only, binary columns left out, no size limit beyond the time limit (user's choices).
 Push only when the user says so; ask first. Phase 2 and later are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

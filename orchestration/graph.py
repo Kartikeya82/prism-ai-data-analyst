@@ -111,7 +111,7 @@ def execute_node(state: OrchestrationState) -> dict:
     plan = state["current_plan"]
     query = plan["arguments"]["query"]
     try:
-        output = TOOLS[plan["tool"]].fn({"query": query, "dataset_id": state["dataset_id"]})
+        output = TOOLS[plan["tool"]].fn({"query": query, **state["source"]})
     except (UnsafeQuery, duckdb.Error, ExecutionError) as error:
         return {"execution_results": {"query": query, "error": str(error)}}
     return {"execution_results": {"query": query, **output}}
@@ -123,11 +123,16 @@ def validate_node(state: OrchestrationState) -> dict:
     return {"validated_outputs": {"status": status, "note": NOTES[status]}}
 
 
-def method_citation(query: str, status: str) -> str:
+def method_citation(query: str, status: str, source: dict) -> str:
+    where = (
+        f"the table {source['table']} in your SQLite database"
+        if "table" in source
+        else "your local file"
+    )
     if status == "fail":
-        return "I tried to run a SQL query using DuckDB on your local file; it did not run."
+        return f"I tried to run a SQL query using DuckDB on {where}; it did not run."
     grouped = "GROUP BY " if re.search(r"\bGROUP\s+BY\b", query, re.IGNORECASE) else ""
-    return f"I ran a SQL {grouped}query using DuckDB directly on your local file."
+    return f"I ran a SQL {grouped}query using DuckDB directly on {where}."
 
 
 def _finding(question: str, results: dict) -> tuple[str, bool]:
@@ -178,7 +183,7 @@ def explain_node(state: OrchestrationState) -> dict:
         "response": {
             "finding": finding,
             "finding_by_model": by_model,
-            "method_citation": method_citation(results["query"], status),
+            "method_citation": method_citation(results["query"], status, state["source"]),
             "code": results["query"],
             "validation": status,
             "validation_note": state["validated_outputs"]["note"],

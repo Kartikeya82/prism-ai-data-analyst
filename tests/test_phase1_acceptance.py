@@ -52,3 +52,33 @@ def test_total_revenue_by_region(tmp_path, monkeypatch):
         ).fetchall()
     )
     assert dict(response["result"]["rows"]) == pytest.approx(expected, rel=1e-9)
+
+
+@pytest.mark.skipif(bool(MISSING_KEYS), reason=f"not set: {', '.join(MISSING_KEYS)}")
+def test_total_revenue_by_region_from_sqlite(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    import pandas as pd
+    from fastapi.testclient import TestClient
+
+    from backend.main import app
+
+    database = tmp_path / "shop.db"
+    sales = pd.read_csv(CSV)
+    with closing(sqlite3.connect(database)) as connection:
+        sales.to_sql("sales", connection, index=False)
+    before = database.read_bytes()
+    client = TestClient(app, base_url="http://localhost")
+    created = client.post("/sessions", json={"database": str(database), "table": "sales"})
+    response = client.post(
+        f"/sessions/{created.json()['session_id']}/message",
+        json={"message": "show me total revenue by region"},
+    ).json()
+
+    assert validate_response(response) == []
+    assert response["validation"] == "pass"
+    assert "the table sales in your SQLite database" in response["method_citation"]
+    expected = sales.groupby("region")["revenue"].sum().to_dict()
+    assert dict(response["result"]["rows"]) == pytest.approx(expected, rel=1e-9)
+    assert database.read_bytes() == before

@@ -10,12 +10,16 @@ export type Schema = {
   file_size: number
 }
 
+// An uploaded file (dataset_id) or one table of a SQLite database (database).
 export type Dataset = {
-  dataset_id: string
+  dataset_id?: string
+  database?: { path: string; name: string; table: string; left_out: string[] }
   name: string
   schema: Schema
   preview: { columns: string[]; rows: unknown[][] }
 }
+
+export const datasetKey = (dataset: Dataset) => dataset.dataset_id ?? `${dataset.database?.path}::${dataset.database?.table}`
 
 const MAX_BYTES = 200 * 1024 * 1024
 

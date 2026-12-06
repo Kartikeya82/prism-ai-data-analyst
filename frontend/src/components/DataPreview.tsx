@@ -5,14 +5,14 @@ import type { Dataset } from './FileUpload'
 
 const count = new Intl.NumberFormat('en-US')
 
-// `children` is the latest answer about this file, shown above the preview.
+// `children` is the latest answer about this data, shown above the preview.
 export function DataPreview({ dataset, children }: { dataset: Dataset; children?: ReactNode }) {
-  const { schema, preview } = dataset
+  const { schema, preview, database } = dataset
   const numeric = schema.columns.map((column) => column.type === 'numeric')
   const metrics = [
     ['Rows', count.format(schema.row_count)],
     ['Columns', count.format(schema.columns.length)],
-    ['File size', fileSize(schema.file_size)],
+    [database ? 'Database size' : 'File size', fileSize(schema.file_size)],
   ]
   const shown = preview.rows.length
   const title =
@@ -22,7 +22,10 @@ export function DataPreview({ dataset, children }: { dataset: Dataset; children?
     <section aria-label="Results" className="@container min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto">
       {children}
       <h2 className="text-lg font-semibold break-all">{dataset.name}</h2>
-      <p className="mt-1 text-sm text-muted">The file stays on this computer.</p>
+      <p className="mt-1 text-sm break-words text-muted">
+        {database ? `Read from ${database.name} for every question. The database is opened read-only and never changed.` : 'The file stays on this computer.'}
+      </p>
+      {database && database.left_out.length > 0 && <p className="mt-1 text-sm break-words text-muted">Left out because they hold binary data: {database.left_out.join(', ')}.</p>}
 
       <dl className="mt-5 grid gap-3 @sm:grid-cols-3">
         {metrics.map(([label, value]) => (

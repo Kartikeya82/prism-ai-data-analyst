@@ -15,15 +15,19 @@ type Props = {
   action: string
   blocked: boolean
   onSubmit: (event: FormEvent) => void
+  source?: string // what the answers come from
 }
 
 // The conversation panel: messages above, the question box below.
-export function ChatShell({ children, input, note, action, blocked, onSubmit }: Props) {
+export function ChatShell({ children, input, note, action, blocked, onSubmit, source }: Props) {
   return (
     <section aria-labelledby="chat-heading" className="card flex min-w-0 flex-col lg:min-h-0">
-      <h2 id="chat-heading" className="border-b border-line px-5 py-4 text-lg font-semibold">
-        Conversation
-      </h2>
+      <div className="border-b border-line px-5 py-4">
+        <h2 id="chat-heading" className="text-lg font-semibold">
+          Conversation
+        </h2>
+        {source && <p className="mt-1 text-xs break-words text-muted">{source}</p>}
+      </div>
       <div className="flex-1 p-5 text-sm lg:overflow-y-auto">{children}</div>
       <form className="p-3" onSubmit={onSubmit}>
         <div className="rounded-xl border border-line bg-soft p-3">

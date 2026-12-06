@@ -2,6 +2,7 @@
 
 import codecs
 import csv
+import json
 import zipfile
 from pathlib import Path
 from typing import Literal, TypedDict
@@ -48,6 +49,11 @@ def read_table(path: Path, nrows: int | None = None) -> pd.DataFrame:
     # A named index (kept by some Parquet files) is a column of the user's data.
     if any(name is not None for name in frame.index.names):
         frame = frame.reset_index()
+    return tidy(frame)
+
+
+def tidy(frame: pd.DataFrame) -> pd.DataFrame:
+    """The checks every table passes, wherever it was read from."""
     frame.columns = frame.columns.map(str)
     if frame.columns.empty:
         raise ValueError("The file has no columns.")
@@ -151,7 +157,11 @@ def _all_dates(text: pd.Series) -> bool:
 
 def typed_table(path: Path) -> pd.DataFrame:
     """The file as its schema describes it: every column converted to its detected type."""
-    frame = read_table(path)
+    return typed(read_table(path))
+
+
+def typed(frame: pd.DataFrame) -> pd.DataFrame:
+    """Converts every column to its detected type, in place."""
     for name in frame.columns:
         column, kind = frame[name], column_type(frame[name])
         if kind == "numeric":
@@ -174,7 +184,10 @@ def typed_table(path: Path) -> pd.DataFrame:
 
 
 def detect_schema(path: Path) -> DatasetSchema:
-    frame = read_table(path)
+    return describe(read_table(path), path.stat().st_size)
+
+
+def describe(frame: pd.DataFrame, file_size: int) -> DatasetSchema:
     return {
         "columns": [
             {
@@ -185,5 +198,13 @@ def detect_schema(path: Path) -> DatasetSchema:
             for name in frame.columns
         ],
         "row_count": len(frame),
-        "file_size": path.stat().st_size,
+        "file_size": file_size,
     }
+
+
+def preview_rows(frame: pd.DataFrame) -> dict:
+    """The table as JSON-ready columns and rows."""
+    table = json.loads(
+        frame.to_json(orient="split", index=False, date_format="iso", double_precision=15)
+    )
+    return {"columns": table["columns"], "rows": table["data"]}

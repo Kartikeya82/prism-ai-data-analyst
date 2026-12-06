@@ -7,8 +7,9 @@ selected by explicit rules.
 
 > **Status:** Phase 1 is built. You can load a CSV, Excel (.xlsx), Parquet or JSON file, ask
 > about it in plain English, and get a finding, the result table, the method, the SQL and a basic
-> check. You can also browse the tables of a SQLite or PostgreSQL database (read-only). Analysis,
-> cleaning, statistics and models are not built yet.
+> check. You can also ask about one table of a SQLite database, and browse the tables of a
+> PostgreSQL database (both read-only). Analysis, cleaning, statistics and models are not built
+> yet.
 
 ## Response format
 
@@ -34,7 +35,8 @@ OpenRouter (free models only) are options.
 
 **What leaves your machine** when you ask a question: the question, the column names, types, row
 count and null rates, your last three questions with their SQL, and up to 50 result rows. Loading a
-file or browsing a database sends nothing. Free provider tiers have low rate limits; when the
+file or browsing a database sends nothing. Questions about a SQLite table send the same things;
+the database path, its file name and the table name are not sent. Free provider tiers have low rate limits; when the
 finding model is over its limit, the result is still shown without a worded finding.
 
 ## Repository layout

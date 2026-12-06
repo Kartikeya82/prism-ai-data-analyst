@@ -6,7 +6,7 @@ from backend.data.schema import DatasetSchema
 
 
 class OrchestrationState(TypedDict, total=False):
-    dataset_id: str  # never sent to a model
+    source: dict  # {"dataset_id"} or {"database", "table"}; never sent to a model
     dataset_schema: DatasetSchema
     question: str
     conversation_history: list[dict]  # [{"question": str, "sql": str}]

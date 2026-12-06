@@ -3,11 +3,15 @@ import { postJson } from '../api'
 import type { Answer } from './AnswerView'
 import { ChatShell, UserBubble, ReplyBubble } from './ChatShell'
 import { ErrorCard } from './ErrorCard'
+import type { Dataset } from './FileUpload'
 
 type Turn = { question: string; finding?: string; error?: string }
 
-// The real conversation about one loaded file. It is remounted when another file is loaded.
-export function LiveChat({ datasetId, onAnswer }: { datasetId?: string; onAnswer: (answer: Answer) => void }) {
+// The real conversation about one loaded file or database table. It is remounted when that changes.
+export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (answer: Answer) => void }) {
+  const database = dataset?.database
+  const about = database ? 'this table' : 'your file'
+  const source = database ? `Answering from the table ${database.table} in ${database.name} (SQLite, read-only)` : dataset && `Answering from the file ${dataset.name}`
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -21,13 +25,14 @@ export function LiveChat({ datasetId, onAnswer }: { datasetId?: string; onAnswer
   const send = async (event: FormEvent) => {
     event.preventDefault()
     const question = text.trim()
-    if (!question || busy || !datasetId) return
+    if (!question || busy || !dataset) return
     setBusy(true)
     setText('')
     setTurns((before) => [...before, { question }])
     const settle = (turn: Turn) => setTurns((before) => [...before.slice(0, -1), turn])
     try {
-      session.current ??= (await postJson('/sessions', { dataset_id: datasetId })).session_id as string
+      const body = database ? { database: database.path, table: database.table } : { dataset_id: dataset.dataset_id }
+      session.current ??= (await postJson('/sessions', body)).session_id as string
       const response = await postJson(`/sessions/${session.current}/message`, { message: question })
       settle({ question, finding: response.finding })
       onAnswer({ ...response, question })
@@ -50,13 +55,14 @@ export function LiveChat({ datasetId, onAnswer }: { datasetId?: string; onAnswer
 
   return (
     <ChatShell
+      source={source}
       onSubmit={send}
-      input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !datasetId, readOnly: busy, maxLength: 2000, placeholder: 'Ask about your file' }}
-      note={datasetId ? 'Your question, the column names and up to 50 result rows go to the model provider set in .env.' : 'Load a file first.'}
+      input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
+      note={dataset ? 'Your question, the column names and up to 50 result rows go to the model provider set in .env.' : 'Load a file first.'}
       action={busy ? 'Asking…' : 'Ask'}
-      blocked={!datasetId || busy || !text.trim()}
+      blocked={!dataset || busy || !text.trim()}
     >
-      {turns.length === 0 && <p className="leading-relaxed text-muted">{datasetId ? 'Ask a question about your file, for example a total by group.' : 'Load a file, then ask about it here.'}</p>}
+      {turns.length === 0 && <p className="leading-relaxed text-muted">{dataset ? `Ask a question about ${about}, for example a total by group.` : 'Load a file, then ask about it here.'}</p>}
       <div aria-live="polite" className="grid gap-4">
         {turns.map((turn, i) => (
           <div key={i}>
