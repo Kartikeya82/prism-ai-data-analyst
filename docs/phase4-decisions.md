@@ -27,3 +27,14 @@ plan and is not built.
   can decide whether that needs a visible badge.
 - Tests never write to `.prism` (`tests/conftest.py` switches logging off); `tests/test_tracking.py`
   reads the runs back.
+
+## Week 18: comparing runs
+
+- `GET /runs` (newest first, with badges from the run's tags and the number of runs not saved) and
+  `GET /runs/compare?ids=a,b[,c]` (two or three runs; the metrics that differ are listed).
+  `backend/api/runs.py`; read only.
+- Badges: "Validated" (or "Check: warn/fail"), "Method: <name>", "Planned by rules / a model".
+- The header has a Runs button. It shows "N not saved" when the logger failed N times since the
+  backend started (the count is per process and resets on a restart). The list reloads each time the
+  menu opens.
+- The plan's raw footage item is yours to record; no code.

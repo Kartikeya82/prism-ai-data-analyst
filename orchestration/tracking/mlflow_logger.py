@@ -22,6 +22,7 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 STORE = sqlite.STORE / "mlflow"
 ENABLED = True
+FAILED = 0  # runs that could not be saved since the backend started
 EXPERIMENT = "prism"
 MAX_CORRELATIONS = 20
 MAX_PLOTS = 6  # each PNG takes about 3 seconds, so a full EDA keeps its first few
@@ -39,6 +40,8 @@ def _safely(final: dict) -> None:
     try:
         record(final)
     except Exception:  # noqa: BLE001 - tracking must never break an answer
+        global FAILED
+        FAILED += 1
         log.warning("MLflow logging failed", exc_info=True)
 
 

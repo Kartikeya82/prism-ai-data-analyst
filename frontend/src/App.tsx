@@ -3,6 +3,7 @@ import { Logo } from './components/Logo'
 import { ModelMenu } from './components/ModelMenu'
 import { Opening } from './components/Opening'
 import { Panels } from './components/Panels'
+import { RunsMenu } from './components/RunsMenu'
 import { ThemeSwitch } from './components/ThemeSwitch'
 import { useTheme } from './theme'
 
@@ -34,6 +35,7 @@ export default function App() {
         </h1>
         <p className="hidden text-sm text-muted sm:block">Ask your data, check every answer.</p>
         <div className="ml-auto flex items-center gap-3">
+          <RunsMenu />
           <ModelMenu />
           <ThemeSwitch dark={dark} onToggle={toggle} />
         </div>

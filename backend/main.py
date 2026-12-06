@@ -11,6 +11,7 @@ from backend.api.datasets import router as datasets_router
 from backend.api.health import router as health_router
 from backend.api.models import router as models_router
 from backend.api.reports import router as reports_router
+from backend.api.runs import router as runs_router
 from backend.api.sessions import router as sessions_router
 
 # The Vite dev and preview servers, under both spellings.
@@ -40,3 +41,4 @@ app.include_router(sessions_router)
 app.include_router(reports_router)
 app.include_router(chats_router)
 app.include_router(models_router)
+app.include_router(runs_router)
