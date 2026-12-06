@@ -20,17 +20,32 @@ SQL_TOOL = {
 }
 
 
-@pytest.mark.parametrize("tier", ["light", "reasoning"])
-def test_tier_returns_tool_call(tier):
+def _needs_key(tier):
     _, _, key_env = provider_for(tier)
     if not os.getenv(key_env):
         pytest.skip(f"{key_env} not set")
+
+
+def test_tier2_returns_tool_call():
+    """Only the tool-selection tier calls tools."""
+    _needs_key("light")
     result = complete(
-        [{"role": "user", "content": "show me total revenue by region"}], [SQL_TOOL], tier
+        [{"role": "user", "content": "show me total revenue by region"}], [SQL_TOOL], "light"
     )
     call = result["tool_calls"][0]
     assert call["name"] == "run_sql_query"
     assert "query" in call["arguments"]
+
+
+def test_tier3_writes_a_sentence():
+    """The explanation tier gets no tools, so a model without tool calling (Phi-4) can serve it."""
+    _needs_key("reasoning")
+    result = complete(
+        [{"role": "user", "content": "In one short sentence: West has revenue 10 and East 5."}],
+        [],
+        "reasoning",
+    )
+    assert (result["content"] or "").strip() and result["tool_calls"] == []
 
 
 @pytest.mark.parametrize(
