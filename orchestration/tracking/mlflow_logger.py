@@ -24,6 +24,7 @@ STORE = sqlite.STORE / "mlflow"
 ENABLED = True
 FAILED = 0  # runs that could not be saved since the backend started
 EXPERIMENT = "prism"
+STREAM_EXPERIMENT = "prism-stream"
 MAX_CORRELATIONS = 20
 MAX_PLOTS = 6  # each PNG takes about 3 seconds, so a full EDA keeps its first few
 log = logging.getLogger("prism.tracking")
@@ -125,6 +126,36 @@ def uri(store: Path) -> str:
     return f"sqlite:///{(Path(store) / 'mlflow.db').resolve().as_posix()}"
 
 
+def _experiment(client, store: Path, name: str) -> str:
+    found = client.get_experiment_by_name(name)
+    if found:
+        return found.experiment_id
+    return client.create_experiment(name, (store / "artifacts").resolve().as_uri())
+
+
+def record_batch(line: dict, store: Path | None = None) -> str:
+    """One micro-batch of the stream, as a run in its own experiment."""
+    from mlflow import MlflowClient
+
+    store = Path(store or STORE)
+    store.mkdir(parents=True, exist_ok=True)
+    client = MlflowClient(tracking_uri=uri(store))
+    run = client.create_run(
+        _experiment(client, store, STREAM_EXPERIMENT),
+        tags={
+            "prism.batch_id": str(line["batch_id"]),
+            "prism.schema_drift": str(line["schema_drift"]).lower(),
+            "prism.new_fields": ",".join(line["new_fields"]),
+        },
+    )
+    run_id = run.info.run_id
+    client.log_metric(run_id, "row_count", float(line["rows"]))
+    if line.get("latency_s") is not None:
+        client.log_metric(run_id, "latency_s", float(line["latency_s"]))
+    client.set_terminated(run_id)
+    return run_id
+
+
 def record(final: dict, store: Path | None = None) -> str:
     """Write one run, with its plots, and return its id."""
     from mlflow import MlflowClient
@@ -133,12 +164,7 @@ def record(final: dict, store: Path | None = None) -> str:
     store = Path(store or STORE)
     store.mkdir(parents=True, exist_ok=True)
     client = MlflowClient(tracking_uri=uri(store))
-    found = client.get_experiment_by_name(EXPERIMENT)
-    experiment = (
-        found.experiment_id
-        if found
-        else client.create_experiment(EXPERIMENT, (store / "artifacts").resolve().as_uri())
-    )
+    experiment = _experiment(client, store, EXPERIMENT)
     run = client.create_run(experiment, tags={f"prism.{k}": v for k, v in tags.items()})
     run_id = run.info.run_id
     for name, value in params.items():

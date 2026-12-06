@@ -57,11 +57,34 @@ finding model is over its limit, the result is still shown without a worded find
 |---|---|---|---|
 | Before writing code | 1-2 days | Interfaces, demo data, test fixtures, CI | Complete |
 | 1. Foundation | 1-5 | Upload data, ask a question, get a validated SQL result | Complete |
-| 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Not started |
-| 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Not started |
-| 4. Polish | 17-19 | Reports, demos, technical write-up | Not started |
+| 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Complete |
+| 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Complete |
+| 4. Tracking, live data, streaming | 17-23 | MLflow runs, watched folders, API polling, Kafka and Spark | Complete |
+| 5. Polish and final video | 24-27 | Reports, demos, write-up, film | Not started |
 
-The full week-by-week plan is in `Implementation Plan AI Data Analyst.pdf`.
+The plan is `Implementation Plan v2 Restructured Phase Order.pdf` (it replaced the first plan's
+phase order; Phases 1 to 3 are the same). Decisions are in `docs/`.
+
+## Tracking and live data
+
+- **MLflow.** Every answer is recorded as a run in `.prism/mlflow`. View them in Prism (the Runs
+  button compares runs) or in MLflow's own page:
+  `mlflow ui --backend-store-uri sqlite:///<repo>/.prism/mlflow/mlflow.db` (http://localhost:5000).
+- **Watched folder.** In the workspace, Live sources, name a folder: CSV, Parquet and JSON files
+  that land in it are loaded, and column changes are shown.
+- **API polling.** Live sources, give a JSON address and an interval. Prism makes a plain GET to
+  that one address and keeps the data on this computer.
+- **Kafka stream.** Needs Docker. From the repository root:
+
+  ```bash
+  docker compose up -d --wait kafka
+  docker compose --profile stream up -d consumer       # Spark: 10-second batches into a Delta table
+  python -m streaming.kafka_producer --kind sensor --rate 5 --drift-after 200
+  ```
+
+  The Live stream panel shows the batches as they arrive; "Ask about this stream" turns the Delta
+  table into a dataset. Stop with `docker compose --profile stream down`. The end-to-end test is
+  `pytest -m integration`.
 
 ## Requirements
 

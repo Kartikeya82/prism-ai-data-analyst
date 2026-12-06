@@ -44,12 +44,12 @@ const PHASES = [
   { name: 'Foundation', weeks: 5, when: 'Weeks 1 to 5', goal: '“show me total revenue by region”', status: 'Built: load a file, ask about it, and get the finding, table, method, query and a basic check.' },
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Built: clean the data with your approval, test hypotheses, fit regressions, compare models and see which columns mattered.' },
-  { name: 'Tracking, live data and streaming', weeks: 7, when: 'Weeks 17 to 23', goal: 'MLflow runs, watched folders, live APIs and Kafka', status: 'In progress: every answer is already recorded as an MLflow run.' },
+  { name: 'Tracking, live data and streaming', weeks: 7, when: 'Weeks 17 to 23', goal: 'MLflow runs, watched folders, live APIs and Kafka', status: 'Built: every answer is an MLflow run you can compare, new files and API data arrive by themselves, and a Kafka stream is summarised live.' },
   { name: 'Polish and final video', weeks: 4, when: 'Weeks 24 to 27', goal: 'Reports, demos, the write-up and a film', status: 'Not started' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 17
+const WEEKS_BUILT = 23
 
 function Split({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -206,7 +206,7 @@ export default function Landing() {
       </main>
 
       <footer className={`${wrap} border-t border-line py-10 text-sm text-muted`}>
-        Prism. Phase 4 of 5 in progress. Example figures come from a synthetic demo file.
+        Prism. Phase 4 of 5 built. Example figures come from a synthetic demo file.
       </footer>
     </div>
   )

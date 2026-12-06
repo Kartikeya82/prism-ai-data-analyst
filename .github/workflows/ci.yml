@@ -1,5 +1,7 @@
 name: CI
-on: push
+on:
+  push:
+  workflow_dispatch:
 jobs:
   frontend:
     runs-on: ubuntu-latest
@@ -26,3 +28,15 @@ jobs:
         env:
           SKIP: eslint
       - run: pytest tests/ -rxXs
+  stream:
+    # Kafka, Spark and Delta in Docker. Run by hand from the Actions tab.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: docker compose --profile stream build consumer
+      - run: pytest -m integration tests/integration -rxXs

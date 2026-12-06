@@ -109,10 +109,7 @@ const DETAILS: Phase[] = [
         "API polling",
         "A JSON endpoint is read on a schedule, and column changes raise an alert.",
       ],
-      [
-        "Kafka producer",
-        "A local Kafka with a simulated stream of events.",
-      ],
+      ["Kafka producer", "A local Kafka with a simulated stream of events."],
       [
         "Streaming consumer",
         "Spark reads the stream in ten-second batches and writes a Delta table.",

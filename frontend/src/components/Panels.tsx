@@ -10,6 +10,7 @@ import type { Dataset } from './FileUpload'
 import { LiveChat, sessionOf } from './LiveChat'
 import { Preview } from './Preview'
 import { SourcesPanel } from './SourcesPanel'
+import { StreamPanel } from './StreamPanel'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
@@ -94,6 +95,7 @@ export function Panels({ live = false }: { live?: boolean }) {
       {!live && <Preview />}
       {live ? <ChatHistory chats={summaries} activeId={activeId} query={query} onQuery={setQuery} onSelect={select} onDelete={remove}>
           <SourcesPanel onOpen={start} />
+          <StreamPanel onOpen={start} />
         </ChatHistory> : <DataRail dataset={null} />}
     </div>
   )

@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+# The end-to-end stream test needs Docker: run it with  pytest -m integration
+addopts = "-m 'not integration'"
+markers = ["integration: needs Docker (Kafka and Spark)"]
 
 [tool.black]
 line-length = 100

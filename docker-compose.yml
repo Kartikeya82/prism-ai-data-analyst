@@ -40,9 +40,9 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BOOTSTRAP: kafka:29092
-      TOPIC: prism-events
+      TOPIC: ${STREAM_TOPIC:-prism-events}
       KIND: ${STREAM_KIND:-sensor}
       BATCH_SECONDS: ${BATCH_SECONDS:-10}
       DATA_DIR: /data
     volumes:
-      - ./.prism/stream:/data
+      - ${STREAM_DIR:-./.prism/stream}:/data

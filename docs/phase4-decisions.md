@@ -106,3 +106,24 @@ plan and is not built.
   the producer. Checked: 30 events with drift after 15, then 100 live events at 5 a second gave
   batches of 30 (drift flagged), 11, 50 and 39 rows, and 130 rows in the Delta table, read from the
   host with `deltalake`.
+
+## Week 23: live panel, MLflow per batch, end-to-end test
+
+- `backend/data/stream.py`, `backend/api/stream.py`: `GET /stream/summary` (recent batches, totals,
+  seconds since the last batch, `running`, drift and the new field names) and `POST /stream/snapshot`
+  (reads the Delta table with `deltalake`, no Java, newest 200,000 rows, makes a dataset).
+- Each batch the consumer logs is recorded as a run in the experiment `prism-stream` (metrics
+  `row_count`, `latency_s`; tags `prism.batch_id`, `prism.schema_drift`, `prism.new_fields`). The
+  backend does it, on a 5-second loop started in `lifespan`, not Spark: one writer for the MLflow
+  store. The count already logged is kept in `.prism/stream/logged.txt`, so a restart logs nothing
+  twice.
+- UI: "Live stream" in the left rail: a live badge, rows, batches, latency, a line of rows per
+  batch, a drift notice naming the new fields, and "Ask about this stream". Updates by polling every
+  5 seconds (no WebSockets).
+- `tests/integration/test_stream_e2e.py` (marker `integration`, left out of the default run): real
+  Kafka and Spark containers, a throwaway topic and data folder; 40 events with drift after 25 ->
+  `/stream/summary` shows 40 rows and the `firmware` drift -> 40 rows across the MLflow batch runs
+  -> a snapshot of 40 rows. Passed on Windows with Docker Desktop in 27 seconds (image already
+  built). CI runs it only by hand (`workflow_dispatch`, job `stream`).
+- Checked in the browser against the real backend with a running stream; the data from those runs
+  was removed afterwards.
