@@ -17,7 +17,7 @@ file and will be slow near the 200 MB upload limit.
 ## 2. The model writes one sentence, and nothing else in the answer
 
 Tool selection (Tier 2) produces a single SELECT statement. The explanation model (Tier 3) words the
-finding from the question, the SQL and up to 50 result rows. The table comes straight from the
+finding from the question, the SQL and up to 20 result rows. The table comes straight from the
 query, and the method citation and validation note are fixed text. If the finding model fails, the
 result is still shown and the answer says why there is no summary.
 

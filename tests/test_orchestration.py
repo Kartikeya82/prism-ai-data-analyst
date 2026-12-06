@@ -84,12 +84,12 @@ def test_models_never_see_the_dataset_id_or_path(model, session, tmp_path):
     assert [tier for tier, _, _ in model.calls] == ["light", "reasoning"]
 
 
-def test_at_most_50_rows_reach_the_model(model, session):
+def test_at_most_20_rows_reach_the_model(model, session):
     model.sql = "SELECT * FROM data"
     result = ask(session).json()["result"]
     assert result["row_count"] == 50000 and len(result["rows"]) == 1000
     payload = json.loads(model.calls[1][1][1]["content"])
-    assert payload["rows_sent"] == len(payload["rows"]) == 50
+    assert payload["rows_sent"] == len(payload["rows"]) == 20
 
 
 @pytest.mark.parametrize("sql", ["DROP TABLE data", "SELECT nope FROM data", "SELEC"])
@@ -221,7 +221,8 @@ def test_every_analysis_is_reachable(model, session, tool, arguments):
     assert validate_response(body) == []
     assert body["validation"] == "pass" and body["result"]["row_count"] > 0
     assert body["tool"] == tool and "import pandas" in body["code"]
-    assert [tier for tier, _, _ in model.calls] == ["light", "reasoning"]
+    assert [tier for tier, _, _ in model.calls] == ["light"]  # the finding is written by rule
+    assert body["finding_by_rule"] is True and body["finding_by_model"] is False
 
 
 @pytest.mark.parametrize(
@@ -262,9 +263,9 @@ def test_history_names_the_tool(model, session):
 
 
 def test_distribution_of_revenue(model, session):
-    model.tool = ("analyse_distribution", {"column": "revenue"})
-
     body = ask(session, "show me the distribution of revenue").json()
+
+    assert model.calls == []  # a fixed meaning: routed by rule, finding written by rule
 
     assert validate_response(body) == [] and body["validation"] == "pass"
     assert [chart["kind"] for chart in body["charts"]] == ["histogram", "box"]
@@ -274,7 +275,6 @@ def test_distribution_of_revenue(model, session):
     assert sum(histogram["data"][0]["y"]) == 50000
     assert "charts" in body["validation_note"]
     assert len(json.dumps(body)) < 150_000
-    assert "figure" not in json.dumps(model.calls[1][1])  # charts never go to the model
 
 
 def test_why_this_method_is_answered_from_the_last_answer_without_the_model(model, session):

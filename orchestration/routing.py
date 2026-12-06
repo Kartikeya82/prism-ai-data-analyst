@@ -1,0 +1,73 @@
+"""Questions with one fixed meaning go straight to their tool, without a model call.
+
+The whole question must match a pattern, and any column named must be one of the table's own
+columns with the right type. Anything else (a filter, "by", "top", a follow-up) goes to the model.
+"""
+
+import re
+
+NOUN = r"(?:this |the |my )?(?:dataset|data|file|table)"
+ROUTES = [
+    (
+        "run_full_eda",
+        rf"(?:(?:please )?(?:perform|run|do|give me|show me) )?(?:a |an )?(?:full |complete )?"
+        rf"(?:eda|exploratory data analysis)(?: (?:on|of|for) {NOUN})?",
+    ),
+    (
+        "describe_dataset",
+        rf"(?:describe|summari[sz]e) {NOUN}|(?:show )?(?:me )?(?:the )?summary statistics(?: (?:of|for) {NOUN})?",
+    ),
+    (
+        "compute_correlation_matrix",
+        r"(?:what|which) columns are (?:most |highly )?correlated|(?:show )?(?:the )?correlation matrix",
+    ),
+    (
+        "detect_outliers",
+        rf"(?:find |detect |show )?(?:me )?(?:any |the )?outliers(?: (?:in|of) {NOUN})?",
+    ),
+]
+ONE_COLUMN = [
+    ("analyse_distribution", r"(?:show me |what is )?(?:the )?distribution of (.+)", "numeric"),
+    (
+        "detect_outliers",
+        r"(?:find |detect |show )?(?:me )?(?:any |the )?outliers in (.+)",
+        "numeric",
+    ),
+    (
+        "analyse_categorical",
+        r"(?:show |give )?(?:me )?(?:the )?(?:value )?counts of (.+)",
+        "categorical",
+    ),
+]
+TWO_COLUMNS = r"(?:show |what is )?(?:the )?correlation (?:between|of) (.+?) and (.+)"
+
+
+def _column(text: str, schema: dict, kinds: tuple) -> str | None:
+    wanted = re.sub(r"[\s_]+", " ", text.strip().lower())
+    found = [
+        c["name"]
+        for c in schema["columns"]
+        if re.sub(r"[\s_]+", " ", c["name"].lower()) == wanted and c["type"] in kinds
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+def route(question: str, schema: dict) -> tuple[str, dict] | None:
+    text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
+    for tool, pattern in ROUTES:
+        if re.fullmatch(pattern, text):
+            return tool, {}
+    for tool, pattern, kind in ONE_COLUMN:
+        match = re.fullmatch(pattern, text)
+        kinds = ("categorical", "boolean") if kind == "categorical" else (kind,)
+        if match and (column := _column(match[1], schema, kinds)):
+            return tool, {
+                "column" if tool != "detect_outliers" else "columns": (
+                    column if tool != "detect_outliers" else [column]
+                )
+            }
+    if match := re.fullmatch(TWO_COLUMNS, text):
+        x, y = (_column(match[i], schema, ("numeric",)) for i in (1, 2))
+        if x and y and x != y:
+            return "compute_correlation", {"x": x, "y": y}
+    return None

@@ -34,7 +34,7 @@ Models are called only through one provider interface and configured in `.env`: 
 OpenRouter (free models only) are options.
 
 **What leaves your machine** when you ask a question: the question, the column names, types, row
-count and null rates, your last three questions with their SQL, and up to 50 result rows. Loading a
+count and null rates, your last three questions with their SQL, and up to 20 result rows. Loading a
 file or browsing a database sends nothing. Questions about a SQLite table send the same things;
 the database path, its file name and the table name are not sent. Free provider tiers have low rate limits; when the
 finding model is over its limit, the result is still shown without a worded finding.

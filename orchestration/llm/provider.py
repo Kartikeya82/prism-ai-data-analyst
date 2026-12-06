@@ -1,6 +1,7 @@
 """The only place that talks to a model provider. Everything else calls complete()."""
 
 import json
+import logging
 import os
 from typing import Literal
 
@@ -8,6 +9,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 load_dotenv()
+log = logging.getLogger("prism.llm")
 
 # All three expose an OpenAI-compatible endpoint: (base URL, API key variable).
 PROVIDERS = {
@@ -46,9 +48,22 @@ def complete(messages: list, tools: list, tier: Literal["light", "reasoning"]) -
         raise MissingApiKey(f"{key_env} is not set. Add it to .env and restart the backend.")
     client = OpenAI(base_url=base_url, api_key=key, timeout=60, max_retries=2)
     extra = {"tools": tools} if tools else {}
+    # Only Groq's gpt-oss models are known to take this; low effort uses fewer reasoning tokens.
+    if base_url == PROVIDERS["groq"][0]:
+        extra["reasoning_effort"] = os.getenv("LLM_REASONING_EFFORT", "low")
     response = client.chat.completions.create(
         model=model, messages=messages, temperature=0, **extra
     )
+    usage = response.usage
+    if usage:  # tokens per call, so the daily limits can be watched
+        cached = getattr(usage.prompt_tokens_details, "cached_tokens", 0) or 0
+        log.info(
+            "%s: %s prompt (%s cached) + %s completion tokens",
+            tier,
+            usage.prompt_tokens,
+            cached,
+            usage.completion_tokens,
+        )
     message = response.choices[0].message
     return {
         "content": message.content,

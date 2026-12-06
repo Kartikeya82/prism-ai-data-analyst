@@ -117,6 +117,10 @@ pending Linux and browser checks. Decisions: `docs/phase2-decisions.md`. Not pus
 Phase 3 is not approved.
 Added at the user's request (6 Dec 2026): "why did you use that method?" is answered by rule from the
 previous answer's citation, with no model call (`orchestration/response/why.py`).
+Fewer model calls (user said "do the best practice", 6 Dec 2026, after an Opus plan): strict-pattern
+routing skips Tier 2, findings for the analysis tools and single-value SQL are written by rule,
+plans and findings are cached in memory, Groq gets low reasoning effort, 20 rows go to the model.
+Details: `docs/phase2-decisions.md`. The model remains the fallback for everything else.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

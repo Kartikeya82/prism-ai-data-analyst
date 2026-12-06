@@ -10,6 +10,7 @@ export type Answer = {
   question: string
   finding: string
   finding_by_model: boolean
+  finding_by_rule?: boolean // written by rule from the checked figures
   method_citation: string
   code: string
   validation: 'pass' | 'warn' | 'fail'
@@ -42,8 +43,8 @@ export function AnswerView({ answer }: { answer: Answer }) {
     <div ref={top} className="mb-8 border-b border-line pb-8">
       <p className="text-sm break-words text-muted">You asked: {answer.question}</p>
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
-      <h2 className={`mt-2 break-words ${answer.finding_by_model ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
-      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 50 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
+      <h2 className={`mt-2 break-words ${(answer.finding_by_model || answer.finding_by_rule) ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
+      {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 20 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
 
       {answer.sections && <ReportView sections={answer.sections} url={answer.report_url} scope={`report-${answer.question.length}`} />}
 

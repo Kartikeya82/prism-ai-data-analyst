@@ -58,7 +58,7 @@ export function LiveChat({ dataset, onAnswer }: { dataset?: Dataset; onAnswer: (
       source={source}
       onSubmit={send}
       input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
-      note={dataset ? 'Your question, the column names and up to 50 rows of the result go to the model provider set in .env.' : 'Load a file first.'}
+      note={dataset ? 'Your question, the column names and up to 20 rows of the result go to the model provider set in .env.' : 'Load a file first.'}
       action={busy ? 'Asking…' : 'Ask'}
       blocked={!dataset || busy || !text.trim()}
     >

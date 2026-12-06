@@ -3,9 +3,11 @@
 The model chooses a query (Tier 2) and words the finding (Tier 3). Everything else is deterministic.
 """
 
+import hashlib
 import json
 import os
 import re
+from collections import OrderedDict
 
 import duckdb
 import openai
@@ -14,8 +16,9 @@ from langgraph.graph import END, START, StateGraph
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.data.schema import DatasetSchema
 from backend.execution.sandbox import ExecutionError
-from orchestration.llm.provider import MissingApiKey, complete
-from orchestration.response import views
+from orchestration.llm.provider import MissingApiKey, complete, provider_for
+from orchestration.response import findings, views
+from orchestration.routing import route
 from orchestration.state import OrchestrationState
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.registry import TOOLS
@@ -29,7 +32,7 @@ os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 SCHEMA_LIMIT = 2000
 HISTORY_TURNS = 3
-ROWS_TO_MODEL = 50
+ROWS_TO_MODEL = 20
 CELL_LIMIT = 200
 FINDING_LIMIT = 400
 
@@ -101,7 +104,56 @@ def intent_node(state: OrchestrationState) -> dict:
     return {"intent": {"outlier_method": method}}
 
 
+PLANS = OrderedDict()  # (question, schema, history, models) -> (tool, arguments); never the results
+PLAN_CACHE_SIZE = 256
+FINDINGS = OrderedDict()  # the exact text sent to the model -> its sentence
+
+
+FOLLOW_UP = re.compile(
+    r"\b(it|its|that|those|them|these|this|same|instead|also|previous|last|again|and|then|now|too|more)\b",
+    re.IGNORECASE,
+)
+
+
+def _self_contained(state: OrchestrationState) -> bool:
+    """Names a column and refers to nothing before it, so earlier turns cannot change the plan."""
+    text = re.sub(r"[\s_]+", " ", state["question"].lower())
+    named = any(
+        re.sub(r"[\s_]+", " ", c["name"].lower()) in text
+        for c in state["dataset_schema"]["columns"]
+    )
+    return named and not FOLLOW_UP.search(state["question"])
+
+
+def _plan_key(state: OrchestrationState) -> tuple:
+    history = (
+        ()
+        if _self_contained(state)
+        else tuple(
+            (t["tool"], json.dumps(t["arguments"], sort_keys=True))
+            for t in state.get("conversation_history", [])[-HISTORY_TURNS:]
+        )
+    )
+    schema = hashlib.sha256(schema_prompt(state["dataset_schema"], 10**9).encode()).hexdigest()
+    question = " ".join(state["question"].lower().split())
+    return question, schema, history, provider_for("light"), tuple(TOOL_SPECS)
+
+
 def plan_node(state: OrchestrationState) -> dict:
+    name, arguments = _choose(state)
+    if name in ("detect_outliers", "run_full_eda"):
+        arguments = {**arguments, "method": state["intent"]["outlier_method"]}
+    return {"current_plan": {"tool": name, "arguments": arguments}}
+
+
+def _choose(state: OrchestrationState) -> tuple[str, dict]:
+    if routed := route(state["question"], state["dataset_schema"]):
+        return routed
+    key = _plan_key(state)
+    if key in PLANS:
+        PLANS.move_to_end(key)
+        name, arguments = PLANS[key]
+        return name, dict(arguments)
     messages = [
         {"role": "system", "content": PLANNER_PROMPT + schema_prompt(state["dataset_schema"])}
     ]
@@ -122,9 +174,10 @@ def plan_node(state: OrchestrationState) -> dict:
         raise NoQuery
     name = calls[0]["name"]
     arguments = _arguments(TOOL_SPECS[name], calls[0]["arguments"])
-    if name in ("detect_outliers", "run_full_eda"):
-        arguments["method"] = state["intent"]["outlier_method"]
-    return {"current_plan": {"tool": name, "arguments": arguments}}
+    PLANS[key] = (name, dict(arguments))
+    if len(PLANS) > PLAN_CACHE_SIZE:
+        PLANS.popitem(last=False)
+    return name, arguments
 
 
 def _arguments(spec: dict, given: dict) -> dict:
@@ -198,7 +251,15 @@ def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
         {"role": "system", "content": FINDING_PROMPT},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)},
     ]
+    said = " ".join(question.lower().split())  # spacing and capitals do not change the figures
+    key = (
+        json.dumps({**payload, "question": said}, default=str),
+        FINDING_PROMPT,
+        provider_for("reasoning"),
+    )
     try:
+        if key in FINDINGS:  # the same words about the same figures, from memory
+            return FINDINGS[key], True
         text = " ".join((complete(messages, [], "reasoning")["content"] or "").split())
         reason = "it sent nothing back"
     except MissingApiKey as error:
@@ -208,7 +269,10 @@ def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
     except openai.OpenAIError:
         text, reason = "", "it could not be reached"
     if text:
-        return text[:FINDING_LIMIT], True
+        FINDINGS[key] = text[:FINDING_LIMIT]
+        if len(FINDINGS) > PLAN_CACHE_SIZE:
+            FINDINGS.popitem(last=False)
+        return FINDINGS[key], True
     fallback = (
         f"The result has {results['row_count']} rows; see the table. "
         f"The model could not write a summary ({reason})."
@@ -232,7 +296,7 @@ def explain_node(state: OrchestrationState) -> dict:
     else:
         code = f"{tool} {json.dumps(arguments)}"
         cited = f"I tried to run {tool} on {views.where(source)}; it did not run."
-    by_model = False
+    by_model = by_rule = False
     if not ran:
         thing = "query" if sql else "analysis"
         finding = f"The {thing} could not be run: {results['error']}"
@@ -240,6 +304,12 @@ def explain_node(state: OrchestrationState) -> dict:
         finding = "It ran and returned no rows."
     elif status == "fail":
         finding = "Some figures did not match the independent check, so no summary is given."
+    elif written := (
+        findings.sql_finding(results["columns"], results["rows"])
+        if sql
+        else findings.finding(tool, results["output"])
+    ):
+        finding, by_rule = written, True
     else:
         finding, by_model = _finding(state["question"], method, results)
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
@@ -250,6 +320,7 @@ def explain_node(state: OrchestrationState) -> dict:
             "arguments": arguments,
             "finding": finding,
             "finding_by_model": by_model,
+            "finding_by_rule": by_rule,
             "method_citation": cited,
             "code": code,
             "validation": status,

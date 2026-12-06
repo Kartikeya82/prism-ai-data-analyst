@@ -1,0 +1,116 @@
+"""The Finding, written by rule from a tool's verified output, so no model call is needed.
+
+Only figures that are in the output are stated. No claim of significance and no cause is given.
+"""
+
+
+def _number(value: float) -> str:
+    return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.3g}"
+
+
+def _list(names: list[str], limit: int = 3) -> str:
+    shown = ", ".join(names[:limit])
+    return f"{shown} and {len(names) - limit} more" if len(names) > limit else shown
+
+
+def _describe(output: dict) -> str:
+    return f"{output['row_count']:,} rows and {output['column_count']} columns."
+
+
+def _outliers(output: dict) -> str:
+    found = {n: c for n, c in output["columns"].items() if c["outlier_count"]}
+    method = next((c["method"] for c in output["columns"].values()), "iqr")
+    rule = "z-score" if method == "zscore" else "IQR"
+    if not found:
+        return f"No outliers by the {rule} rule in {len(output['columns'])} numeric columns."
+    most = max(found, key=lambda n: found[n]["outlier_count"])
+    total = sum(c["outlier_count"] for c in found.values())
+    return (
+        f"{total:,} outliers by the {rule} rule across {len(found)} of "
+        f"{len(output['columns'])} numeric columns; most in {most} ({found[most]['outlier_count']:,})."
+    )
+
+
+def _correlation(output: dict) -> str:
+    if output["r"] is None:
+        return f"{output['x']} and {output['y']} have no correlation to report: one has no spread."
+    return (
+        f"{output['x']} and {output['y']}: {output['method'].title()} r = {output['r']:.3f} "
+        f"over {output['n']:,} rows."
+    )
+
+
+def _matrix(output: dict) -> str:
+    pairs = [p for p in output["pairs"] if p["r"] is not None]
+    if not pairs:
+        return "No pair of numeric columns had a correlation to report."
+    top = pairs[0]
+    return (
+        f"The strongest pair is {top['x']} and {top['y']}: {output['method'].title()} r = "
+        f"{top['r']:.3f} over {top['n']:,} rows."
+    )
+
+
+def _distribution(output: dict) -> str:
+    skew = output["skewness"]
+    shape = "no spread" if skew is None else f"skewness {skew:.2f}"
+    best = output["fit"]["suggestion"]
+    fit = f"; closest fit: {best}" if best else ""
+    return f"{output['column']} (n = {output['n']:,}): {shape}{fit}."
+
+
+def _categorical(output: dict) -> str:
+    values = output["values"]
+    if not values:
+        return f"{output['column']} has no values."
+    top = values[0]
+    return (
+        f"{output['column']} has {output['cardinality']:,} distinct values over {output['n']:,} "
+        f"rows; the most common is {top['value']} ({top['percent']:.1f}%)."
+    )
+
+
+def _full(output: dict) -> str:
+    schema = output["schema"]
+    parts = [f"Dataset: {schema['row_count']:,} rows, {schema['column_count']} columns"]
+    quality = output["quality"]
+    parts.append(f"{quality['duplicate_rows']:,} duplicate rows")
+    found = {n: c for n, c in output["outliers"]["columns"].items() if c["outlier_count"]}
+    if found:
+        parts.append(f"outliers in {_list(list(found))}")
+    pairs = [p for p in (output["correlation"] or {}).get("pairs", []) if p["r"] is not None]
+    if pairs:
+        parts.append(
+            f"strongest correlation {pairs[0]['x']} and {pairs[0]['y']} (r = {pairs[0]['r']:.2f})"
+        )
+    return "; ".join(parts) + "."
+
+
+WRITERS = {
+    "describe_dataset": _describe,
+    "detect_outliers": _outliers,
+    "compute_correlation": _correlation,
+    "compute_correlation_matrix": _matrix,
+    "analyse_distribution": _distribution,
+    "analyse_categorical": _categorical,
+    "run_full_eda": _full,
+}
+
+
+def finding(tool: str, output: dict) -> str | None:
+    """The sentence, or None where the model should write it."""
+    writer = WRITERS.get(tool)
+    return writer(output) if writer else None
+
+
+def sql_finding(columns: list[str], rows: list[list]) -> str | None:
+    """A single value only; any other shape is left to the model."""
+    if len(columns) == 1 and len(rows) == 1 and rows[0][0] is not None:
+        value = rows[0][0]
+        shown = (
+            _number(value)
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            else str(value)
+        )
+        return f"{columns[0]}: {shown}."
+    return None
