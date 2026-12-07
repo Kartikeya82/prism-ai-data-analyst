@@ -8,15 +8,10 @@ export type Section = { title: string; status: 'pass' | 'warn' | 'fail'; tables:
 
 const BADGE = { pass: 'Figures checked', warn: 'Nothing to check', fail: 'Check failed' }
 
-// The full exploration, one card per section, with a link to the same report as a single file.
-export function ReportView({ sections, url, scope }: { sections: Section[]; url?: string; scope: string }) {
+// The full exploration, one card per section.
+export function ReportView({ sections, scope }: { sections: Section[]; scope: string }) {
   return (
     <div className="mt-5">
-      {url && (
-        <a href={url} download="prism-eda-report.html" className="cta inline-flex min-h-11 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold">
-          Download the report (one HTML file)
-        </a>
-      )}
       {sections.map((section, s) => (
         <section key={section.title} className="mt-6" aria-labelledby={`${scope}-section-${s}`}>
           <h3 id={`${scope}-section-${s}`} className="flex flex-wrap items-center gap-3 text-xl font-bold tracking-tight">

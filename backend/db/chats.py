@@ -38,6 +38,20 @@ def get(chat_id: str) -> dict | None:
     return json.loads(row["body"]) if row else None
 
 
+def find_answer(answer_id: str) -> tuple[dict, int] | None:
+    """The saved chat that holds this answer, and the turn it is."""
+    with _connection() as connection:
+        rows = connection.execute(
+            "SELECT body FROM chats WHERE instr(body, ?) > 0", (answer_id,)
+        ).fetchall()
+    for row in rows:
+        chat = json.loads(row["body"])
+        for number, turn in enumerate(chat["turns"]):
+            if (turn.get("answer") or {}).get("answer_id") == answer_id:
+                return chat, number
+    return None
+
+
 def delete(chat_id: str) -> None:
     with _connection() as connection:
         connection.execute("DELETE FROM chats WHERE id = ?", (chat_id,))

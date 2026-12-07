@@ -8,6 +8,7 @@ import { ReportView, type Section } from './ReportView'
 const ChartPanel = lazy(() => import('./ChartPanel'))
 
 export type Answer = {
+  answer_id?: string // absent on answers saved before reports existed
   question: string
   finding: string
   finding_by_model: boolean
@@ -50,7 +51,13 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
       <h2 className={`mt-2 break-words ${(answer.finding_by_model || answer.finding_by_rule) ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
       {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 20 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
 
-      {answer.sections && <ReportView sections={answer.sections} url={answer.report_url} scope={`report-${answer.question.length}`} />}
+      {answer.answer_id && (
+        <a href={`/chats/report/${answer.answer_id}`} download="prism-report.html" className="cta mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold">
+          Download this answer (one HTML file)
+        </a>
+      )}
+
+      {answer.sections && <ReportView sections={answer.sections} scope={`report-${answer.question.length}`} />}
 
       {answer.charts && answer.charts.length > 0 && (
         <Suspense fallback={<p className="mt-5 text-sm text-muted">Drawing the charts…</p>}>

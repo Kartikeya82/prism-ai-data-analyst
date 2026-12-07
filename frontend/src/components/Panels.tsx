@@ -14,14 +14,15 @@ import { StreamPanel } from './StreamPanel'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
-export function Panels({ live = false }: { live?: boolean }) {
+export function Panels({ live = false, wanted = null }: { live?: boolean; wanted?: { answer: string } | null }) {
   const [opened, setOpened] = useState<Record<string, Chat>>({}) // the chats worked on or opened in this visit
   const [summaries, setSummaries] = useState<Summary[]>([])
   const [query, setQuery] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const saved = useRef(new Map<string, number>()) // the `updated` of each chat as last saved
   const active = activeId ? opened[activeId] : undefined
-  const answer = lastAnswer(active)
+  const [pinned, setPinned] = useState<string | null>(null) // an earlier answer opened from the Runs panel
+  const answer = active?.turns.find((turn) => pinned && turn.answer?.answer_id === pinned)?.answer ?? lastAnswer(active)
 
   const refresh = useCallback((text: string) => listChats(text).then(setSummaries, () => {}), [])
 
@@ -53,6 +54,21 @@ export function Panels({ live = false }: { live?: boolean }) {
       setActiveId(chat.id)
     }, () => refresh(query))
   }
+  // A run picked in the header: open its chat and show that answer.
+  useEffect(() => {
+    if (!wanted) return
+    request(`/chats/answer/${wanted.answer}`).then(async ({ chat_id }: { chat_id: string }) => {
+      const chat = await getChat(chat_id)
+      setOpened((before) => {
+        if (before[chat.id]) return before
+        saved.current.set(chat.id, chat.updated)
+        return { ...before, [chat.id]: chat }
+      })
+      setActiveId(chat.id)
+      setPinned(wanted.answer)
+    }, () => {})
+  }, [wanted])
+
   const start = (dataset: Dataset) => {
     const chat: Chat = { id: crypto.randomUUID(), dataset, turns: [], updated: Date.now() }
     setOpened((before) => ({ ...before, [chat.id]: chat }))
@@ -63,8 +79,10 @@ export function Panels({ live = false }: { live?: boolean }) {
     setOpened((before) => Object.fromEntries(Object.entries(before).filter(([key]) => key !== id)))
     if (id === activeId) setActiveId(null)
   }
-  const update = (id: string, change: (before: Turn[]) => Turn[]) =>
+  const update = (id: string, change: (before: Turn[]) => Turn[]) => {
+    setPinned(null) // a new question brings the newest answer back
     setOpened((before) => (before[id] ? { ...before, [id]: { ...before[id], turns: change(before[id].turns), updated: Date.now() } } : before))
+  }
 
   // Applies the ticked cleaning steps. The cleaned version replaces the chat's data from then on.
   const applyCleaning = async (chat: Chat, planId: string, approved: string[]) => {
@@ -74,6 +92,7 @@ export function Panels({ live = false }: { live?: boolean }) {
     const response = await postJson(`/sessions/${session}/cleaning/${planId}`, { approved })
     const { dataset_id, name, schema } = response.dataset
     const preview = await request(`/datasets/${dataset_id}/preview`)
+    setPinned(null)
     setOpened((before) => ({
       ...before,
       [chat.id]: { ...before[chat.id], dataset: { dataset_id, name, schema, preview }, turns: [...before[chat.id].turns, { question, finding: response.finding, answer: { ...response, question } }], updated: Date.now() },

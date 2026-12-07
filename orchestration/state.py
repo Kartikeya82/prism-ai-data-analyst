@@ -9,6 +9,7 @@ class OrchestrationState(TypedDict, total=False):
     source: dict  # {"dataset_id"} or {"database", "table"}; never sent to a model
     dataset_schema: DatasetSchema
     question: str
+    answer_id: str  # recorded on the MLflow run, so a run can reopen its answer
     conversation_history: list[dict]  # [{"question": str, "tool": str, "arguments": dict}]
     intent: dict  # {"outlier_method": "iqr" | "zscore"}
     current_plan: dict  # {"tool": str, "arguments": dict}

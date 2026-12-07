@@ -10,13 +10,14 @@ const when = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'short
 const number = (value: number | undefined) => (value === undefined ? '–' : Number.isInteger(value) ? String(value) : value.toPrecision(4))
 
 // Every answer is recorded as an MLflow run; this lists them and sets two or three side by side.
-export function RunsMenu() {
+export function RunsMenu({ onOpen }: { onOpen: (answerId: string) => void }) {
   const [open, setOpen] = useState(false)
   const [runs, setRuns] = useState<Run[] | null>(null)
   const [notSaved, setNotSaved] = useState(0)
   const [picked, setPicked] = useState<string[]>([])
   const [compared, setCompared] = useState<Compared | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [kept, setKept] = useState<{ run: string; finding: string; method_citation: string; validation_note: string } | null>(null)
   const root = useRef<HTMLDivElement>(null)
 
   const load = useCallback(
@@ -50,6 +51,25 @@ export function RunsMenu() {
     setCompared(null)
     setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id].slice(-MAX))
   }
+  // Reopens the run's answer in its chat. If the chat is gone, shows what the run itself kept.
+  const reopen = async (run: Run) => {
+    setError(null)
+    setKept(null)
+    try {
+      if (run.tags.answer_id) {
+        await request(`/chats/answer/${run.tags.answer_id}`)
+        onOpen(run.tags.answer_id)
+        return setOpen(false)
+      }
+    } catch (failure) {
+      if ((failure as { status?: number }).status !== 404) return setError((failure as Error).message)
+    }
+    try {
+      setKept({ run: run.id, ...(await request(`/runs/${run.id}/answer`)) })
+    } catch (failure) {
+      setError((failure as Error).message)
+    }
+  }
   const compare = async () => {
     setError(null)
     try {
@@ -79,7 +99,7 @@ export function RunsMenu() {
       {open && (
         <div role="dialog" aria-label="Recorded runs" className="absolute right-0 z-30 mt-2 max-h-[80dvh] w-[min(46rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-card p-5 text-left text-sm shadow-xl">
           <h2 className="text-lg font-semibold">Recorded runs</h2>
-          <p className="mt-1 text-muted">Every answer is saved as a run with its method, check and plots, on this computer only. Pick two or three to set them side by side.</p>
+          <p className="mt-1 text-muted">Every answer is saved as a run with its method, check and plots, on this computer only. Open one to see its answer again, or pick two or three to compare.</p>
           {notSaved > 0 && (
             <p role="alert" className="mt-3 rounded-lg border border-accent p-3">
               {notSaved} {notSaved === 1 ? 'run was' : 'runs were'} not saved since the backend started. The answers themselves were not affected; the backend log says why.
@@ -106,6 +126,17 @@ export function RunsMenu() {
                       </span>
                     </span>
                   </label>
+                  <button type="button" onClick={() => reopen(run)} className="mt-1 min-h-11 cursor-pointer px-3 text-sm font-semibold text-accent hover:underline">
+                    Open this answer
+                  </button>
+                  {kept?.run === run.id && (
+                    <div className="rounded-lg border border-line p-3">
+                      <p className="font-semibold">{kept.finding}</p>
+                      <p className="mt-2 text-muted">{kept.method_citation}</p>
+                      <p className="mt-2 text-muted">{kept.validation_note}</p>
+                      <p className="mt-2 text-xs text-muted">Its chat is not saved, so this is what the run itself kept.</p>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

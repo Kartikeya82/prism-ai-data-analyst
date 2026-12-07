@@ -12,6 +12,7 @@ export default function App() {
   // index.html sets data-opening when the visitor has just come from the landing page.
   const [opening, setOpening] = useState(() => document.documentElement.hasAttribute('data-opening'))
   const [arrived, setArrived] = useState(false)
+  const [wanted, setWanted] = useState<{ answer: string } | null>(null) // picked in the Runs panel
   const finish = useCallback(() => {
     delete document.documentElement.dataset.opening
     setOpening(false)
@@ -35,13 +36,13 @@ export default function App() {
         </h1>
         <p className="hidden text-sm text-muted sm:block">Ask your data, check every answer.</p>
         <div className="ml-auto flex items-center gap-3">
-          <RunsMenu />
+          <RunsMenu onOpen={(answer) => setWanted({ answer })} />
           <ModelMenu />
           <ThemeSwitch dark={dark} onToggle={toggle} />
         </div>
       </header>
       <main inert={opening} className="flex flex-1 flex-col lg:min-h-0">
-        <Panels live />
+        <Panels live wanted={wanted} />
       </main>
     </div>
   )

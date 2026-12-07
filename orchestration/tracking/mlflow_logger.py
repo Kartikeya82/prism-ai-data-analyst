@@ -104,6 +104,7 @@ def _fields(final: dict) -> tuple[dict, dict, dict]:
         ),
         "validation": response["validation"],
         "planned_by": plan.get("planned_by", ""),
+        "answer_id": final.get("answer_id", ""),
     }
     return params, metrics, tags
 

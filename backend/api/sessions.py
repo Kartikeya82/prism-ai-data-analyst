@@ -18,6 +18,7 @@ from orchestration.llm.provider import MissingApiKey
 from orchestration.response import views, why
 from orchestration.suggest import suggest
 from orchestration.tools import cleaning_tools, transform_tools
+from orchestration.tracking import mlflow_logger
 
 router = APIRouter(prefix="/sessions")
 SESSIONS: dict[str, dict] = {}
@@ -78,7 +79,8 @@ def message(session_id: str, request: MessageRequest):
         schema = session["schema"]
     last = session.get("last")
     if last and why.asks_why(request.message, [c["name"] for c in schema["columns"]]):
-        return why.explain(last)
+        return {**why.explain(last), "answer_id": uuid4().hex}
+    answer_id = uuid4().hex
     try:
         response = graph.run(
             {
@@ -86,6 +88,7 @@ def message(session_id: str, request: MessageRequest):
                 "dataset_schema": schema,
                 "question": request.message,
                 "conversation_history": session["history"],
+                "answer_id": answer_id,
             }
         )
     except graph.NoQuery:
@@ -110,6 +113,7 @@ def message(session_id: str, request: MessageRequest):
         ) from None
     except openai.APIError:
         raise HTTPException(502, "Could not reach the model provider.") from None
+    response["answer_id"] = answer_id
     if response.get("sections"):
         label = (
             f"the table {source['table']} in {Path(source['database']).name}"
@@ -193,6 +197,7 @@ def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
     }
     table["row_count"] = len(table["rows"])
     answer = {
+        "answer_id": uuid4().hex,
         "tool": "apply_cleaning_plan",
         "arguments": {"approved": request.approved},
         "finding": (
@@ -231,4 +236,15 @@ def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
         },
     }
     session["last"] = {**answer, "question": "Clean this dataset"}
+    # Applying steps changes the data, so it belongs in the history with the questions.
+    mlflow_logger.submit(
+        {
+            "question": f"Apply {len(applied)} step{'s' if len(applied) != 1 else ''}",
+            "answer_id": answer["answer_id"],
+            "source": {"dataset_id": new_id},
+            "dataset_schema": record["schema"],
+            "current_plan": {"planned_by": "rule"},
+            "response": answer,
+        }
+    )
     return answer

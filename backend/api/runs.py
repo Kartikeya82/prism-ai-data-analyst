@@ -1,5 +1,9 @@
 """The runs MLflow has recorded, for the comparison view. Read only."""
 
+import json
+import tempfile
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException
 
 from orchestration.tracking import mlflow_logger as tracking
@@ -56,6 +60,17 @@ def recent(limit: int = 50) -> dict:
         else []
     )
     return {"runs": [_describe(run) for run in runs], "not_saved": tracking.FAILED}
+
+
+@router.get("/{run_id}/answer")
+def stored_answer(run_id: str) -> dict:
+    """What the run itself kept of the answer: for runs whose chat has been deleted."""
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            path = _client().download_artifacts(run_id, "answer.json", folder)
+            return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - an unknown id, or a run with nothing stored
+        raise HTTPException(404, "That run kept no answer.") from None
 
 
 @router.get("/compare")

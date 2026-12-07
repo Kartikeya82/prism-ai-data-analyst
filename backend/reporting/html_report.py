@@ -13,6 +13,7 @@ h1{font-size:1.75rem;margin:0}h2{font-size:1.25rem;margin:2.5rem 0 .5rem}h3{font
 .when{color:#4b5e52;margin:.25rem 0 0}.badge{font-size:.8rem;padding:.1rem .6rem;border-radius:.4rem;margin-left:.5rem;
 background:#e1f0df;color:#12663f}.badge.fail,.badge.warn{background:#fffdf8;border:1px solid #ddd7c5;color:#14261d}
 section{background:#fffdf8;border:1px solid #ddd7c5;border-radius:.75rem;padding:1rem 1.25rem;margin-top:1rem}
+.finding{font-size:1.15rem;font-weight:600}pre{white-space:pre-wrap;background:#f9f6ee;padding:1rem;border-radius:.5rem}
 .scroll{overflow:auto;max-height:28rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{position:sticky;top:0;background:#fffdf8;text-align:left;color:#4b5e52;border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}
 td{border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}td.n{text-align:right}.chart{height:20rem;margin-top:.5rem}
@@ -30,6 +31,11 @@ for (const element of document.querySelectorAll('.chart')) {
     yaxis: {...axis, ...figure.layout.yaxis}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
     font: {color: ink, size: 12}, colorway: ['#2b6a49', '#14432f', '#528f69', '#8fb597'],
     margin: {l: 56, r: 16, t: 16, b: 48}, showlegend: false};
+  if (element.dataset.kind === 'clusters') {  // told apart by shape as well as shade, with a key
+    const shapes = ['circle', 'diamond', 'square', 'cross', 'triangle-up', 'x', 'star', 'hexagon'];
+    figure.data.forEach((trace, i) => { trace.marker = {...trace.marker, size: 6, symbol: shapes[i % shapes.length]}; });
+    layout.showlegend = true;
+  }
   Plotly.newPlot(element, figure.data, layout, {showSendToCloud: false, displaylogo: false, responsive: true});
 }
 """
@@ -69,13 +75,27 @@ def _table(table: dict) -> str:
     return f'{title}<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
 
 
-def render_html(title: str, subtitle: str, sections: list[dict]) -> str:
-    """`sections`: [{title, status, tables, charts}]. Every piece of text is escaped."""
+RECOMPUTED = "Every figure was recomputed with pandas or scipy."
+
+
+def render_html(
+    title: str,
+    subtitle: str,
+    sections: list[dict],
+    note: str = RECOMPUTED,
+    before: str = "",
+    after: str = "",
+) -> str:
+    """`sections`: [{title, status, tables, charts}], with an optional `label` for the badge. Every
+    piece of text is escaped; `before` and `after` are HTML already built from escaped text."""
     figures, body = [], []
     for section in sections:
-        label = {"pass": "figures checked", "warn": "nothing to check", "fail": "check failed"}[
-            section["status"]
-        ]
+        label = (
+            section.get("label")
+            or {"pass": "figures checked", "warn": "nothing to check", "fail": "check failed"}[
+                section["status"]
+            ]
+        )
         parts = [
             f'<h2>{_escape(section["title"])}<span class="badge {section["status"]}">{label}</span></h2>'
         ]
@@ -86,7 +106,7 @@ def render_html(title: str, subtitle: str, sections: list[dict]) -> str:
             )
             parts.append(
                 f'<h3>{_escape(chart["title"])}</h3>'
-                f'<div class="chart" data-figure="fig{len(figures) - 1}" role="img" aria-label="{_escape(chart["title"])}"></div>'
+                f'<div class="chart" data-figure="fig{len(figures) - 1}" data-kind="{_escape(chart.get("kind", ""))}" role="img" aria-label="{_escape(chart["title"])}"></div>'
             )
         body.append("<section>" + "".join(parts) + "</section>")
     return (
@@ -94,9 +114,55 @@ def render_html(title: str, subtitle: str, sections: list[dict]) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{_escape(title)}</title><style>{STYLE}</style></head><body><main>"
         f'<h1>{_escape(title)}</h1><p class="when">{_escape(subtitle)}. Made by Prism on {date.today():%d %B %Y}. '
-        "Every figure was recomputed with pandas or scipy.</p>"
+        f"{_escape(note)}</p>"
+        + before
         + "".join(body)
+        + after
         + "</main>"
         + "".join(figures)
         + f"<script>{get_plotlyjs()}</script><script>{SCRIPT}</script></body></html>"
+    )
+
+
+def render_answer(source: str, answer: dict) -> str:
+    """One answer as it was shown: question, finding, tables, charts, method, code and check. The
+    badge and note say what was really checked: a SQL answer is not an independent recount."""
+    status = answer["validation"]
+    sql = answer.get("tool") == "run_sql_query"
+    label = None
+    if sql:
+        label = {"pass": "query check passed", "warn": "no rows", "fail": "query did not run"}[
+            status
+        ]
+    elif (answer.get("checks") or {}).get("discrepancies"):
+        status = "fail"
+    if answer.get("sections"):
+        sections = answer["sections"]
+    else:
+        result = answer.get("result")
+        shown = [result] if result and result["row_count"] and not answer.get("cleaning") else []
+        sections = [
+            {
+                "title": "Result",
+                "status": status,
+                "label": label,
+                "tables": shown + (answer.get("tables") or []),
+                "charts": answer.get("charts") or [],
+            }
+        ]
+    cut = [t for s in sections for t in s["tables"] if len(t["rows"]) < t.get("row_count", 0)]
+    method = (
+        f"<section><h2>Method</h2><p>{_escape(answer['method_citation'])}</p>"
+        f"<h3>{'Query' if sql else 'Code'}</h3><pre>{_escape(answer['code'])}</pre>"
+        f"<h3>Validation</h3><p>{_escape(answer['validation_note'])}</p>"
+        + ("<p>Long tables show their first rows only, as on screen.</p>" if cut else "")
+        + "</section>"
+    )
+    return render_html(
+        answer["question"],
+        source,
+        sections,
+        note="What was checked is stated under Validation.",
+        before=f'<p class="finding">{_escape(answer["finding"])}</p>',
+        after=method,
     )
