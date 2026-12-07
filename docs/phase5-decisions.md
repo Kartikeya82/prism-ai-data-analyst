@@ -26,3 +26,24 @@ Choices for the whole phase (user, 7 Dec 2026):
   `/sessions/{id}/report` route is kept.
 - Baseline measured on this computer: a full EDA of `data/retail_sales.csv` (50,000 rows) takes
   5.1 s through the API, under the old plan's 10 s.
+
+## Week 25: demo flows (approved 7 Dec 2026)
+
+Script: `docs/demo-script.md`. The user chose both fixes for flow 1:
+- On `retail_sales.csv` (50,000 rows) the model comparison took 14 to 35 s alone and passed the
+  sandbox's 60 s limit on a busy laptop on battery. The model tools now get 180 s; other tools keep 60.
+- That file has no pattern to learn (accuracy no better than guessing), so the demo uses
+  `data/demo_orders.csv`: 5,000 rows, where large orders with a big discount are mostly returned
+  (`scripts/generate_demo_data.py`). It is made-up data and the script says so.
+
+The four test categories (undefined in the plan; the user agreed these):
+- Correctness: the analysis, verifier and chart tests on tables with known answers.
+- Repeatability: seeded results come out the same twice (trainer, clustering, demo data).
+- Response format: finding, method, code and validation on every answer (`test_response_validator.py`,
+  the phase acceptance tests).
+- End to end: the phase acceptance tests, `test_demo_flows.py`, and `pytest -m integration` for the
+  stream (needs Docker).
+
+Run on 7 Dec 2026, in headless Edge with a temporary store: all three flows passed with no console
+errors. Flow 3: 620 rows in 15 micro-batches, the new field `firmware` reported as schema drift, 15
+runs in `prism-stream`, and a question on the snapshot answered. `pytest -m integration` passed.

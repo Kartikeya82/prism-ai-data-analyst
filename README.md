@@ -64,7 +64,7 @@ finding model is over its limit, the result is still shown without a worded find
 | 2. EDA engine | 6-9 | Validated exploratory analysis and interactive charts | Complete |
 | 3. Cleaning, statistics, ML | 10-16 | From raw data to a trained, explained model | Complete |
 | 4. Tracking, live data, streaming | 17-23 | MLflow runs, watched folders, API polling, Kafka and Spark | Complete |
-| 5. Polish and final video | 24-27 | Reports, demos, write-up, film | Week 24 (reports and history) built |
+| 5. Polish and final video | 24-27 | Reports, demos, write-up, film | Weeks 24 (reports, history) and 25 (demo flows) done |
 
 The plan is `Implementation Plan v2 Restructured Phase Order.pdf` (it replaced the first plan's
 phase order; Phases 1 to 3 are the same). Decisions are in `docs/`.

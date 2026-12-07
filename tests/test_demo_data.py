@@ -49,3 +49,11 @@ def test_regions_differ_in_revenue(df):
 def test_q4_is_the_peak_season(df):
     monthly = df.groupby(df["order_date"].dt.month)["revenue"].sum()
     assert monthly.loc[[10, 11, 12]].mean() > 1.25 * monthly.loc[1:9].mean()
+
+
+def test_demo_orders_has_a_pattern_to_find():
+    demo = pd.read_csv(CSV.with_name("demo_orders.csv"))
+    assert len(demo) == 5_000 and list(demo.columns)[-1] == "returned"
+    likely = (demo["discount_pct"] >= 0.15) & (demo["units_sold"] >= 30)
+    assert demo.loc[likely, "returned"].mean() > 0.75
+    assert demo.loc[~likely, "returned"].mean() < 0.08

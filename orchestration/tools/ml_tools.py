@@ -25,6 +25,10 @@ from orchestration.tools.eda_tools import (
 )
 from orchestration.tools.regression_tools import Excluded, _derived
 
+# Training the whole menu takes tens of seconds, and over a minute on a busy or throttled computer,
+# so the model tools get longer than the sandbox's usual 60 seconds.
+ML_TIMEOUT = 180
+
 Task = Literal["classification", "regression"]
 ModelName = Literal["Logistic regression", "Linear regression", "Random forest", "XGBoost"]
 
@@ -125,6 +129,7 @@ def _run(args: MlInput, model: str | None, task: str | None = None) -> MlOutput:
         task or args.get("task"),
         model,
         versions.history(args["dataset_id"]) if "dataset_id" in args else [],
+        timeout=ML_TIMEOUT,
     )["result"]
 
 
@@ -179,6 +184,7 @@ def explain_model(args: MlInput) -> ExplainOutput:
         args.get("features"),
         args.get("task"),
         versions.history(args["dataset_id"]) if "dataset_id" in args else [],
+        timeout=ML_TIMEOUT,
     )["result"]
 
 

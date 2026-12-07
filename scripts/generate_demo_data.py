@@ -1,4 +1,4 @@
-"""Generate data/retail_sales.csv. Seeded, so every run writes the same file."""
+"""Generate data/retail_sales.csv and data/demo_orders.csv. Seeded, so every run writes the same files."""
 
 from pathlib import Path
 
@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 
 OUT = Path(__file__).parent.parent / "data" / "retail_sales.csv"
+DEMO = OUT.with_name("demo_orders.csv")
+DEMO_ROWS = 5_000
 UNIQUE_ROWS = 49_500
 DUPLICATE_ROWS = 500
 
@@ -63,6 +65,17 @@ def generate() -> pd.DataFrame:
     return df.sort_values("order_date", kind="stable")
 
 
+def demo_orders() -> pd.DataFrame:
+    """A smaller table for the recorded demo, with a pattern for a model to find: large orders with a
+    big discount are mostly returned, other orders rarely. retail_sales.csv has no such pattern."""
+    df = generate().sample(DEMO_ROWS, random_state=7).sort_values("order_date", kind="stable")
+    likely = (df["discount_pct"] >= 0.15) & (df["units_sold"] >= 30)
+    rng = np.random.default_rng(7)
+    df["returned"] = rng.random(len(df)) < np.where(likely, 0.85, 0.04)
+    return df
+
+
 if __name__ == "__main__":
     generate().to_csv(OUT, index=False, lineterminator="\n")
-    print(f"wrote {OUT}")
+    demo_orders().to_csv(DEMO, index=False, lineterminator="\n")
+    print(f"wrote {OUT} and {DEMO}")
