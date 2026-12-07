@@ -71,6 +71,8 @@ runs in `prism-stream`, and a question on the snapshot answered. `pytest -m inte
   walkthrough of about 11 minutes, each part as long as its narration.
 - Recording it showed that a chart export sometimes never returns, which stopped all later runs being
   saved. An export now gets 30 s, then the chart is saved as data instead.
+- The user supplied an ElevenLabs voiceover of the full script. The walkthrough is cut to it
+  (`prism-final.mp4`, 8 min 36 s): still moments give up the time, so movement keeps its speed.
 - Out-of-date landing page text was updated before recording ("Early build", phase 5 "Not started").
 - Output is in `brag-output/` (ignored by git): `brag.mp4`, `brag.jpg`, `narration-script.md`,
   `share-copy.txt`.

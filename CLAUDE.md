@@ -141,7 +141,8 @@ one-file HTML report for any answer, and "Open this answer" in the Runs panel. W
 180 s and flow 1 uses `data/demo_orders.csv`. Week 26 (approved 7 Dec 2026) is written: README, `docs/architecture.md`, a post
 draft; the `v1.0.0` tag needs the user's yes. Week 27 (approved 7 Dec 2026) is built: a video and a
 narration script in `brag-output/` (not committed); the user records the voice. The user rejected two
-short cuts; the current one is an 11-minute walkthrough (`brag-output/work/walkthrough.mjs`), awaiting their voice.
+short cuts; the current one is an 11-minute walkthrough (`brag-output/work/walkthrough.mjs`). The user supplied an ElevenLabs voiceover; the final is
+`brag-output/prism-final.mp4` (8.6 minutes), awaiting their viewing.
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
