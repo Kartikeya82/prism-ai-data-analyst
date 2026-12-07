@@ -25,6 +25,14 @@ function styled({ kind, figure }: Chart) {
   const axis = { gridcolor: colour('line'), griddash: 'dash', zerolinecolor: colour('line'), linecolor: colour('line'), automargin: true }
   const data = structuredClone(figure.data)
   if (kind === 'heatmap' || kind === 'contingency' || kind === 'confusion') Object.assign(data[0], { colorscale: [[0, colour('muted')], [0.5, colour('card')], [1, colour('accent')]] })
+  // The palette is one hue, so clusters differ by shape and by alternating light and dark.
+  if (kind === 'clusters') {
+    const shades = ['series-1', 'series-4', 'series-2', 'series-3'].map(colour)
+    const shapes = ['circle', 'diamond', 'square', 'cross', 'triangle-up', 'x', 'star', 'hexagon']
+    data.forEach((trace, i) => {
+      trace.marker = { size: 6, opacity: 0.8, symbol: shapes[i % shapes.length], color: shades[i % shades.length] }
+    })
+  }
   // A gap-coloured outline keeps neighbouring bars apart.
   for (const trace of data) if (trace.type === 'bar') trace.marker = { ...(trace.marker as object), line: { color: colour('card'), width: 2 } }
   const own = structuredClone(figure.layout) as { xaxis?: object; yaxis?: object }
