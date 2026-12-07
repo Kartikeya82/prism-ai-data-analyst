@@ -25,11 +25,11 @@ const PHASES = [
   { name: 'Exploratory analysis', weeks: 4, when: 'Weeks 6 to 9', goal: '“perform EDA on this dataset”', status: 'Built: ask for an exploration and get a full, checked report with charts, which you can download as one file.' },
   { name: 'Cleaning, statistics and models', weeks: 7, when: 'Weeks 10 to 16', goal: '“predict whether an order will be returned”', status: 'Built: clean the data with your approval, test hypotheses, fit regressions, compare classifiers (yes/no and category columns) and regressors (numbers), find clusters of similar rows, and see which columns mattered.' },
   { name: 'Tracking, live data and streaming', weeks: 7, when: 'Weeks 17 to 23', goal: 'MLflow runs, watched folders, live APIs and Kafka', status: 'Built: every answer is an MLflow run you can compare, new files and API data arrive by themselves, and a Kafka stream is summarised live.' },
-  { name: 'Polish and final video', weeks: 4, when: 'Weeks 24 to 27', goal: 'Reports, demos, the write-up and a film', status: 'Not started' },
+  { name: 'Polish and final video', weeks: 4, when: 'Weeks 24 to 27', goal: 'Reports, demos, the write-up and a film', status: 'Built: one-file reports, the demo flows and the write-up. The film is being finished.' },
 ]
 
 // Raise this as weeks pass their check; the roadmap lights up to match.
-const WEEKS_BUILT = 23
+const WEEKS_BUILT = 26
 
 export default function Landing() {
   const { dark, toggle } = useTheme()
@@ -58,7 +58,7 @@ export default function Landing() {
             </h1>
             <div className="intro mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-x-10" style={step(2)}>
               <p className="max-w-[54ch] text-[clamp(1.0625rem,1rem+0.35vw,1.25rem)] leading-relaxed text-muted lg:col-span-6">
-                Prism is an AI data analyst for files on your own machine. The aim: ask a question in
+                Prism is an AI data analyst for files on your own machine. Ask a question in
                 plain English, and get the finding, the method, the query and the check behind it.
               </p>
               <div className="lg:col-span-5 lg:col-start-8">
@@ -71,7 +71,7 @@ export default function Landing() {
                   </a>
                 </div>
                 <p className="mt-4 text-sm text-muted">
-                  Early build. Load a file and ask about it; deeper analysis comes next.
+                  Runs on your computer. Load a file and ask about it.
                 </p>
               </div>
             </div>
@@ -142,7 +142,7 @@ export default function Landing() {
       </main>
 
       <footer className={`${wrap} border-t border-line py-10 text-sm text-muted`}>
-        Prism. Phase 4 of 5 built. Example figures come from a synthetic demo file.
+        Prism. Phases 1 to 4 built, phase 5 nearly done. Example figures come from a synthetic demo file.
       </footer>
     </div>
   )

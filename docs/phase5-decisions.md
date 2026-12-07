@@ -65,6 +65,8 @@ runs in `prism-stream`, and a question on the snapshot answered. `pytest -m inte
   walkthrough with an ElevenLabs voice. No ElevenLabs key or server is used.
 - The plan's script is not used. It says only schema and statistics reach the model and that any past
   result can be reproduced exactly; neither is true.
-- Built from screenshots of the app on made-up demo data. Screens showing a folder path are cropped.
+- The user rejected the first cut (zooms over screenshots, no landing page). The second is a real
+  recording of the landing page and the workspace on made-up demo data, 67 s long.
+- Out-of-date landing page text was updated before recording ("Early build", phase 5 "Not started").
 - Output is in `brag-output/` (ignored by git): `brag.mp4`, `brag.jpg`, `narration-script.md`,
   `share-copy.txt`.
