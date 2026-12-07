@@ -67,6 +67,10 @@ runs in `prism-stream`, and a question on the snapshot answered. `pytest -m inte
   result can be reproduced exactly; neither is true.
 - The user rejected the first cut (zooms over screenshots, no landing page). The second is a real
   recording of the landing page and the workspace on made-up demo data, 67 s long.
+- The user found that too fast and asked for time to explain each part. The third cut is a
+  walkthrough of about 11 minutes, each part as long as its narration.
+- Recording it showed that a chart export sometimes never returns, which stopped all later runs being
+  saved. An export now gets 30 s, then the chart is saved as data instead.
 - Out-of-date landing page text was updated before recording ("Early build", phase 5 "Not started").
 - Output is in `brag-output/` (ignored by git): `brag.mp4`, `brag.jpg`, `narration-script.md`,
   `share-copy.txt`.

@@ -1,6 +1,9 @@
 """Every answered question is recorded as an MLflow run, in a local store, without ever
 breaking the answer."""
 
+import threading
+import time
+
 import pytest
 from mlflow import MlflowClient
 
@@ -161,3 +164,18 @@ def test_run_returns_the_answer_even_if_tracking_breaks(monkeypatch):
     monkeypatch.setattr(logger, "_safely", broken)  # the worker thread raises, the answer does not
     assert graph.run({})["tool"] == "compute_correlation_matrix"
     logger._worker.shutdown(wait=True)
+
+
+def test_an_export_that_never_returns_does_not_stop_the_run(tmp_path, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr("plotly.io.to_image", lambda *args, **kwargs: release.wait(30))
+    monkeypatch.setattr(logger, "EXPORT_TIMEOUT", 0.2)
+    started = time.monotonic()
+    try:
+        client, run = read(tmp_path, logger.record(final(), tmp_path))
+    finally:
+        release.set()
+    assert time.monotonic() - started < 20
+    assert run.info.status == "FINISHED"
+    assert run.data.tags["prism.plot_format"] == "plotly_json"
+    assert "did not finish" in run.data.tags["prism.export_warning"]

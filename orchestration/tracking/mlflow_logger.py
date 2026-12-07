@@ -10,7 +10,8 @@ import logging
 import os
 import re
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 from backend.db import sqlite
@@ -27,6 +28,7 @@ EXPERIMENT = "prism"
 STREAM_EXPERIMENT = "prism-stream"
 MAX_CORRELATIONS = 20
 MAX_PLOTS = 6  # each PNG takes about 3 seconds, so a full EDA keeps its first few
+EXPORT_TIMEOUT = 30  # kaleido now and then never returns, which would stop all later runs
 log = logging.getLogger("prism.tracking")
 _worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlflow")
 
@@ -119,7 +121,19 @@ def _charts(response: dict) -> list[dict]:
 def _export(figure: dict) -> bytes:
     import plotly.io
 
-    return plotly.io.to_image(figure, format="png")
+    done: Future = Future()
+
+    def draw() -> None:
+        try:
+            done.set_result(plotly.io.to_image(figure, format="png"))
+        except BaseException as error:  # noqa: BLE001 - handed to the caller below
+            done.set_exception(error)
+
+    threading.Thread(target=draw, daemon=True).start()
+    try:
+        return done.result(timeout=EXPORT_TIMEOUT)
+    except TimeoutError:
+        raise TimeoutError(f"chart export did not finish in {EXPORT_TIMEOUT} s") from None
 
 
 def uri(store: Path) -> str:
