@@ -58,3 +58,13 @@ runs in `prism-stream`, and a question on the snapshot answered. `pytest -m inte
 - Wording corrected: the model writes no Python, but for totals and filters it does write one
   read-only SQL query. The landing page said it never writes code.
 - The `v1.0.0` tag is created only when the user says so.
+
+## Week 27: video (approved 7 Dec 2026)
+
+- The user chose a 60-second `/brag` video, voiced by them, instead of the plan's 3-4 minute screen
+  walkthrough with an ElevenLabs voice. No ElevenLabs key or server is used.
+- The plan's script is not used. It says only schema and statistics reach the model and that any past
+  result can be reproduced exactly; neither is true.
+- Built from screenshots of the app on made-up demo data. Screens showing a folder path are cropped.
+- Output is in `brag-output/` (ignored by git): `brag.mp4`, `brag.jpg`, `narration-script.md`,
+  `share-copy.txt`.

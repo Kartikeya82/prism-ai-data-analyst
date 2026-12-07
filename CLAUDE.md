@@ -139,7 +139,8 @@ forest, XGBoost on yes/no and category targets); the landing page and roadmap no
 Phase 5 is approved one week at a time (decisions: `docs/phase5-decisions.md`). Week 24 (approved 7 Dec 2026) is built: a
 one-file HTML report for any answer, and "Open this answer" in the Runs panel. Week 25 (approved 7 Dec 2026) is done: the three demo flows ran, the script is `docs/demo-script.md`, model tools get
 180 s and flow 1 uses `data/demo_orders.csv`. Week 26 (approved 7 Dec 2026) is written: README, `docs/architecture.md`, a post
-draft; the `v1.0.0` tag needs the user's yes. Week 27 is not approved.
+draft; the `v1.0.0` tag needs the user's yes. Week 27 (approved 7 Dec 2026) is built: a 60-second video and a
+narration script in `brag-output/` (not committed); the user records the voice.
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
