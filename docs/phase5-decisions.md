@@ -47,3 +47,14 @@ The four test categories (undefined in the plan; the user agreed these):
 Run on 7 Dec 2026, in headless Edge with a temporary store: all three flows passed with no console
 errors. Flow 3: 620 rows in 15 micro-batches, the new field `firmware` reported as schema drift, 15
 runs in `prism-stream`, and a question on the snapshot answered. `pytest -m integration` passed.
+
+## Week 26: documentation and cleanup (approved 7 Dec 2026)
+
+- `README.md` tells the story with two screenshots (demo data only; no GIF, as v2 says), an
+  architecture diagram and eight setup steps. The tracking and live-data detail moved to
+  `docs/live-data.md`.
+- `docs/architecture.md` answers the plan's five questions. `docs/post-draft.md` is for the user to
+  post; nothing is posted by Prism.
+- Wording corrected: the model writes no Python, but for totals and filters it does write one
+  read-only SQL query. The landing page said it never writes code.
+- The `v1.0.0` tag is created only when the user says so.
