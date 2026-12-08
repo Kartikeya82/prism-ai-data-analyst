@@ -96,8 +96,20 @@ def message(session_id: str, request: MessageRequest):
         return {**why.explain(last), "answer_id": uuid4().hex}
     if said := refusal(request.message, names):
         raise HTTPException(422, said)
-    if isinstance(missing := time_series(request.message, schema), str):
-        raise HTTPException(422, missing)
+    over_time = time_series(request.message, schema)
+    if isinstance(over_time, str):
+        raise HTTPException(422, over_time)
+    # Totals per period of a sample would be a fraction of the real ones; averages are not.
+    if (
+        over_time
+        and origins.sample_note(source.get("dataset_id", ""))
+        and graph.series_options(request.message).get("how") != "mean"
+    ):
+        raise HTTPException(
+            422,
+            "Adding up rows over time needs the whole table, and this is a random sample of it. "
+            "Export the table as CSV and load it, or ask for the average.",
+        )
     answer_id = uuid4().hex
     try:
         response = graph.run(

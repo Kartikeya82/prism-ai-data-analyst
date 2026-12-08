@@ -18,6 +18,14 @@ jobs:
       - run: npm run build
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -28,6 +36,8 @@ jobs:
         env:
           SKIP: eslint
       - run: pytest tests/ -rxXs
+        env:
+          PRISM_TEST_PG_DSN: postgresql://postgres@localhost:5432/postgres
   stream:
     # Kafka, Spark and Delta in Docker. Run by hand from the Actions tab.
     if: github.event_name == 'workflow_dispatch'

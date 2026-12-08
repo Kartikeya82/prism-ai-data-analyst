@@ -34,11 +34,15 @@ export function ConnectionForm({ onOpen }: { onOpen: (dataset: Dataset) => void 
     }
   }
 
-  const open = async (path: string, table: string) => {
+  const open = async (from: Database, table: string) => {
     setOpening(table)
     setOpenError(null)
     try {
-      onOpen(await postJson('/connections/sqlite/table', { path, table }))
+      onOpen(
+        from.kind === 'sqlite'
+          ? await postJson('/connections/sqlite/table', { path: from.target, table })
+          : await postJson('/connections/postgres/table', { target: from.target, table }),
+      )
     } catch (failure) {
       setOpenError({ table, message: (failure as Error).message })
     } finally {
@@ -49,7 +53,7 @@ export function ConnectionForm({ onOpen }: { onOpen: (dataset: Dataset) => void 
   const sqlite = kind === 'sqlite'
   const kinds: { id: Kind; name: string; note: string }[] = [
     { id: 'sqlite', name: 'SQLite', note: 'A .db file. Ask questions about a table.' },
-    { id: 'postgres', name: 'PostgreSQL', note: 'A server. Browse its tables for now.' },
+    { id: 'postgres', name: 'PostgreSQL', note: 'A server. Ask about a 500-row sample of a table.' },
   ]
 
   return (
@@ -57,7 +61,7 @@ export function ConnectionForm({ onOpen }: { onOpen: (dataset: Dataset) => void 
       <h3 id="connect-heading" className="text-lg font-semibold">
         Connect a database
       </h3>
-      <p className="mt-1 text-muted">Read-only: it is never changed, and nothing about the connection is saved.</p>
+      <p className="mt-1 text-muted">Read-only: it is never changed. A connection string is never saved.</p>
 
       <form onSubmit={connect} className="mt-4 grid gap-3">
         <div role="radiogroup" aria-label="Kind of database" className="grid grid-cols-2 gap-2">
@@ -81,7 +85,7 @@ export function ConnectionForm({ onOpen }: { onOpen: (dataset: Dataset) => void 
             spellCheck={false}
             className={`${field} font-mono text-[0.8125rem] text-ink placeholder:text-muted`}
           />
-          <span className="text-xs text-muted">{sqlite ? 'The full path on this computer. The file stays where it is.' : 'Hidden as you type. It is used once to list the tables.'}</span>
+          <span className="text-xs text-muted">{sqlite ? 'The full path on this computer. The file stays where it is.' : 'Hidden as you type. Opening a table saves a sample of its rows on this computer.'}</span>
         </label>
         <button type="submit" disabled={busy || !target.trim()} className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 font-bold text-on-accent disabled:cursor-not-allowed disabled:opacity-60">
           {busy ? 'Connecting…' : 'Connect'}
@@ -103,13 +107,9 @@ export function ConnectionForm({ onOpen }: { onOpen: (dataset: Dataset) => void 
                     <p className="font-semibold break-all">{table.name}</p>
                     <p className="text-xs text-muted">{table.columns.length === 1 ? '1 column' : `${table.columns.length} columns`}</p>
                   </div>
-                  {database.kind === 'sqlite' ? (
-                    <button type="button" disabled={opening !== null} onClick={() => open(database.target, table.name)} className="cta min-h-11 shrink-0 cursor-pointer rounded-lg border border-line bg-card px-4 font-semibold disabled:cursor-wait disabled:text-muted">
-                      {opening === table.name ? 'Opening…' : 'Ask about this table'}
-                    </button>
-                  ) : (
-                    <span className="text-xs text-muted">Browse only</span>
-                  )}
+                  <button type="button" disabled={opening !== null} onClick={() => open(database, table.name)} className="cta min-h-11 shrink-0 cursor-pointer rounded-lg border border-line bg-card px-4 font-semibold disabled:cursor-wait disabled:text-muted">
+                    {opening === table.name ? 'Opening…' : database.kind === 'sqlite' ? 'Ask about this table' : 'Ask about a sample'}
+                  </button>
                 </div>
                 <details className="mt-2">
                   <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">Show columns</summary>

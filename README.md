@@ -22,6 +22,7 @@ statistical methods are chosen by rules.
   cross-validation, SHAP explanations, k-means clustering.
 - **Look ahead:** forecasts with a 95% range (Holt-Winters or ARIMA, chosen by rule and tested on
   held-back data), and tests for stationarity, autocorrelation and trend.
+- **Databases:** questions on a SQLite table, or on a random 500-row sample of a PostgreSQL table.
 - **Combine:** each sheet of a workbook is a table; tables are joined or stacked after you see what
   would happen and approve it.
 - **Live data:** watched folders, API polling, and a Kafka to Spark to Delta stream.

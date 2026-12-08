@@ -90,3 +90,14 @@ only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testin
 - Not cross-checked, and labelled so: the fitted settings, the 95% ranges, and the ADF lag choice
   and p-value table.
 - Effect sizes shown: ADF persistence, Ljung-Box lag-1 correlation, Kendall's tau and Sen's slope.
+
+## Priority 4 as built
+
+- "Ask about a sample" on a PostgreSQL table saves a random sample of 500 rows (all rows when there
+  are no more) as a dataset, with psycopg 3, read-only and with a 30-second limit. The connection
+  string is never saved. Tables over 100,000 rows are sampled with `TABLESAMPLE`.
+- Every answer says it comes from a sample and that totals and counts are not the table's.
+- Forecasts and time series tests that would add up rows over time are declined on a partial sample,
+  since the totals would be a fraction of the real ones. Averages are allowed.
+- To try it: `docker compose --profile pg up -d postgres`, then connect to
+  `postgresql://postgres@127.0.0.1:5433/shop`. GitHub runs the same tests against its own server.

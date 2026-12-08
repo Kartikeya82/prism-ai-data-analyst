@@ -46,3 +46,19 @@ services:
       DATA_DIR: /data
     volumes:
       - ${STREAM_DIR:-./.prism/stream}:/data
+
+  # A PostgreSQL database to try the database questions against, holding the demo orders.
+  #   docker compose --profile pg up -d postgres
+  # Connect with: postgresql://postgres@127.0.0.1:5433/shop
+  postgres:
+    profiles: ["pg"]
+    image: postgres:17-alpine
+    container_name: prism-postgres
+    ports:
+      - "127.0.0.1:5433:5432" # this computer only
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust # a throwaway local database with demo data
+      POSTGRES_DB: shop
+    volumes:
+      - ./data/demo_orders.csv:/seed/demo_orders.csv:ro
+      - ./scripts/seed_postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro

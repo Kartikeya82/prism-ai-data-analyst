@@ -42,7 +42,17 @@ def describe(dataset_id: str) -> str | None:
     if origin is None:
         return None
     kind = origin["kind"]
-    if kind == "sheet":
+    if kind == "postgres_sample":
+        place = f"the table {origin['table']} in the PostgreSQL database {origin['database']}"
+        if origin["whole_table"]:
+            text = f"all {origin['sampled_rows']:,} rows of {place}, copied when you opened it"
+        else:
+            about = "about " if origin["approximate"] else ""
+            text = (
+                f"a random sample of {origin['sampled_rows']:,} of {about}"
+                f"{origin['table_rows']:,} rows of {place}"
+            )
+    elif kind == "sheet":
         text = f"the sheet {origin['sheet']} of your workbook {origin['workbook']}"
     elif kind == "join":
         text = (
@@ -52,3 +62,15 @@ def describe(dataset_id: str) -> str | None:
     else:
         text = f"the table made by stacking {', '.join(origin['files'])}"
     return f"a cleaned version of {text}" if origin["cleaned"] else text
+
+
+def sample_note(dataset_id: str) -> str | None:
+    """A warning that figures are not the whole table's, for data that is a sample."""
+    # No id, as for a SQLite table: nothing is looked up, so nothing is created on disk.
+    origin = get(dataset_id) if dataset_id else None
+    if origin is None or origin["kind"] != "postgres_sample" or origin["whole_table"]:
+        return None
+    return (
+        f"From a random sample of {origin['sampled_rows']:,} rows: totals and counts are not "
+        "those of the whole table."
+    )

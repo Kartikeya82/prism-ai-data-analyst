@@ -8,7 +8,7 @@ const count = new Intl.NumberFormat('en-US')
 
 // `children` is the latest answer about this data, shown above the preview.
 export function DataPreview({ dataset, children, tools }: { dataset: Dataset; children?: ReactNode; tools?: ReactNode }) {
-  const { schema, preview, database } = dataset
+  const { schema, preview, database, sample } = dataset
   const numeric = schema.columns.map((column) => column.type === 'numeric')
   const metrics = [
     ['Rows', count.format(schema.row_count)],
@@ -26,6 +26,12 @@ export function DataPreview({ dataset, children, tools }: { dataset: Dataset; ch
       <p className="mt-1 text-sm break-words text-muted">
         {database ? `Read from ${database.name} for every question. The database is opened read-only and never changed.` : 'The file stays on this computer.'}
       </p>
+      {sample && !sample.whole_table && (
+        <p role="note" className="mt-3 rounded-lg border border-accent bg-card p-3 text-sm">
+          Analysing a {sample.sampled_rows}-row sample of this table. For the full table, export it as CSV and reload.
+        </p>
+      )}
+      {sample && sample.left_out.length > 0 && <p className="mt-1 text-sm break-words text-muted">Left out because they hold nested or binary data: {sample.left_out.join(', ')}.</p>}
       {database && database.left_out.length > 0 && <p className="mt-1 text-sm break-words text-muted">Left out because they hold binary data: {database.left_out.join(', ')}.</p>}
 
       <dl className="mt-5 grid gap-3 @sm:grid-cols-3">

@@ -14,6 +14,8 @@ export type Schema = {
 export type Dataset = {
   dataset_id?: string
   database?: { path: string; name: string; table: string; left_out: string[] }
+  // A PostgreSQL table, of which a random sample was saved.
+  sample?: { database: string; table: string; sampled_rows: number; whole_table: boolean; left_out: string[] }
   name: string
   schema: Schema
   preview: { columns: string[]; rows: unknown[][] }

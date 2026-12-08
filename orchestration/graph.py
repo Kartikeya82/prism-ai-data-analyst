@@ -13,7 +13,7 @@ import duckdb
 import openai
 from langgraph.graph import END, START, StateGraph
 
-from backend.data import versions
+from backend.data import origins, versions
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.data.schema import DatasetSchema
 from backend.execution.sandbox import ExecutionError
@@ -491,6 +491,8 @@ def explain_node(state: OrchestrationState) -> dict:
         )
         if note:
             finding, cited = f"{finding} {note[0]}", f"{cited} {note[1]}"
+    if ran and (sample := origins.sample_note(source.get("dataset_id", ""))):
+        finding = f"{finding} {sample}"
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
     cleaning = (
         {"steps": results["output"]["steps"], "flagged": results["output"]["flagged"]}

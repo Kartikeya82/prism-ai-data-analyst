@@ -42,7 +42,12 @@ function Thinking() {
 export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string; dataset?: Dataset; turns: Turn[]; onTurns: (update: (before: Turn[]) => Turn[]) => void }) {
   const database = dataset?.database
   const about = database ? 'this table' : 'your file'
-  const source = database ? `Answering from the table ${database.table} in ${database.name} (SQLite, read-only)` : dataset && `Answering from the file ${dataset.name}`
+  const sample = dataset?.sample
+  const source = database
+    ? `Answering from the table ${database.table} in ${database.name} (SQLite, read-only)`
+    : sample
+      ? `Answering from ${sample.whole_table ? 'a copy of' : `a ${sample.sampled_rows}-row sample of`} the table ${sample.table} (PostgreSQL)`
+      : dataset && `Answering from the file ${dataset.name}`
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
