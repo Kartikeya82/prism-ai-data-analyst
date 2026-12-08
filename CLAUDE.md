@@ -3,7 +3,10 @@
 Prism: an AI Data Analyst. A user uploads local data, asks questions in natural language,
 and gets validated results with a method citation.
 
-Source of truth: `Implementation Plan AI Data Analyst.pdf` (referred to below as "the plan").
+Source of truth: `Implementation Plan v3 Extended Features & Quality Fixes.pdf` (user's instruction,
+8 Dec 2026; referred to below as "the plan"). It keeps the earlier phases, so
+`Implementation Plan AI Data Analyst.pdf` and the v2 PDF still describe what it does not change.
+`docs/v3-amendments.md` (agreed 8 Dec 2026) overrides the v3 PDF where they differ.
 
 ## Approval rules (always apply)
 
@@ -144,6 +147,10 @@ narration script in `brag-output/` (not committed); the user records the voice. 
 short cuts; the current one is an 11-minute walkthrough (`brag-output/work/walkthrough.mjs`). The user supplied an ElevenLabs voiceover; the final is
 `brag-output/prism-final.mp4` (8.6 minutes), awaiting their viewing.
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
+Plan v3 (8 Dec 2026) order: its four "Immediate Actions", then near-miss and validation fixes,
+multi-file and Excel sheets, forecasting and time series tests, PostgreSQL questions. The user
+approved the immediate actions on 8 Dec 2026 (freeze: `docs/backend-freeze.md`). Priority 1 and
+later are not started. The repository stays private (see `docs/phase5-decisions.md`).
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

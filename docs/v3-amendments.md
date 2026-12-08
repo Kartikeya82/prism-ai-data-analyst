@@ -1,0 +1,38 @@
+# Amendments to Implementation Plan v3
+
+Agreed by the user on 8 Dec 2026. Where this file and the v3 PDF differ, this file wins.
+
+## Priority 1: trust fixes
+
+**SQL recount (replaces gap 1).** Recount only simple SUM, AVG and COUNT queries with Pandas. Label
+every other query "not recounted". A recount cannot tell that a query asks the wrong thing; it checks
+the figures only.
+Done when: a manually tampered result raises a warning.
+
+**Normality and clusters (gap 2).** Run the same test through two independent implementations (for
+example two routes through scipy) and compare the statistic, not just pass or fail. Two different
+tests are not compared, since they can rightly disagree.
+
+**Query echo (replaces gap 3).** No model call. By rule, read the columns in the generated query and
+warn when a column the user named is not in it.
+Done when: asking about revenue and getting quantity shows the warning.
+
+**Causal and what-if refusal (added).** By rule, before any model call, refuse questions such as
+"why did", "what caused" and "what if" with a fixed message. "Why did you use that method?" is still
+answered.
+
+## Priority 4: PostgreSQL
+
+The sample is random, not the first rows:
+`load_from_postgres(connection_string, table, sample_rows=500, strategy="random")`.
+
+## Priority 3: forecasting
+
+The method table leaves some data shapes uncovered and does not test accuracy. To be settled when
+that work starts, not now.
+
+## Code locations
+
+The PDF names `orchestration/nodes/validate.py` and `backend/data/reader.py`, which do not exist.
+The validate step is in `orchestration/graph.py`; file reading is in `backend/data/schema.py` and
+`backend/data/ingest.py`.

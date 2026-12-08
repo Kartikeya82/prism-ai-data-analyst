@@ -76,3 +76,9 @@ runs in `prism-stream`, and a question on the snapshot answered. `pytest -m inte
 - Out-of-date landing page text was updated before recording ("Early build", phase 5 "Not started").
 - Output is in `brag-output/` (ignored by git): `brag.mp4`, `brag.jpg`, `narration-script.md`,
   `share-copy.txt`.
+
+## Repository visibility (8 Dec 2026)
+
+The history was scanned across all 105 commits: no API keys, no `.env`, no local data. It stays
+private for now, because every commit carries a personal email address and making a repository
+public cannot be fully undone. The plan PDFs, with the author's name, are also tracked.
