@@ -45,6 +45,19 @@ def update_schema(dataset_id: str, schema: DatasetSchema) -> None:
         )
 
 
+def recent(limit: int = 50) -> list[DatasetRecord]:
+    """The newest datasets whose files are still there."""
+    with closing(_connect()) as connection:
+        rows = connection.execute(
+            "SELECT * FROM datasets ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [
+        {**dict(row), "schema": json.loads(row["schema"])}
+        for row in rows
+        if Path(row["path"]).exists()
+    ]
+
+
 def get(dataset_id: str) -> DatasetRecord | None:
     with closing(_connect()) as connection:
         row = connection.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()

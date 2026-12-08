@@ -9,6 +9,7 @@ from pathlib import PurePath
 from typing import TypedDict
 
 from backend.data import registry
+from backend.data.schema import SUFFIXES
 from backend.db import sqlite
 
 
@@ -43,6 +44,13 @@ def get(dataset_id: str) -> VersionRecord | None:
     return _record(row) if row else None
 
 
+def stem_of(name: str) -> str:
+    """A dataset's name without its file extension. Not every name has one: a sheet or a database
+    table may hold a dot of its own."""
+    suffix = PurePath(name).suffix
+    return name[: -len(suffix)] if suffix.lower() in SUFFIXES else name
+
+
 def next_name(parent_id: str) -> tuple[int, str]:
     """The number and file name of the next version made from `parent_id`: name_v2.parquet."""
     parent = get(parent_id)
@@ -53,7 +61,7 @@ def next_name(parent_id: str) -> tuple[int, str]:
         ).fetchone()[0]
     number = (found or 1) + 1
     root = registry.get(root_id)
-    stem = PurePath(root["name"]).stem if root else "dataset"
+    stem = stem_of(root["name"]) if root else "dataset"
     return number, f"{stem}_v{number}.parquet"
 
 

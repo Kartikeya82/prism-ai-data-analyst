@@ -8,6 +8,12 @@ import type { Dataset } from './FileUpload'
 // One backend conversation per chat, so that a chat reopened later carries on where it was.
 const sessions = new Map<string, string>()
 export const sessionOf = (chatId: string) => sessions.get(chatId)
+export const forgetSession = (chatId: string) => sessions.delete(chatId)
+export async function ensureSession(chatId: string, dataset: Dataset) {
+  const body = dataset.database ? { database: dataset.database.path, table: dataset.database.table } : { dataset_id: dataset.dataset_id }
+  if (!sessions.has(chatId)) sessions.set(chatId, (await postJson('/sessions', body)).session_id as string)
+  return sessions.get(chatId)!
+}
 
 // Shown in the reply bubble while an answer is on its way. The seconds are hidden from screen readers
 // so that they are not read out every second.
@@ -52,9 +58,7 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
     onTurns((before) => [...before, { question }])
     const settle = (turn: Turn) => onTurns((before) => [...before.slice(0, -1), turn])
     try {
-      const body = database ? { database: database.path, table: database.table } : { dataset_id: dataset.dataset_id }
-      if (!sessions.has(chatId)) sessions.set(chatId, (await postJson('/sessions', body)).session_id as string)
-      const response = await postJson(`/sessions/${sessions.get(chatId)}/message`, { message: question })
+      const response = await postJson(`/sessions/${await ensureSession(chatId, dataset)}/message`, { message: question })
       settle({ question, finding: response.finding, answer: { ...response, question } })
     } catch (failure) {
       const { message, status, suggestion } = failure as Error & { status?: number; suggestion?: string }

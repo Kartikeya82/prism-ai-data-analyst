@@ -50,3 +50,21 @@ that work starts, not now.
 The PDF names `orchestration/nodes/validate.py` and `backend/data/reader.py`, which do not exist.
 The validate step is in `orchestration/graph.py`; file reading is in `backend/data/schema.py` and
 `backend/data/ingest.py`.
+
+## Build decisions for Priorities 2-4 (8 Dec 2026)
+
+Chosen by the user: try Prophet first, with Holt-Winters for seasons if it does not work; add up
+repeated dates per period; save the PostgreSQL sample on this computer (table and database name
+only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testing.
+
+## Priority 2 as built
+
+- A workbook with several sheets becomes one table per sheet; empty or unreadable sheets are named
+  with the reason.
+- Join and stack start from an open table ("Combine with another table"), show what would happen,
+  and run only when approved. The result is a new table that the chat then uses. The tools are
+  never offered to the model.
+- Join keys are columns of the same name (capitals ignored) and type. Rows with an empty key match
+  nothing. A join that would give more than 5 million rows, or 10 times the larger table, is refused.
+- `stack_files` takes dataset ids, not paths: the browser never names files on the server.
+- The checks are in `backend/analytics/validation/combine_verifier.py`.

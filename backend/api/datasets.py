@@ -8,8 +8,16 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from backend.data import registry
-from backend.data.schema import SUFFIXES, DatasetSchema, detect_schema, preview_rows, read_table
+from backend.data import origins, registry
+from backend.data.schema import (
+    SUFFIXES,
+    detect_schema,
+    preview_rows,
+    read_sheets,
+    read_table,
+    sheet_count,
+    typed,
+)
 from backend.db import sqlite
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -28,7 +36,7 @@ def _display_name(filename: str) -> str:
     return "".join(c for c in name if c.isprintable())[:255]
 
 
-def _store(source: BinaryIO, target: Path) -> DatasetSchema:
+def _store(source: BinaryIO, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     size = 0
     with target.open("wb") as out:
@@ -37,7 +45,34 @@ def _store(source: BinaryIO, target: Path) -> DatasetSchema:
             if size > MAX_UPLOAD_BYTES:
                 raise _too_large()
             out.write(chunk)
-    return detect_schema(target)
+
+
+def _workbook(path: Path, name: str) -> dict:
+    """Each sheet of a workbook saved and registered as a dataset of its own."""
+    tables, skipped = read_sheets(path)
+    if not tables:
+        reasons = " ".join(f"{s['sheet']}: {s['reason']}" for s in skipped)
+        raise ValueError(f"No sheet holds a table. {reasons}")
+    saved = []
+    try:
+        for sheet, frame in tables.items():
+            dataset_id = uuid4().hex
+            target = path.with_name(f"{dataset_id}.parquet")
+            saved.append((dataset_id, sheet, target))
+            typed(frame).to_parquet(target, index=False)
+        sheets = []
+        for dataset_id, sheet, target in saved:
+            schema = detect_schema(target)
+            label = f"{PurePath(name).stem} - {sheet}"
+            registry.add(dataset_id, label, target, schema)
+            origins.add(dataset_id, "sheet", {"workbook": name, "sheet": sheet})
+            sheets.append({"dataset_id": dataset_id, "name": label, "schema": schema})
+    except BaseException:
+        for _, _, target in saved:
+            target.unlink(missing_ok=True)
+        raise
+    path.unlink()  # the sheets are what Prism reads from now on
+    return {"workbook": name, "sheets": sheets, "skipped": skipped}
 
 
 @router.post("/upload", status_code=201)
@@ -62,7 +97,10 @@ async def upload(request: Request):
         dataset_id = uuid4().hex
         target = sqlite.STORE / "uploads" / f"{dataset_id}{suffix}"
         try:
-            schema = await run_in_threadpool(_store, file.file, target)
+            await run_in_threadpool(_store, file.file, target)
+            if suffix == ".xlsx" and await run_in_threadpool(sheet_count, target) > 1:
+                return await run_in_threadpool(_workbook, target, name)
+            schema = await run_in_threadpool(detect_schema, target)
             registry.add(dataset_id, name, target, schema)
         except ValueError as error:
             target.unlink(missing_ok=True)
@@ -71,6 +109,16 @@ async def upload(request: Request):
             target.unlink(missing_ok=True)
             raise
     return {"dataset_id": dataset_id, "name": name, "schema": schema}
+
+
+@router.get("")
+def recent():
+    return {
+        "datasets": [
+            {"dataset_id": r["id"], "name": r["name"], "schema": r["schema"]}
+            for r in registry.recent()
+        ]
+    }
 
 
 @router.get("/{dataset_id}")

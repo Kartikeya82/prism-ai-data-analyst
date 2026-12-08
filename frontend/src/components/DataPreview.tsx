@@ -7,7 +7,7 @@ import { SchemaTable } from './SchemaTable'
 const count = new Intl.NumberFormat('en-US')
 
 // `children` is the latest answer about this data, shown above the preview.
-export function DataPreview({ dataset, children }: { dataset: Dataset; children?: ReactNode }) {
+export function DataPreview({ dataset, children, tools }: { dataset: Dataset; children?: ReactNode; tools?: ReactNode }) {
   const { schema, preview, database } = dataset
   const numeric = schema.columns.map((column) => column.type === 'numeric')
   const metrics = [
@@ -43,6 +43,7 @@ export function DataPreview({ dataset, children }: { dataset: Dataset; children?
           <SchemaTable schema={schema} />
         </div>
       </details>
+      {tools}
 
       <section className="card mt-3 min-w-0 p-5" aria-labelledby="preview-heading">
         <h3 id="preview-heading" className="text-lg font-semibold">

@@ -5,16 +5,26 @@ All of it is fixed text and code. The model only picks the tool and words the fi
 
 import json
 
+from backend.data import origins
+
 TESTS = {"shapiro": "Shapiro-Wilk", "dagostino": "D'Agostino-Pearson"}
 BADLY_FITTED = "not approximately normally distributed"
 
 
 def where(source: dict) -> str:
-    return (
-        f"the table {source['table']} in your SQLite database"
-        if "table" in source
-        else "your local file"
-    )
+    if "table" in source:
+        return f"the table {source['table']} in your SQLite database"
+    dataset_id = source.get("dataset_id")
+    return (dataset_id and origins.describe(dataset_id)) or "your local file"
+
+
+def _load_line(source: dict) -> str:
+    origin = origins.get(source["dataset_id"]) if source.get("dataset_id") else None
+    if origin is None:
+        return 'df = pd.read_csv("your_file.csv")  # the file you loaded'
+    if origin["kind"] == "sheet" and not origin["cleaned"]:
+        return f'df = pd.read_excel("your_workbook.xlsx", sheet_name={origin["sheet"]!r})'
+    return 'df = pd.read_parquet("your_table.parquet")  # the table Prism saved'
 
 
 def _table(columns: list[str], rows: list[list], title: str = "") -> dict:
@@ -1023,6 +1033,44 @@ def overall(output: dict) -> dict:
     return {"status": status, "checked_values": checked, "discrepancies": differ}
 
 
+def combine_code(origin: dict) -> str:
+    """pandas that builds the same table from the files."""
+    if origin["kind"] == "join":
+        return "\n".join(
+            [
+                "import pandas as pd",
+                "",
+                f"left = pd.read_csv({origin['left']!r})  # your first file",
+                f"right = pd.read_csv({origin['right']!r})  # your second file",
+                f"left_key, right_key = {origin['key']!r}, {origin['right_key']!r}",
+                "# Rows with an empty key match nothing.",
+                "df = left.dropna(subset=[left_key]).merge(",
+                f"    right.dropna(subset=[right_key]), how={origin['mode']!r},",
+                "    left_on=left_key, right_on=right_key,",
+                ")",
+                *(
+                    ["df = pd.concat([df, left[left[left_key].isna()]])"]
+                    if origin["mode"] != "inner"
+                    else []
+                ),
+                *(
+                    ["df = pd.concat([df, right[right[right_key].isna()]])"]
+                    if origin["mode"] == "outer"
+                    else []
+                ),
+            ]
+        )
+    return "\n".join(
+        [
+            "import pandas as pd",
+            "",
+            f"files = {origin['files']!r}  # your files",
+            "parts = [pd.read_csv(name).assign(source_file=name) for name in files]",
+            f'df = pd.concat(parts, ignore_index=True, join={"inner" if origin["on_mismatch"] == "drop" else "outer"!r})',
+        ]
+    )
+
+
 def note(output: dict) -> str:
     verdict = output["validation"]
     checked, differ = len(verdict["checked_values"]), verdict["discrepancies"]
@@ -1062,7 +1110,7 @@ def code(tool: str, output: dict, source: dict) -> str:
             'sqlite3.connect("your_database.db"))'
         )
     else:
-        load = 'df = pd.read_csv("your_file.csv")  # the file you loaded'
+        load = _load_line(source)
     lines = ["import numpy as np", "import pandas as pd", "from scipy import stats", "", load, ""]
     if tool == "describe_dataset":
         lines += ["print(df.describe().T)", "print(df.isna().sum())", "print(df.nunique())"]

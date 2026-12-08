@@ -3,6 +3,7 @@ import { request, postJson } from '../api'
 import { deleteChat, getChat, hasAnswers, lastAnswer, listChats, moveOldChats, saveChat, type Chat, type Summary, type Turn } from '../chats'
 import { AnswerView } from './AnswerView'
 import { ChatHistory } from './ChatHistory'
+import { CombinePanel, type Applied } from './CombinePanel'
 import { DataPreview } from './DataPreview'
 import { DataRail } from './DataRail'
 import { EmptyWorkspace } from './EmptyWorkspace'
@@ -84,12 +85,8 @@ export function Panels({ live = false, wanted = null }: { live?: boolean; wanted
     setOpened((before) => (before[id] ? { ...before, [id]: { ...before[id], turns: change(before[id].turns), updated: Date.now() } } : before))
   }
 
-  // Applies the ticked cleaning steps. The cleaned version replaces the chat's data from then on.
-  const applyCleaning = async (chat: Chat, planId: string, approved: string[]) => {
-    const session = sessionOf(chat.id)
-    if (!session) throw new Error('This plan has expired. Ask for it again.')
-    const question = `Apply ${approved.length} step${approved.length === 1 ? '' : 's'}`
-    const response = await postJson(`/sessions/${session}/cleaning/${planId}`, { approved })
+  // A new version or a combined table replaces the chat's data from then on.
+  const adopt = async (chat: Chat, question: string, response: Applied) => {
     const { dataset_id, name, schema } = response.dataset
     const preview = await request(`/datasets/${dataset_id}/preview`)
     setPinned(null)
@@ -99,10 +96,18 @@ export function Panels({ live = false, wanted = null }: { live?: boolean; wanted
     }))
   }
 
+  // Applies the ticked cleaning steps.
+  const applyCleaning = async (chat: Chat, planId: string, approved: string[]) => {
+    const session = sessionOf(chat.id)
+    if (!session) throw new Error('This plan has expired. Ask for it again.')
+    const question = `Apply ${approved.length} step${approved.length === 1 ? '' : 's'}`
+    await adopt(chat, question, await postJson(`/sessions/${session}/cleaning/${planId}`, { approved }))
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-3 rounded-2xl border border-line bg-frame p-3 lg:grid lg:min-h-0 lg:grid-cols-[13rem_minmax(0,1fr)_18rem] xl:grid-cols-[15rem_minmax(0,1fr)_22rem]">
       {active ? (
-        <DataPreview key={active.id} dataset={active.dataset}>
+        <DataPreview key={active.id} dataset={active.dataset} tools={active.dataset.dataset_id && <CombinePanel key={active.dataset.dataset_id} chat={active} onOpen={start} onApplied={(question, response) => adopt(active, question, response)} />}>
           {answer && <AnswerView answer={answer} onApply={(planId, approved) => applyCleaning(active, planId, approved)} />}
         </DataPreview>
       ) : live ? (

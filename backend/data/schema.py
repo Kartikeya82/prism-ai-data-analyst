@@ -102,6 +102,37 @@ def _excel(path: Path, nrows: int | None) -> pd.DataFrame:
         return pd.read_excel(book, dtype=object, nrows=nrows)
 
 
+def sheet_count(path: Path) -> int:
+    """How many sheets a workbook has. Raises ValueError if it cannot be opened."""
+    try:
+        with pd.ExcelFile(path) as book:
+            return len(book.sheet_names)
+    except Exception as error:
+        raise ValueError(f"The file could not be parsed: {error}") from error
+
+
+def read_sheets(path: Path) -> tuple[dict[str, pd.DataFrame], list[dict]]:
+    """Every sheet of a workbook as its own table, and the sheets left out, with the reason."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            _check_expanded(sum(item.file_size for item in archive.infolist()))
+        sheets = pd.read_excel(path, sheet_name=None, dtype=object)
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError(f"The file could not be parsed: {error}") from error
+    tables, skipped = {}, []
+    for name, frame in sheets.items():
+        if frame.empty:
+            skipped.append({"sheet": name, "reason": "It has no data."})
+            continue
+        try:
+            tables[name] = tidy(frame)
+        except ValueError as error:
+            skipped.append({"sheet": name, "reason": str(error)})
+    return tables, skipped
+
+
 def _parquet(path: Path, nrows: int | None) -> pd.DataFrame:
     # Opened here so that the handle is released even when the file is not Parquet.
     with path.open("rb") as handle, pq.ParquetFile(handle) as file:

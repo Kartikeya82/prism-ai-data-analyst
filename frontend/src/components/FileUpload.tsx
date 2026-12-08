@@ -21,37 +21,63 @@ export type Dataset = {
 
 export const datasetKey = (dataset: Dataset) => dataset.dataset_id ?? `${dataset.database?.path}::${dataset.database?.table}`
 
+// A table the backend has loaded but that is not on screen yet.
+export type Loaded = { dataset_id: string; name: string; schema: Schema }
+
+export const openLoaded = async (table: Loaded): Promise<Dataset> => ({ ...table, preview: await request(`/datasets/${table.dataset_id}/preview`) })
+
 const MAX_BYTES = 200 * 1024 * 1024
 
 export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset: Dataset) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<{ name: string; message: string } | null>(null)
+  // Several tables (files, or sheets of a workbook) wait here until one is chosen.
+  const [choice, setChoice] = useState<{ tables: Loaded[]; notes: string[] } | null>(null)
+
+  const open = async (table: Loaded) => {
+    try {
+      onLoad(await openLoaded(table))
+    } catch (failure) {
+      setError({ name: table.name, message: (failure as Error).message })
+    }
+  }
 
   const load = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+    const files = [...(event.target.files ?? [])]
     event.target.value = '' // so that the same file can be chosen again
-    if (!file) return
+    if (!files.length) return
     setError(null)
-    // Checked here too: a refusal in the middle of a large upload often arrives as a network error.
-    if (file.size > MAX_BYTES) return setError({ name: file.name, message: 'The file is over the 200 MB limit.' })
-    setBusy(file.name)
-    try {
-      const body = new FormData()
-      body.append('file', file)
-      const uploaded = await request('/datasets/upload', { method: 'POST', body })
-      const preview = await request(`/datasets/${uploaded.dataset_id}/preview`)
-      onLoad({ ...uploaded, preview })
-    } catch (failure) {
-      setError({ name: file.name, message: (failure as Error).message })
-    } finally {
-      setBusy(null)
+    setChoice(null)
+    const tables: Loaded[] = []
+    const notes: string[] = []
+    for (const file of files) {
+      // Checked here too: a refusal in the middle of a large upload often arrives as a network error.
+      if (file.size > MAX_BYTES) {
+        setError({ name: file.name, message: 'The file is over the 200 MB limit.' })
+        continue
+      }
+      setBusy(file.name)
+      try {
+        const body = new FormData()
+        body.append('file', file)
+        const uploaded = await request('/datasets/upload', { method: 'POST', body })
+        if (uploaded.sheets) {
+          tables.push(...uploaded.sheets)
+          notes.push(...uploaded.skipped.map((s: { sheet: string; reason: string }) => `Sheet ${s.sheet} of ${file.name} was left out. ${s.reason}`))
+        } else tables.push(uploaded)
+      } catch (failure) {
+        setError({ name: file.name, message: (failure as Error).message })
+      }
     }
+    setBusy(null)
+    if (tables.length === 1 && !notes.length) await open(tables[0])
+    else if (tables.length) setChoice({ tables, notes })
   }
 
   return (
     <div className="mt-3">
-      <input ref={input} type="file" accept=".csv,.xlsx,.parquet,.json" onChange={load} hidden />
+      <input ref={input} type="file" accept=".csv,.xlsx,.parquet,.json" multiple onChange={load} hidden />
       <button
         type="button"
         disabled={busy !== null}
@@ -61,8 +87,31 @@ export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset
         {again ? 'Load another file' : 'Load a file'}
       </button>
       <p aria-live="polite" className="mt-2 text-center text-xs break-words text-muted">
-        {busy ? `Reading ${busy}…` : 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB. Copied to .prism/ in the project folder, nowhere else.'}
+        {busy ? `Reading ${busy}…` : 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB each. Copied to .prism/ in the project folder, nowhere else.'}
       </p>
+      {choice && (
+        <div className="card mt-3 p-3">
+          <p className="text-sm font-semibold">{choice.tables.length} tables loaded. Which first?</p>
+          <ul className="mt-2 grid gap-2">
+            {choice.tables.map((table) => (
+              <li key={table.dataset_id}>
+                <button type="button" onClick={() => open(table)} className="min-h-11 w-full cursor-pointer rounded-lg border border-line bg-soft px-3 py-2 text-left text-sm hover:border-accent">
+                  <span className="block font-semibold break-words">{table.name}</span>
+                  <span className="text-muted">
+                    {table.schema.row_count.toLocaleString('en-US')} rows, {table.schema.columns.length} columns
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {choice.notes.map((note) => (
+            <p key={note} className="mt-2 text-sm break-words text-muted">
+              {note}
+            </p>
+          ))}
+          <p className="mt-2 text-xs text-muted">The others can be opened or combined from the table you choose.</p>
+        </div>
+      )}
       {error && <ErrorCard title={`Couldn’t load ${error.name}`} message={error.message} />}
     </div>
   )

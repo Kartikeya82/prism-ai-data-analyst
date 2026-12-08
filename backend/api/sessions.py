@@ -1,7 +1,7 @@
 """A conversation about one uploaded dataset or SQLite table. Sessions live in memory."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 import openai
@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 
 from backend.api.connections import describe_table
-from backend.data import registry, versions
+from backend.data import origins, registry, versions
 from backend.db import sqlite
 from backend.execution.sandbox import ExecutionError
 from orchestration import graph
@@ -18,7 +18,7 @@ from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
 from orchestration.response import views, why
 from orchestration.suggest import suggest
-from orchestration.tools import cleaning_tools, transform_tools
+from orchestration.tools import cleaning_tools, combine_tools, transform_tools
 from orchestration.tracking import mlflow_logger
 
 router = APIRouter(prefix="/sessions")
@@ -40,6 +40,17 @@ class MessageRequest(BaseModel):
 
 class CleaningRequest(BaseModel):
     approved: list[str]
+
+
+class CombineRequest(BaseModel):
+    kind: Literal["join", "stack"]
+    others: list[str]  # dataset ids to combine with the conversation's own
+    key: str | None = None
+
+
+class CombineChoice(BaseModel):
+    mode: Literal["inner", "left", "outer"] | None = None  # for a join
+    on_mismatch: Literal["drop", "fill_null"] | None = None  # for a stack
 
 
 @router.post("", status_code=201)
@@ -247,6 +258,209 @@ def apply_cleaning(session_id: str, plan_id: str, request: CleaningRequest):
             "answer_id": answer["answer_id"],
             "source": {"dataset_id": new_id},
             "dataset_schema": record["schema"],
+            "current_plan": {"planned_by": "rule"},
+            "response": answer,
+        }
+    )
+    return answer
+
+
+def _file_session(session_id: str) -> tuple[dict, str]:
+    session = SESSIONS.get(session_id)
+    if session is None:
+        raise HTTPException(
+            404, "That conversation has ended, probably because the backend restarted. Ask again."
+        )
+    if "dataset_id" not in session["source"]:
+        raise HTTPException(422, "Combining works on files. A database table is never changed.")
+    return session, session["source"]["dataset_id"]
+
+
+def _failed(error: Exception) -> HTTPException:
+    said = str(error).removeprefix("ValueError: ")
+    return HTTPException(422, f"The tables could not be combined: {said}")
+
+
+@router.post("/{session_id}/combine")
+def preview_combine(session_id: str, request: CombineRequest):
+    """What joining or stacking would do. Nothing is written until the user approves it."""
+    session, dataset_id = _file_session(session_id)
+    ids = [dataset_id, *request.others]
+    if not request.others or len(set(ids)) != len(ids):
+        raise HTTPException(422, "Choose another table.")
+    if request.kind == "join" and len(ids) != 2:
+        raise HTTPException(422, "A join takes two tables.")
+    records = [registry.get(i) for i in ids]
+    if any(r is None or not Path(r["path"]).exists() for r in records):
+        raise HTTPException(404, GONE)
+    try:
+        if request.kind == "join":
+            given = {"key": request.key} if request.key else {}
+            found = combine_tools.preview_join(
+                {"left_id": dataset_id, "right_id": request.others[0], **given}
+            )
+        else:
+            found = combine_tools.stack_files({"dataset_ids": ids, "on_mismatch": "ask"})
+    except (ExecutionError, LookupError) as error:
+        raise _failed(error) from None
+    plan_id = uuid4().hex
+    session.setdefault("combines", {})[plan_id] = {
+        "kind": request.kind,
+        "ids": ids,
+        "key": found.get("key"),
+        "right_key": next(
+            (
+                c["right_column"]
+                for c in found.get("candidates", [])
+                if c["column"] == found.get("key")
+            ),
+            None,
+        ),
+        "names": [r["name"] for r in records],
+    }
+    return {"plan_id": plan_id, "names": [r["name"] for r in records], **found}
+
+
+@router.post("/{session_id}/combine/{plan_id}")
+def apply_combine(session_id: str, plan_id: str, request: CombineChoice):
+    """Builds the approved join or stack as a new dataset, which the conversation then uses."""
+    session, dataset_id = _file_session(session_id)
+    plan = session.get("combines", {}).get(plan_id)
+    if plan is None or plan["ids"][0] != dataset_id:
+        raise HTTPException(404, PLAN_GONE)
+    join = plan["kind"] == "join"
+    if join and (plan["key"] is None or request.mode is None):
+        raise HTTPException(422, "Choose how to join the tables.")
+
+    new_id = uuid4().hex
+    target = sqlite.STORE / "uploads" / f"{new_id}.parquet"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stems = [versions.stem_of(n) for n in plan["names"]]
+    try:
+        if join:
+            out = combine_tools.join_tables(
+                {
+                    "left_id": plan["ids"][0],
+                    "right_id": plan["ids"][1],
+                    "key": plan["key"],
+                    "mode": request.mode,
+                    "target": str(target),
+                }
+            )
+        else:
+            out = combine_tools.stack_files(
+                {
+                    "dataset_ids": plan["ids"],
+                    "on_mismatch": request.on_mismatch or "ask",
+                    "target": str(target),
+                }
+            )
+    except (ExecutionError, LookupError) as error:
+        target.unlink(missing_ok=True)
+        raise _failed(error) from None
+    if out["schema"] is None:
+        raise HTTPException(
+            422, "The files have different columns. Choose to drop them or leave them empty."
+        )
+    verdict = out["validation"]
+    if verdict["status"] == "fail":
+        target.unlink(missing_ok=True)
+        names = ", ".join(d["value"] for d in verdict["discrepancies"][:5])
+        raise HTTPException(
+            422,
+            f"The combined table did not match the independent check ({names}), so it was not kept.",
+        )
+
+    if join:
+        name = f"{stems[0]} joined with {stems[1]}"
+        left, right = plan["names"]
+        origin = {
+            "left": left,
+            "right": right,
+            "key": plan["key"],
+            "right_key": plan["right_key"],
+            "mode": request.mode,
+        }
+        preview = out["preview"]
+        finding = (
+            f"Joined {left} and {right} on {plan['key']}: {out['rows']:,} rows. "
+            f"{preview['left_unmatched']:,} rows of {left} and {preview['right_unmatched']:,} "
+            f"rows of {right} had no match. " + " ".join(preview["warnings"])
+        )
+        cited = (
+            f"I ran a {request.mode} join with pandas on {plan['key']}, the column of the same "
+            "name and type whose values overlap most or that you chose. Rows with an empty key "
+            "match nothing."
+        )
+        if out["renamed"]:
+            changed = ", ".join(f"{a} to {b}" for a, b in out["renamed"].items())
+            cited += f" Columns of {right} whose names were taken were renamed: {changed}."
+        table = {
+            "columns": ["table", "rows", "matched", "without a match"],
+            "rows": [
+                [left, preview["left_rows"], preview["left_matched"], preview["left_unmatched"]],
+                [
+                    right,
+                    preview["right_rows"],
+                    preview["right_matched"],
+                    preview["right_unmatched"],
+                ],
+            ],
+        }
+        checked = "the row count and the total of every numeric column matched the input tables"
+    else:
+        name = f"{stems[0]} stacked ({len(stems)} files)"
+        files = list(out["rows_by_file"])
+        origin = {"files": files, "on_mismatch": request.on_mismatch or "ask"}
+        finding = (
+            f"Stacked {len(files)} files into {out['rows']:,} rows. A source_file column says "
+            "which file each row came from."
+        )
+        cited = "I put the files one under another with pandas and added a source_file column."
+        if missing := [d["column"] for d in out["differences"] if d["missing_from"]]:
+            done = "dropped" if request.on_mismatch == "drop" else "left empty where missing"
+            cited += f" Columns not in every file were {done}: {', '.join(missing)}."
+        if mixed := [d["column"] for d in out["differences"] if d["types"]]:
+            cited += f" Types differ between files, and were detected again: {', '.join(mixed)}."
+        table = {
+            "columns": ["file", "rows"],
+            "rows": [[f, n] for f, n in out["rows_by_file"].items()],
+        }
+        checked = "row counts, value counts and numeric totals matched each input file"
+    table["row_count"] = len(table["rows"])
+
+    registry.add(new_id, name, target, out["schema"])
+    origins.add(new_id, plan["kind"], origin)
+    session["source"] = {"dataset_id": new_id}
+    session["history"], session["plans"], session["combines"] = [], {}, {}
+    answer = {
+        "answer_id": uuid4().hex,
+        "tool": "join_tables" if join else "stack_files",
+        "arguments": {k: v for k, v in request.model_dump().items() if v},
+        "finding": f"{finding.strip()} Questions from now on use this table.",
+        "finding_by_model": False,
+        "finding_by_rule": True,
+        "method_citation": cited,
+        "code": views.combine_code({"kind": plan["kind"], **origin}),
+        "validation": verdict["status"],
+        "validation_note": f"{len(verdict['checked_values'])} checks passed: {checked}.",
+        "checks": {"checked": len(verdict["checked_values"]), "discrepancies": []},
+        "result": table,
+        "tables": [],
+        "sections": None,
+        "cleaning": None,
+        "plan_id": None,
+        "report_url": None,
+        "charts": [],
+        "dataset": {"dataset_id": new_id, "name": name, "schema": out["schema"]},
+    }
+    session["last"] = {**answer, "question": "Combine these tables"}
+    mlflow_logger.submit(
+        {
+            "question": "Join two tables" if join else "Stack files",
+            "answer_id": answer["answer_id"],
+            "source": {"dataset_id": new_id},
+            "dataset_schema": out["schema"],
             "current_plan": {"planned_by": "rule"},
             "response": answer,
         }
