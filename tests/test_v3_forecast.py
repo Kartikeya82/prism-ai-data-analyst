@@ -220,3 +220,25 @@ def test_a_series_with_gaps_is_not_forecast(no_model):
     body = ask(monthly(SEASONAL).drop(index=[10]), "forecast revenue")
 
     assert body["validation"] == "fail" and "have no data" in body["finding"]
+
+
+def test_large_values_and_few_points_pass_the_stationarity_check():
+    y = 3_000_000 + 400_000 * NOISE[:24]
+    out = checks.adf(y)
+
+    assert out["lags"] <= 3
+    assert verifier.verify_adf(y, out)["status"] == "pass"
+
+
+def test_weeks_asked_for_are_answered_in_weeks(no_model):
+    assert graph.series_options("forecast revenue for the next 2 weeks") == {
+        "frequency": "W",
+        "ahead": [2, "week"],
+    }
+    days = pd.date_range("2023-01-02", periods=700, freq="D")
+    frame = pd.DataFrame({"day": days, "revenue": 100 + NOISE[:200].repeat(4)[:700]})
+
+    body = ask(frame, "forecast revenue for the next 2 weeks")
+
+    assert body["validation"] == "pass" and len(body["result"]["rows"]) == 2
+    assert body["result"]["columns"][0] == "week"

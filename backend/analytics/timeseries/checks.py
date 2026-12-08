@@ -11,8 +11,16 @@ from statsmodels.tsa.stattools import acf, adfuller
 ALPHA = 0.05
 
 
+def most_lags(n: int) -> int:
+    """Schwert's rule, but never more than one lag for every eight points: on short series the
+    default leaves too little data to fit."""
+    return min(int(12 * (n / 100) ** 0.25), n // 8)
+
+
 def adf(y: np.ndarray) -> dict:
-    statistic, p, critical, store = adfuller(y, autolag="AIC", regresults=True, result_object=False)
+    statistic, p, critical, store = adfuller(
+        y, maxlag=most_lags(len(y)), autolag="AIC", regresults=True, result_object=False
+    )
     return {
         "statistic": float(statistic),
         "p_value": float(p),

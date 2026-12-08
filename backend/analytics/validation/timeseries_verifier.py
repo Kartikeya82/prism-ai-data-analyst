@@ -102,7 +102,9 @@ def verify_forecast(y: np.ndarray, method: str, model: dict, values, tested) -> 
 
 
 def verify_adf(y: np.ndarray, out: dict) -> dict:
-    """The same regression by least squares: change = constant + level + earlier changes."""
+    """The same regression by least squares: change = constant + level + earlier changes. The
+    series is rescaled first, which changes neither figure and keeps large values exact."""
+    y = (y - y.mean()) / y.std()
     change, lags = np.diff(y), out["lags"]
     columns = [np.ones(len(change) - lags), y[lags:-1]]
     columns += [change[lags - i : len(change) - i] for i in range(1, lags + 1)]

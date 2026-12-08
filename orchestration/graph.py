@@ -202,6 +202,9 @@ def series_options(question: str) -> dict:
         count = (found[1] or found[3] or "1").lower()
         unit = (found[2] or found[4]).lower()
         options["ahead"] = [COUNTS.get(count) or max(1, int(count)), unit]
+        # "The next 2 weeks" must not be answered with a month: look at the data by that period.
+        if finer := {"hour": "h", "day": "D", "week": "W"}.get(unit):
+            options.setdefault("frequency", finer)
     return options
 
 

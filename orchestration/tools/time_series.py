@@ -242,7 +242,8 @@ def _forecast(source: dict, args: dict) -> ForecastOutput:
         warnings.append("The data is too short to test the method on held-back periods.")
     elif not tested["beats_naive"]:
         warnings.append(
-            f"On the last {tested['holdout']} {info['frequency']}s the method did no better than "
+            f"Tested on the last {tested['holdout']} {info['frequency']}"
+            f"{'s' if tested['holdout'] != 1 else ''}, the method did no better than "
             "repeating earlier values, so treat this forecast with caution."
         )
     chart = forecast_charts.plot_forecast(_history(series), ahead, args["value_col"])

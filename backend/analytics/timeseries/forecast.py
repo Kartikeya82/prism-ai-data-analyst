@@ -14,6 +14,8 @@ from statsmodels.tsa.exponential_smoothing.ets import ETSModel
 from statsmodels.tsa.seasonal import STL
 from statsmodels.tsa.stattools import adfuller
 
+from backend.analytics.timeseries.checks import most_lags
+
 STRONG_SEASON = 0.6
 LONG = 50
 LEVEL = 0.95
@@ -43,7 +45,7 @@ def choose(y: np.ndarray, season: int | None) -> dict:
     if len(y) < LONG:
         why = f"the series is short ({len(y)} periods) and shows no strong season"
         return {"method": "holt_winters", "seasonal": False, "d": 0, "why": why, "inputs": inputs}
-    p = float(adfuller(y, autolag="AIC", result_object=False)[1])
+    p = float(adfuller(y, maxlag=most_lags(len(y)), autolag="AIC", result_object=False)[1])
     inputs["adf_p"] = p
     stationary = p < 0.05
     why = (

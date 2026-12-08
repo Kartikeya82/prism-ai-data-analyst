@@ -83,6 +83,8 @@ only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testin
 - Rows with repeated dates are added up (averaged if the question says "average") per month, week or
   day, and partly covered first or last periods are left out. Gaps are never filled: the question
   is answered with what is missing.
+- The ADF test uses at most one lag per eight points, and says it is weak under 50 points.
+- "The next 2 weeks" (or days) looks at the data by that period rather than by month.
 - One series over all rows: "forecast revenue by region" is declined with the reason. Time series
   questions are routed by rule, without a model call.
 - Not cross-checked, and labelled so: the fitted settings, the 95% ranges, and the ADF lag choice

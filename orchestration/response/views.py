@@ -1044,6 +1044,10 @@ def _plural(n: int, word: str) -> str:
     return f"{n:,} {word}{'s' if n != 1 else ''}"
 
 
+def _amount(value: float) -> str:
+    return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.4g}"
+
+
 def _p_text(p: float) -> str:
     return "p<0.001" if p < 0.001 else f"p={p:.3f}"
 
@@ -1132,7 +1136,7 @@ def _series_citation(tool: str, output: dict, place: str) -> str:
         if tested := output["backtest"]:
             text += (
                 f" On the last {_plural(tested['holdout'], word)}, held back, its average error "
-                f"was {tested['mae']:,.4g} against {tested['naive_mae']:,.4g} for repeating "
+                f"was {_amount(tested['mae'])} against {_amount(tested['naive_mae'])} for repeating "
                 "earlier values."
             )
         return text
@@ -1141,6 +1145,7 @@ def _series_citation(tool: str, output: dict, place: str) -> str:
             f"{text} I ran the augmented Dickey-Fuller test with {output['lags']} lags, chosen "
             f"by AIC: statistic {output['statistic']:.3f}, {_p_text(output['p_value'])}, "
             f"persistence {output['persistence']:.2f}, n = {output['n']:,}."
+            + (" With fewer than 50 points this test is weak." if output["n"] < 50 else "")
         )
     if tool == "test_autocorrelation":
         return (
@@ -1151,7 +1156,7 @@ def _series_citation(tool: str, output: dict, place: str) -> str:
     if tool == "test_trend":
         return (
             f"{text} I ran the Mann-Kendall test: Kendall's tau {output['tau']:.2f}, "
-            f"{_p_text(output['p_value'])}, Sen's slope {output['sens_slope']:,.4g} per {word}, "
+            f"{_p_text(output['p_value'])}, Sen's slope {_amount(output['sens_slope'])} per {word}, "
             f"n = {output['n']:,}. It assumes each value is independent of the one before; if "
             "they are not, it is too confident."
         )
