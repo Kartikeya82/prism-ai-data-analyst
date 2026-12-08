@@ -74,10 +74,14 @@ only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testin
 - **No Prophet.** It installs but does not run on Windows: `C:\Windows\System32\tbb.dll` is
   loaded instead of its own (error 0xC0000139). The user chose Holt-Winters over patching it.
 - Method, by rule: fewer than 8 periods is refused; a strong season (STL strength 0.6 or more, and
-  values one season apart moving together) gives seasonal Holt-Winters; otherwise under 50 periods
+  one season correlating over 0.6 with the one before, after a straight-line trend is removed)
+  gives seasonal Holt-Winters, from two full seasons; otherwise under 50 periods
   gives Holt-Winters with a damped trend; otherwise ARIMA with orders up to 2 chosen by AIC, with
   one difference unless the ADF test finds the series stationary. The second season condition was
   added because strength alone called pure noise seasonal.
+- With a season, the starting values are set from the first seasons (statsmodels "heuristic");
+  estimating them all forecast twice the true level on the demo files.
+- With exactly two seasons nothing can be held back, and the answer says it was not tested.
 - Every forecast is tried on held-back periods against repeating earlier values, and says so when it
   does no better. It looks at most half as far ahead as the data is long.
 - Rows with repeated dates are added up (averaged if the question says "average") per month, week or
@@ -90,6 +94,11 @@ only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testin
 - Not cross-checked, and labelled so: the fitted settings, the 95% ranges, and the ADF lag choice
   and p-value table.
 - Effect sizes shown: ADF persistence, Ljung-Box lag-1 correlation, Kendall's tau and Sen's slope.
+
+## Wide tables
+
+A model-planned answer about a table too wide to send whole now says how many columns the model saw
+(the mitigation listed under the plan's known limitations).
 
 ## Priority 4 as built
 

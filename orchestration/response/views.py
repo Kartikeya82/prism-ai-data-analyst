@@ -1193,7 +1193,8 @@ def _series_code(tool: str, output: dict) -> list[str]:
         lines += [
             "from statsmodels.tsa.exponential_smoothing.ets import ETSModel",
             'model = ETSModel(y, error="add", trend="add", damped_trend=True,',
-            f"    seasonal={'add' if season else None!r}, seasonal_periods={season}).fit()",
+            f"    seasonal={'add' if season else None!r}, seasonal_periods={season},",
+            f"    initialization_method={'heuristic' if season else 'estimated'!r}).fit()",
             f"ahead = model.get_prediction(start=len(y), end=len(y) + {output['periods'] - 1})",
             "print(ahead.summary_frame(alpha=0.05))",
         ]

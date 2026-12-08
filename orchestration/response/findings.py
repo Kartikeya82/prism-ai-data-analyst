@@ -248,8 +248,8 @@ def _series_test(output: dict) -> str:
         ),
     }[output["test"]]()
     return (
-        f"{output['verdict']} ({_p_value(output['p_value'])}, {effect}, "
-        f"n = {output['n']} {info['frequency']}s.)"
+        f"{output['verdict'].rstrip('.')} ({_p_value(output['p_value'])}, {effect}, "
+        f"n = {output['n']} {info['frequency']}s)."
     )
 
 

@@ -17,22 +17,23 @@ from statsmodels.tsa.stattools import adfuller
 from backend.analytics.timeseries.checks import most_lags
 
 STRONG_SEASON = 0.6
+REPEATS = 0.6  # correlation between values one season apart
 LONG = 50
 LEVEL = 0.95
 
 
 def seasonal_strength(y: np.ndarray, season: int | None) -> tuple[float, bool] | None:
-    """How much of what is left after the trend is the season, from 0 to 1 (STL), and whether
-    values one season apart really move together. The first alone is high on pure noise when only
-    two or three seasons are seen."""
-    if not season or len(y) < 2 * season + 1:
+    """How much of what is left after the trend is the season, from 0 to 1 (STL), and whether one
+    season really looks like the one before once a straight-line trend is taken out. The first
+    alone is high on pure noise when only two or three seasons are seen."""
+    if not season or len(y) < 2 * season:
         return None
     parts = STL(y, period=season, robust=True).fit()
     spread = np.var(parts.resid + parts.seasonal)
     strength = float(max(0.0, 1 - np.var(parts.resid) / spread)) if spread > 0 else 0.0
-    rest = y - parts.trend
-    rest = rest - rest.mean()
-    repeats = rest[season:] @ rest[:-season] > 2 / np.sqrt(len(y)) * (rest @ rest)
+    t = np.arange(len(y))
+    rest = y - np.polyval(np.polyfit(t, y, 1), t)
+    repeats = np.corrcoef(rest[season:], rest[:-season])[0, 1] > REPEATS
     return strength, bool(repeats)
 
 
@@ -75,11 +76,20 @@ def fit(y: np.ndarray, plan: dict, steps: int) -> dict:
                 damped_trend=True,
                 seasonal="add" if season else None,
                 seasonal_periods=season,
+                # With a season, estimating every starting value runs away on two or three
+                # years of data; they are set from the first seasons instead.
+                initialization_method="heuristic" if season else "estimated",
             ).fit(disp=False, maxiter=1000)
             ahead = result.get_prediction(start=len(y), end=len(y) + steps - 1)
             frame = ahead.summary_frame(alpha=1 - LEVEL)
             values, lower, upper = frame["mean"], frame["pi_lower"], frame["pi_upper"]
             parameters = dict(zip(result.model.param_names, map(float, result.params)))
+            if season:  # the starting values are not among the fitted ones
+                parameters["initial_level"] = float(result.model.initial_level)
+                parameters["initial_trend"] = float(result.model.initial_trend)
+                # Listed oldest first here, newest first among fitted ones: kept the same way.
+                for i, value in enumerate(result.model.initial_seasonal[::-1]):
+                    parameters[f"initial_seasonal.{i}"] = float(value)
             model = {"parameters": parameters, "season": season}
         else:
             d = plan["d"]

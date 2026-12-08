@@ -76,7 +76,8 @@ def preview_join(left: pd.DataFrame, right: pd.DataFrame, key: str, right_key: s
             f"{left_repeated:,} rows of the first table match more than one row of the second and "
             "will appear more than once, so totals of its columns will be too high."
         )
-    if right_repeated:
+    numbers = [c for c in right.columns if c != right_key and column_type(right[c]) == "numeric"]
+    if right_repeated and numbers:
         warnings.append(
             f"{right_repeated:,} rows of the second table are used more than once, so do not add "
             "up its numeric columns in the result."

@@ -397,13 +397,19 @@ def apply_combine(session_id: str, plan_id: str, request: CombineChoice):
             "mode": request.mode,
         }
         preview = out["preview"]
-        finding = (
-            f"Joined {left} and {right} on {plan['key']}: {out['rows']:,} rows. "
-            f"{preview['left_unmatched']:,} rows of {left} and {preview['right_unmatched']:,} "
-            f"rows of {right} had no match. " + " ".join(preview["warnings"])
+        unmatched = [
+            f"{preview[side]:,} rows of {name} had no match."
+            for side, name in [("left_unmatched", left), ("right_unmatched", right)]
+            if preview[side]
+        ]
+        finding = " ".join(
+            [f"Joined {left} and {right} on {plan['key']}: {out['rows']:,} rows."]
+            + unmatched
+            + preview["warnings"]
         )
+        article = "a" if request.mode == "left" else "an"
         cited = (
-            f"I ran a {request.mode} join with pandas on {plan['key']}, the column of the same "
+            f"I ran {article} {request.mode} join with pandas on {plan['key']}, the column of the same "
             "name and type whose values overlap most or that you chose. Rows with an empty key "
             "match nothing."
         )

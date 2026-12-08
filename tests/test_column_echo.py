@@ -2,6 +2,7 @@
 
 import pytest
 
+from orchestration import graph
 from orchestration.response.echo import warning
 from tests.test_orchestration import ask, model, session  # noqa: F401 (fixtures)
 
@@ -58,3 +59,14 @@ def test_the_answer_carries_the_warning(model, session):
 
     model.sql = 'SELECT "region", SUM("revenue") AS total FROM data GROUP BY "region"'
     assert ask(session, "total revenue per region please").json()["warning"] is None
+
+
+def test_a_table_too_wide_for_the_model_is_warned_about():
+    columns = [
+        {"name": f"measurement_{i:03}", "type": "numeric", "null_count": 0} for i in range(200)
+    ]
+    schema = {"columns": columns, "row_count": 1, "file_size": 1}
+
+    assert "has 200 columns" in graph.too_wide(schema, "model")
+    assert graph.too_wide(schema, "rule") is None
+    assert graph.too_wide({**schema, "columns": columns[:5]}, "model") is None

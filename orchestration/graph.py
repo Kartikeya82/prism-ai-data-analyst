@@ -208,6 +208,18 @@ def series_options(question: str) -> dict:
     return options
 
 
+def too_wide(schema: DatasetSchema, planned_by: str) -> str | None:
+    """A warning when the model chose without seeing every column of a wide table."""
+    omitted = json.loads(schema_prompt(schema)).get("omitted_columns")
+    if planned_by != "model" or not omitted:
+        return None
+    total = len(schema["columns"])
+    return (
+        f"This table has {total} columns and the model was shown the first {total - omitted}. "
+        "If your question is about a later column, check which columns were used."
+    )
+
+
 def intent_node(state: OrchestrationState) -> dict:
     # Statistical methods are chosen here, from the user's own words, never by a model.
     method = "zscore" if ZSCORE_WORDS.search(state["question"]) else "iqr"
@@ -512,13 +524,22 @@ def explain_node(state: OrchestrationState) -> dict:
             "validation": status,
             "validation_note": checked["note"],
             "checks": checked["checks"],
-            "warning": echo.warning(
-                state["question"],
-                [c["name"] for c in state["dataset_schema"]["columns"]],
-                tool,
-                arguments,
-                plan["planned_by"],
-            ),
+            "warning": " ".join(
+                filter(
+                    None,
+                    [
+                        echo.warning(
+                            state["question"],
+                            [c["name"] for c in state["dataset_schema"]["columns"]],
+                            tool,
+                            arguments,
+                            plan["planned_by"],
+                        ),
+                        too_wide(state["dataset_schema"], plan["planned_by"]),
+                    ],
+                )
+            )
+            or None,
             "result": table,
             "tables": results.get("more", []),
             "sections": report,

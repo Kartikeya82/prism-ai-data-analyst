@@ -24,7 +24,7 @@ export function DataPreview({ dataset, children, tools }: { dataset: Dataset; ch
       {children}
       <h2 className="text-lg font-semibold break-all">{dataset.name}</h2>
       <p className="mt-1 text-sm break-words text-muted">
-        {database ? `Read from ${database.name} for every question. The database is opened read-only and never changed.` : 'The file stays on this computer.'}
+        {database ? `Read from ${database.name} for every question. The database is opened read-only and never changed.` : sample ? 'The sampled rows are saved on this computer.' : 'The file stays on this computer.'}
       </p>
       {sample && !sample.whole_table && (
         <p role="note" className="mt-3 rounded-lg border border-accent bg-card p-3 text-sm">

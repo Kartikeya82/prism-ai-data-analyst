@@ -3,6 +3,8 @@
 `test_done_when_next_quarter_is_forecast` is the plan's "Done when" check.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,6 +13,7 @@ from fastapi.testclient import TestClient
 from backend.analytics.timeseries import checks, forecast
 from backend.analytics.timeseries.series import prepare_series
 from backend.analytics.validation import timeseries_verifier as verifier
+from backend.data.schema import typed_table
 from backend.db import sqlite
 from backend.main import app
 from orchestration import graph
@@ -213,7 +216,7 @@ def test_each_test_answers_with_figures_checked(no_model, question, tool):
     assert body["tool"] == tool
     if tool != "detect_time_series":
         assert "p<" in body["finding"] or "p=" in body["finding"]
-        assert "n = 36 months" in body["finding"]
+        assert "n = 36 months)." in body["finding"]
 
 
 def test_a_series_with_gaps_is_not_forecast(no_model):
@@ -242,3 +245,29 @@ def test_weeks_asked_for_are_answered_in_weeks(no_model):
 
     assert body["validation"] == "pass" and len(body["result"]["rows"]) == 2
     assert body["result"]["columns"][0] == "week"
+
+
+def test_two_years_that_repeat_are_seen_as_a_season():
+    month = np.arange(24) % 12
+    y = 100 + np.where(month >= 9, 80.0, 0.0) + NOISE[:24]
+
+    plan = forecast.choose(y, 12)
+
+    assert plan["seasonal"]
+    january = forecast.fit(y, plan, 3)["values"][0]
+    assert abs(january - 100) < 20  # not carried on from December
+
+
+@pytest.mark.parametrize("name", ["demo_orders.csv", "retail_sales.csv"])
+def test_the_demo_forecasts_stay_near_a_year_earlier(name):
+    """Synthetic data missed a fit that ran away on the real files."""
+    frame = typed_table(Path(__file__).parent.parent / "data" / name)
+    series, info = prepare_series(frame, "order_date", "revenue")
+    y = series.to_numpy(float)
+    plan = forecast.choose(y, info["season_length"])
+    fitted = forecast.fit(y, plan, 3)
+
+    assert plan["seasonal"]
+    assert np.all(np.abs(fitted["values"] / y[-12:-9] - 1) < 0.15)
+    verdict = verifier.verify_forecast(y, "holt_winters", fitted["model"], fitted["values"], None)
+    assert verdict["status"] == "pass", verdict["discrepancies"]
