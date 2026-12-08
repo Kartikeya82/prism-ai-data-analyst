@@ -7,7 +7,7 @@ from backend.analytics.eda.distribution import ALPHA, normality
 
 
 def normality_by_group(groups: dict[str, np.ndarray]) -> dict[str, dict]:
-    """Shapiro-Wilk (D'Agostino-Pearson from 5,000 values) for each group. scipy alone."""
+    """Shapiro-Wilk (D'Agostino-Pearson from 5,000 values) for each group."""
     return {name: normality(values) for name, values in groups.items()}
 
 

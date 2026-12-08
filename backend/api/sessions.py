@@ -15,6 +15,7 @@ from backend.db import sqlite
 from backend.execution.sandbox import ExecutionError
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
+from orchestration.refusal import refusal
 from orchestration.response import views, why
 from orchestration.suggest import suggest
 from orchestration.tools import cleaning_tools, transform_tools
@@ -78,8 +79,11 @@ def message(session_id: str, request: MessageRequest):
             raise HTTPException(404, DATABASE_GONE)
         schema = session["schema"]
     last = session.get("last")
-    if last and why.asks_why(request.message, [c["name"] for c in schema["columns"]]):
+    names = [c["name"] for c in schema["columns"]]
+    if last and why.asks_why(request.message, names):
         return {**why.explain(last), "answer_id": uuid4().hex}
+    if said := refusal(request.message, names):
+        raise HTTPException(422, said)
     answer_id = uuid4().hex
     try:
         response = graph.run(

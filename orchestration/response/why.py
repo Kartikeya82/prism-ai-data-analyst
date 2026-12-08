@@ -49,6 +49,7 @@ def explain(last: dict) -> dict:
         "finding": last["method_citation"],
         "finding_by_model": False,
         "finding_by_rule": False,
+        "warning": None,
         "result": None,
         "tables": [],
         "charts": [],

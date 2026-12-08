@@ -139,13 +139,15 @@ export function Workspace({ clock }: { clock: Clock }) {
           <p className="mt-2 text-sm leading-relaxed text-muted">{scene.method}</p>
         </section>
         <section className="card p-5 transition-opacity duration-500" style={{ opacity: ms >= T.answer + 2200 ? 1 : 0.35 }}>
-          <h3 className="inline-flex items-center gap-2 rounded-md bg-pass-soft px-3 py-1 text-sm font-bold text-pass">
-            <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
-              <path d="m3 8.5 3.500 3.500L13 4.500" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Query check passed (example)
+          <h3 className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-sm font-bold ${scene.recounted ? 'bg-pass-soft text-pass' : 'border border-line bg-soft'}`}>
+            {scene.recounted && (
+              <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+                <path d="m3 8.5 3.500 3.500L13 4.500" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+            {scene.recounted ? 'Figures recounted (example)' : 'Not recounted (example)'}
           </h3>
-          <p className="mt-2 text-sm leading-relaxed text-muted">A pass means a safe query returned results. It is not an independent verification.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">{scene.recounted ? 'The totals were computed a second time and matched. That checks the figures, not the question.' : 'The query ran safely and returned rows. This kind of query is not recounted.'}</p>
         </section>
       </div>
     </section>

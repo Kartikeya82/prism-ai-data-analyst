@@ -89,8 +89,8 @@ class DetectOutliersOutput(TypedDict):
 
 
 class NormalityResult(TypedDict):
-    """Shapiro-Wilk below 5,000 values, D'Agostino-Pearson from there. Computed by scipy only:
-    there is no second source, so these figures are never listed as checked."""
+    """Shapiro-Wilk below 5,000 values, D'Agostino-Pearson from there. scipy computes them; the
+    verifier derives them again from the published formulas."""
 
     test: Literal["shapiro", "dagostino"]
     statistic: float | None

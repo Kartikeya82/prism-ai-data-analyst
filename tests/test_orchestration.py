@@ -194,7 +194,7 @@ def test_most_correlated_columns(model, session):
     assert body["validation"] == "pass" and body["tool"] == "compute_correlation_matrix"
     assert body["method_citation"].startswith("I used Spearman correlation for every pair")
     assert "D'Agostino-Pearson" in body["method_citation"]
-    assert "not cross-checked" in body["validation_note"]
+    assert "derived again" in body["validation_note"]
     assert body["checks"]["checked"] > 0 and body["checks"]["discrepancies"] == []
     (matrix,) = body["tables"]
     columns = matrix["columns"][1:]
@@ -291,11 +291,11 @@ def test_why_this_method_is_answered_from_the_last_answer_without_the_model(mode
     assert body["result"] is None and body["charts"] == [] and body["sections"] is None
 
 
-def test_why_without_an_earlier_answer_or_a_method_goes_to_the_model(model, session):
+def test_why_about_a_method_goes_to_the_model_and_why_about_the_data_is_refused(model, session):
     assert ask(session, "why did you use Spearman?").status_code == 200  # nothing to explain yet
     assert len(model.calls) == 2
-    ask(session, "why is revenue lower in the north?")
-    assert len(model.calls) == 4  # a question about the data, not the method
+    assert ask(session, "why is revenue lower in the north?").status_code == 422
+    assert len(model.calls) == 2  # a cause is never asked of a model
 
 
 @pytest.mark.parametrize("question", ["why spearson coeff?", "why pearson coefficient used?"])

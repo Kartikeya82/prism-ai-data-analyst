@@ -95,8 +95,15 @@ def test_a_sql_answer_is_not_reported_as_recounted(store, monkeypatch):
     }
     client.put(f"/chats/{chat['id']}", json=chat)
     page = client.get(f"/chats/report/{answer['answer_id']}").text
-    assert "query check passed" in page and "figures checked" not in page
+    assert "not recounted" in page and "figures" not in page.split("<h2>Result")[1][:120]
     assert "<b>revenue</b>" not in page and "&lt;b&gt;revenue" in page
+
+    recounted = {**answer, "checks": {"checked": 2, "discrepancies": []}, "warning": "<i>Check</i>"}
+    chat["turns"] = [{"question": answer["question"], "answer": recounted}]
+    client.put(f"/chats/{chat['id']}", json=chat)
+    page = client.get(f"/chats/report/{answer['answer_id']}").text
+    assert "figures recounted" in page and "not recounted" not in page
+    assert '<p class="warning">&lt;i&gt;Check&lt;/i&gt;</p>' in page
 
 
 def test_unknown_or_deleted_answers(store):

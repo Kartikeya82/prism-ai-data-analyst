@@ -44,15 +44,16 @@ const OUTPUTS: { name: string; text: string; code?: boolean; detail: ReactNode }
   },
   {
     name: 'Check',
-    text: 'Safe query. Its figures are not recounted.',
+    text: 'The totals are computed a second time.',
     detail: (
       <ul className="grid gap-1.5 text-sm">
         <li>
-          <strong className="font-semibold text-pass">Done:</strong> the query ran safely and returned rows.
+          <strong className="font-semibold text-pass">Done:</strong> the counts and sums are recomputed
+          with pandas and compared.
         </li>
         <li>
-          <strong className="font-semibold text-ink">Not done:</strong> a recount of query figures. Prism
-          recounts only its analysis tools.
+          <strong className="font-semibold text-ink">Not done:</strong> checking that the query asks the
+          right thing. Only simple sums, averages and counts are recounted.
         </li>
       </ul>
     ),

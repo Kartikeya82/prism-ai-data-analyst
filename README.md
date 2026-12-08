@@ -14,13 +14,16 @@ statistical methods are chosen by rules.
 ## What it does
 
 - **Ask in SQL terms:** totals, filters and rankings. The model writes one read-only `SELECT`,
-  which is checked before it runs.
+  which is checked before it runs. Simple sums, averages and counts are recounted with pandas; other
+  queries are marked "Not recounted".
 - **Explore:** a full EDA report, correlations, distributions, outliers, charts.
 - **Prepare:** cleaning, encoding and new features, applied only after you approve each step.
 - **Model:** hypothesis tests, regression, classifiers and regressors compared by
   cross-validation, SHAP explanations, k-means clustering.
 - **Live data:** watched folders, API polling, and a Kafka to Spark to Delta stream.
 - **Keep the record:** every answer is an MLflow run and downloads as one offline HTML file.
+- **Say no:** forecast, cause and what-if questions are refused, and an answer that leaves out a
+  column you named carries a warning.
 
 ![A full exploratory report with each section checked](docs/images/eda.png)
 

@@ -5,10 +5,12 @@ Nothing here is shared with the code being checked, including its constants.
 
 import html
 import math
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 from scipy import stats
+from scipy.spatial.distance import cdist
 
 from backend.data.schema import column_type, typed
 
@@ -98,11 +100,109 @@ def verify_quality(frame: pd.DataFrame, found: dict) -> dict:
     return _verdict(checks)
 
 
+def _poly(coefficients: tuple, x: float) -> float:
+    return sum(c * x**i for i, c in enumerate(coefficients))
+
+
+def _shapiro_wilk(values: np.ndarray) -> tuple[float, float]:
+    """W and its p-value by Royston's published approximation (AS R94), written out here."""
+    x = np.sort(values) - np.median(values)
+    n = len(x)
+    if n == 3:
+        a = np.array([-math.sqrt(0.5), 0.0, math.sqrt(0.5)])
+    else:
+        quantile = NormalDist().inv_cdf
+        m = np.array([quantile((i - 0.375) / (n + 0.25)) for i in range(1, n + 1)])
+        total, u = float(m @ m), 1 / math.sqrt(n)
+        last = m[-1] / math.sqrt(total) + _poly(
+            (0, 0.221157, -0.147981, -2.07119, 4.434685, -2.706056), u
+        )
+        if n > 5:
+            second = m[-2] / math.sqrt(total) + _poly(
+                (0, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633), u
+            )
+            ends = [last, second]
+        else:
+            ends = [last]
+        phi = (total - 2 * sum(m[-i - 1] ** 2 for i in range(len(ends)))) / (
+            1 - 2 * sum(end**2 for end in ends)
+        )
+        a = m / math.sqrt(phi)
+        for i, end in enumerate(ends):
+            a[-i - 1], a[i] = end, -end
+    w = float((a @ x) ** 2 / ((x - x.mean()) @ (x - x.mean())))
+    if n == 3:
+        return w, max(0.0, 6 / math.pi * (math.asin(math.sqrt(w)) - math.asin(math.sqrt(0.75))))
+    y = math.log(1 - w)
+    if n <= 11:
+        gamma = -2.273 + 0.459 * n
+        if y >= gamma:
+            return w, 1e-99
+        y = -math.log(gamma - y)
+        mean = _poly((0.544, -0.39978, 0.025054, -6.714e-4), n)
+        sd = math.exp(_poly((1.3822, -0.77857, 0.062767, -0.0020322), n))
+    else:
+        mean = _poly((-1.5861, -0.31082, -0.083751, 0.0038915), math.log(n))
+        sd = math.exp(_poly((-0.4803, -0.082676, 0.0030302), math.log(n)))
+    return w, 0.5 * math.erfc((y - mean) / (sd * math.sqrt(2)))
+
+
+def _dagostino_pearson(values: np.ndarray) -> tuple[float, float]:
+    """K squared from the skewness and kurtosis formulas, with the chi-squared (2 df) p-value."""
+    n = len(values)
+    deviations = values - values.mean()
+    m2, m3, m4 = (float(np.mean(deviations**power)) for power in (2, 3, 4))
+    y = m3 / m2**1.5 * math.sqrt((n + 1) * (n + 3) / (6 * (n - 2)))
+    beta2 = 3 * (n**2 + 27 * n - 70) * (n + 1) * (n + 3) / ((n - 2) * (n + 5) * (n + 7) * (n + 9))
+    w2 = math.sqrt(2 * (beta2 - 1)) - 1
+    y = y or 1.0
+    z_skew = math.asinh(y / math.sqrt(2 / (w2 - 1))) / math.sqrt(0.5 * math.log(w2))
+    expected = 3 * (n - 1) / (n + 1)
+    variance = 24 * n * (n - 2) * (n - 3) / ((n + 1) ** 2 * (n + 3) * (n + 5))
+    x = (m4 / m2**2 - expected) / math.sqrt(variance)
+    root = (
+        6
+        * (n**2 - 5 * n + 2)
+        / ((n + 7) * (n + 9))
+        * math.sqrt(6 * (n + 3) * (n + 5) / (n * (n - 2) * (n - 3)))
+    )
+    a = 6 + 8 / root * (2 / root + math.sqrt(1 + 4 / root**2))
+    denominator = 1 + x * math.sqrt(2 / (a - 4))
+    cube = math.copysign(((1 - 2 / a) / abs(denominator)) ** (1 / 3), denominator)
+    z_kurtosis = (1 - 2 / (9 * a) - cube) / math.sqrt(2 / (9 * a))
+    k2 = z_skew**2 + z_kurtosis**2
+    return k2, math.exp(-k2 / 2)
+
+
+def _normality_checks(name: str, values: np.ndarray, found: dict) -> list[tuple]:
+    """The normality test of one column, derived again without scipy's test functions. This catches
+    an error in the computing; it does not test how good the published approximations are."""
+    values = np.asarray(values, dtype=float)
+    if not np.isfinite(values).all():
+        return []
+    n = len(values)
+    test = "shapiro" if n < 5000 else "dagostino"
+    statistic = p_value = None
+    if n >= 3 and values.min() != values.max():
+        statistic, p_value = (_shapiro_wilk if test == "shapiro" else _dagostino_pearson)(values)
+    label = f"{name}.normality"
+    return [
+        (f"{label}.test", found["test"], test),
+        (f"{label}.n", found["n"], n),
+        (f"{label}.statistic", found["statistic"], statistic, 1e-9),
+        (f"{label}.p_value", found["p_value"], p_value, 1e-6),
+        (f"{label}.normal", found["normal"], p_value is not None and p_value >= 0.05),
+    ]
+
+
 def verify_correlation(frame: pd.DataFrame, output: dict) -> dict:
     pair = frame[[output["x"], output["y"]]].astype(float)
     pair = pair[np.isfinite(pair).all(axis=1)]
     r = _scipy_r(pair.iloc[:, 0], pair.iloc[:, 1], output["method"])
-    return _verdict([("n", output["n"], len(pair)), ("r", output["r"], r, RATIO)])
+    checks = [("n", output["n"], len(pair)), ("r", output["r"], r, RATIO)]
+    for position, name in enumerate((output["x"], output["y"])):
+        checks += _normality_checks(name, pair.iloc[:, position], output["normality"][name])
+    return _verdict(checks)
 
 
 def verify_matrix(frame: pd.DataFrame, output: dict) -> dict:
@@ -119,6 +219,9 @@ def verify_matrix(frame: pd.DataFrame, output: dict) -> dict:
             checks.append((f"{x}~{y}.matrix", output["matrix"][i][j], r, RATIO))
             checks.append((f"{x}~{y}.r", found.get("r"), r, RATIO))
             checks.append((f"{x}~{y}.n", found.get("n"), len(pair)))
+    for name in names:
+        column = frame[name].astype(float).dropna()
+        checks += _normality_checks(name, column, output["normality"][name])
     return _verdict(checks)
 
 
@@ -136,6 +239,7 @@ def verify_distribution(frame: pd.DataFrame, output: dict) -> dict:
         ("skewness", output["skewness"], _finite(values.skew()), RATIO),
         ("kurtosis", output["kurtosis"], _finite(values.kurt()), RATIO),
     ]
+    checks += _normality_checks(output["column"], values, output["normality"])
     spread = values.min() != values.max()
     if spread:
         checks.append(("lowest edge", edges[0], float(values.min())))
@@ -574,7 +678,7 @@ P_TOLERANCE = 1e-6  # the plan's bound for a p-value recomputed with scipy.stats
 
 def verify_hypothesis(frame: pd.DataFrame, output: dict) -> dict:
     """The test statistic, p-value, group figures and effect size, recomputed with scipy.stats and
-    pandas. Which test was chosen rests on the normality tests, which come from scipy alone."""
+    pandas, and the normality tests that chose the test derived again."""
     if output["test"] == "chi_squared":
         return _verify_chi_squared(frame, output)
     value, group = output["value"], output["group"]
@@ -589,6 +693,9 @@ def verify_hypothesis(frame: pd.DataFrame, output: dict) -> dict:
             (f"{item['name']}.mean", item["mean"], float(s.mean()), P_TOLERANCE),
             (f"{item['name']}.median", item["median"], float(s.median()), P_TOLERANCE),
         ]
+    for item, array in zip(output["groups"], arrays):
+        found = output["assumptions"]["normality"][item["name"]]
+        checks += _normality_checks(item["name"], array, found)
     levene = stats.levene(*arrays, center="median")
     ours = output["assumptions"]["levene"]
     checks += [
@@ -1099,9 +1206,9 @@ def _hand_silhouette(Z: np.ndarray, labels: np.ndarray) -> float:
 def verify_clustering(frame: pd.DataFrame, output: dict) -> tuple[dict, dict]:
     """The standardised table rebuilt with pandas; for each k the silhouette from its definition and the
     inertia from group means; the best k, cluster sizes, profile means and distinctive columns again
-    with pandas; the explained variance with sklearn's PCA. The cluster assignments themselves come
-    from scikit-learn's KMeans alone (seed 42) and are not cross-checked. Returns the verdict and the
-    labels it used, which the charts are checked against."""
+    with pandas; the explained variance with sklearn's PCA. For the best k, every row is checked to
+    sit at its nearest centre, by distances computed with scipy. Returns the verdict and the labels it
+    used, which the charts are checked against."""
     from sklearn.cluster import KMeans
     from sklearn.decomposition import PCA
 
@@ -1119,11 +1226,12 @@ def verify_clustering(frame: pd.DataFrame, output: dict) -> tuple[dict, dict]:
     results = {}
     for item in output["scores"]:
         k = item["k"]
-        labels = KMeans(n_clusters=k, n_init=10, random_state=clustering.SEED).fit(Z).labels_
+        model = KMeans(n_clusters=k, n_init=10, random_state=clustering.SEED).fit(Z)
+        labels = model.labels_
         centres = np.array([Z[labels == c].mean(axis=0) for c in range(k)])
         inertia = float(((Z - centres[labels]) ** 2).sum())
         silhouette = _hand_silhouette(Z, labels)
-        results[k] = (silhouette, labels)
+        results[k] = (silhouette, labels, model.cluster_centers_)
         checks += [
             (f"k{k}.silhouette", item["silhouette"], silhouette, 1e-9),
             (f"k{k}.inertia", item["inertia"], inertia, 1e-6),
@@ -1134,6 +1242,10 @@ def verify_clustering(frame: pd.DataFrame, output: dict) -> tuple[dict, dict]:
         ("silhouette", output["silhouette"], results[best][0], 1e-9),
         ("quality", output["quality"], clustering.quality(results[best][0])),
     ]
+    distances = cdist(Z, results[best][2], "sqeuclidean")
+    own = distances[np.arange(len(Z)), results[best][1]]
+    farther = int(np.sum(own > distances.min(axis=1) + 1e-9))
+    checks.append(("rows_not_at_nearest_centre", farther, 0))
     labels = clustering.by_size(results[best][1], best)
     overall, spread = rows.mean(), rows.std(ddof=0)
     for c, item in enumerate(output["profiles"]):

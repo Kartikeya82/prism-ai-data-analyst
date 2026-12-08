@@ -149,8 +149,10 @@ short cuts; the current one is an 11-minute walkthrough (`brag-output/work/walkt
 Landing roadmap panel shows a winding glowing road, phase 1 to 4, when nothing is pointed at.
 Plan v3 (8 Dec 2026) order: its four "Immediate Actions", then near-miss and validation fixes,
 multi-file and Excel sheets, forecasting and time series tests, PostgreSQL questions. The user
-approved the immediate actions on 8 Dec 2026 (freeze: `docs/backend-freeze.md`). Priority 1 and
-later are not started. The repository stays private (see `docs/phase5-decisions.md`).
+approved the immediate actions on 8 Dec 2026 (freeze: `docs/backend-freeze.md`), then Priority 1,
+including a forecast refusal (remove that when forecasting is built). Priority 1 is built (as built:
+`docs/v3-amendments.md`); the video still shows the earlier check wording. Priorities 2-4 are not
+approved. The repository stays private (see `docs/phase5-decisions.md`).
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

@@ -21,6 +21,20 @@ Done when: asking about revenue and getting quantity shows the warning.
 "why did", "what caused" and "what if" with a fixed message. "Why did you use that method?" is still
 answered.
 
+### As built (8 Dec 2026)
+
+- A recount that differs sets validation to "fail" with the label "Recount did not match", and the
+  summary is withheld, as for the analysis tools.
+- A query that is not recounted keeps validation "pass", labelled "Not recounted", with no tick.
+- Recounted: SUM, AVG, COUNT and COUNT DISTINCT of plain columns, with GROUP BY, LIMIT and a WHERE
+  made of simple comparisons joined by AND. Date filters, date grouping, OR, LIKE, HAVING,
+  arithmetic, joins and subqueries are not.
+- Normality tests are derived again from the published formulas (Royston, D'Agostino-Pearson)
+  rather than a second route through scipy.
+- The column warning applies to model-planned answers only, and ignores everyday names such as
+  date, id or total.
+- The refusals are word patterns: another wording can get past them.
+
 ## Priority 4: PostgreSQL
 
 The sample is random, not the first rows:

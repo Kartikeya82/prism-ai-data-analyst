@@ -103,9 +103,9 @@ const STAGES: { name: string; summary: string; points: string[]; lead: string; d
   {
     name: 'It is checked again',
     summary: 'The figures are not taken on trust.',
-    points: ['Analysis figures are recomputed by a second piece of code, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that is all it is.', 'Every answer shows the finding, the method, the code and the validation.'],
-    lead: 'Before an answer is shown, a second and independent piece of code recomputes its figures. The answer carries a validation badge that says exactly what was checked, including when all that was possible is a check of the query’s structure.',
-    detail: <List items={['The analysis tools’ figures are recomputed independently, and the answer says whether they match.', 'A SQL answer gets a structural check, and says that this is all it is.', 'Every answer shows four parts: the finding, the method, the code and the validation.']} />,
+    points: ['Analysis figures are recomputed by a second piece of code, and the answer says whether they match.', 'Simple SQL totals are recounted; other queries say they were not.', 'Every answer shows the finding, the method, the code and the validation.'],
+    lead: 'Before an answer is shown, a second and independent piece of code recomputes its figures. The answer carries a validation badge that says exactly what was checked, including when nothing was recounted.',
+    detail: <List items={['The analysis tools’ figures are recomputed independently, and the answer says whether they match.', 'Simple sums, averages and counts from SQL are recounted with pandas; other queries are marked “Not recounted”.', 'Every answer shows four parts: the finding, the method, the code and the validation.']} />,
   },
 ]
 

@@ -64,7 +64,7 @@ class HypothesisOutput(TypedDict):
     kruskal for three to 30; chi_squared for two categorical columns. Groups with fewer than 3
     values are left out (dropped_groups). p_value is two-sided; the chi-squared test has no Yates
     correction. df is a number, a pair for ANOVA, or None for Mann-Whitney. n_total counts the rows
-    used. normality and Levene are scipy-only for normality (not cross-checked); everything else is
+    used. The normality tests are derived again from their published formulas; everything else is
     recomputed with scipy.stats to within 1e-6."""
 
     test: TestName

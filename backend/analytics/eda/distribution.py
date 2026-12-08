@@ -23,7 +23,7 @@ def numeric_column(frame: pd.DataFrame, name: str) -> pd.Series:
 
 
 def normality(values: np.ndarray) -> dict:
-    """The shape of `NormalityResult`. The p-value comes from scipy and has no second source."""
+    """The shape of `NormalityResult`. The verifier derives it again from the published formulas."""
     # Shapiro-Wilk's p-value is unreliable from about 5,000 values, and with that many it rejects
     # trivial departures; D'Agostino-Pearson, built from skew and kurtosis, is used from there.
     name = "shapiro" if len(values) < SHAPIRO_BELOW else "dagostino"

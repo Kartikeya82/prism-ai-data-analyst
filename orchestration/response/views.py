@@ -827,8 +827,8 @@ def _cluster_citation(output: dict, place: str) -> str:
     text += f" (a random sample of {output['n_rows']:,})" if output["sampled"] else ""
     text += f"; {output['n_dropped']:,} rows with a gap were left out and nothing was filled in."
     text += (
-        " Silhouette, inertia, sizes and profiles were recomputed with pandas and scipy; the "
-        "cluster assignments come from scikit-learn alone (seed 42) and are not cross-checked."
+        " Silhouette, inertia, sizes and profiles were recomputed with pandas and scipy, and every "
+        "row was checked to sit at its nearest cluster centre (k-means, seed 42)."
     )
     if output["quality"] == "weak":
         text += " Warning: the rows do not separate into real groups, so treat these clusters as arbitrary."
@@ -1042,7 +1042,7 @@ def note(output: dict) -> str:
         or output.get("correlation")
         or output.get("distributions")
     ):
-        text += " The normality test results come from scipy alone and are not cross-checked."
+        text += " The normality tests were derived again from their published formulas, which catches a computing error, not the limits of the approximation."
     if "models" in output:
         text += " The cross-validation folds of the first model were replayed with a separate loop, and the held-out figures were derived again from a refit with pandas, scikit-learn and ranks."
     elif "predictors" in output:

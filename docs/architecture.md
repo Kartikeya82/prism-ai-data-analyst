@@ -31,9 +31,11 @@ verifier recomputed it from the cluster assignments. On the retail data the two 
 because the library's figure belongs to the centres one step before the final ones. The check failed,
 and the tool was changed.
 
-The limits are stated on screen. Normality tests and k-means assignments come from one library and
-are not cross-checked. A SQL answer gets a structural check only, and says "query check passed", not
-"figures checked".
+Normality tests are derived a second time from their published formulas, and each row of a
+clustering is checked to sit at its nearest centre. Simple SQL sums, averages and counts are
+recounted with pandas; every other query is marked "Not recounted". A recount checks the figures, not
+whether the query asks the right thing. For that, Prism refuses forecast, cause and what-if questions
+by rule, and warns when a column you named is not in what ran.
 
 ## How method citations work
 

@@ -1,15 +1,17 @@
 """run_sql_query: one read-only query on an uploaded file or a SQLite table, run in the sandbox."""
 
 import json
+from pathlib import Path
 from typing import NotRequired, TypedDict
 
 import pandas as pd
 
 from backend.data import registry
 from backend.data.connections import read_sqlite_table
-from backend.data.duckdb_runner import check_select, run_frame, run_sql
-from backend.data.schema import typed
+from backend.data.duckdb_runner import check_select, run_frame
+from backend.data.schema import typed, typed_table
 from backend.execution import sandbox
+from orchestration.validation.sql_recount import recount
 
 MAX_ROWS = 1000
 
@@ -26,6 +28,7 @@ class SqlQueryOutput(TypedDict):
     rows: list
     columns: list
     row_count: int
+    recount: NotRequired[dict | None]  # a ValidationResult, or None if not recounted
 
 
 # What the model is told. It supplies the query only; it never sees or chooses the source.
@@ -44,12 +47,19 @@ SPEC = {
 
 
 def query_file(query: str, path: str) -> SqlQueryOutput:
-    return _output(run_sql(query, path))
+    check_select(query)
+    # Read by Prism's own reader, so the query sees exactly what the schema describes.
+    return _run(query, typed_table(Path(path)))
 
 
 def query_table(query: str, database: str, table: str) -> SqlQueryOutput:
     frame, _ = read_sqlite_table(database, table)
-    return _output(run_frame(query, typed(frame)))
+    return _run(query, typed(frame))
+
+
+def _run(query: str, frame: pd.DataFrame) -> SqlQueryOutput:
+    result = run_frame(query, frame)
+    return {**_output(result), "recount": recount(query, frame, result)}
 
 
 def _output(frame: pd.DataFrame) -> SqlQueryOutput:

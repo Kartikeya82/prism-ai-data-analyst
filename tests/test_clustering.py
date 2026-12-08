@@ -139,7 +139,9 @@ def test_through_the_api(store):
     body = client.post(f"/sessions/{session}/message", json={"message": "find clusters"}).json()
     assert body["tool"] == "cluster_data" and body["validation"] == "pass"
     assert body["finding_by_rule"] and "3 " in body["finding"] and "450" in body["finding"]
-    assert "k-means" in body["method_citation"] and "not cross-checked" in body["method_citation"]
+    assert (
+        "k-means" in body["method_citation"] and "nearest cluster centre" in body["method_citation"]
+    )
     assert [c["kind"] for c in body["charts"]] == ["clusters", "silhouette"]
     assert "KMeans" in body["code"]
     assert any(t.get("title") == "Cluster profiles (column means)" for t in body["tables"])

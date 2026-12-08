@@ -48,6 +48,7 @@ export type Scene = {
   table: { head: string[]; rows: (string | number)[][] }
   sql: string
   method: string
+  recounted: boolean // whether Prism would recount this query
   reply: string
   centre: string
 }
@@ -78,6 +79,7 @@ export const SCENES: Scene[] = [
     table: { head: ['Region', 'Rows', 'Revenue'], rows: REGIONS.map((r) => [r.name, count.format(r.rows), r.revenue.toLocaleString('en-US', { minimumFractionDigits: 2 })]) },
     sql: SQL,
     method: 'Example method: a SQL GROUP BY over the demo file, including its 500 duplicate rows.',
+    recounted: true,
     reply: `${REGIONS[0].name} has the highest revenue at ${millions(REGIONS[0].revenue)}. The chart, method and query are in the workspace.`,
     centre: millions(TOTAL),
   },
@@ -101,6 +103,7 @@ FROM data
 GROUP BY region
 ORDER BY returns DESC`,
     method: 'Example method: a SQL GROUP BY over the demo file, counting the rows where returned is true.',
+    recounted: false,
     reply: `${RETURNS[0][0]} has the most returns, ${RETURNS[0][1]} of ${count.format(RETURNS_TOTAL)}. The rates are close: about 7% in every region.`,
     centre: count.format(RETURNS_TOTAL),
   },

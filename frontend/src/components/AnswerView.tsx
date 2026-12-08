@@ -17,6 +17,7 @@ export type Answer = {
   code: string
   validation: 'pass' | 'warn' | 'fail'
   validation_note: string
+  warning?: string | null // a column the user named is not in what ran
   result: Table | null
   tool?: string // absent on the landing page's example
   tables?: Table[] // shown, but not sent to the model
@@ -29,7 +30,7 @@ export type Answer = {
   checks?: { checked: number; discrepancies: { value: string; tool: unknown; verifier: unknown }[] } | null
 }
 
-const QUERY_CHECKS = { pass: 'Query check passed', warn: 'No rows returned', fail: 'Query did not run' }
+const QUERY_CHECKS = { pass: 'Not recounted', warn: 'No rows returned', fail: 'Query did not run' }
 const ANALYSIS_CHECKS = { pass: 'Figures checked', warn: 'Nothing to check', fail: 'Analysis did not run' }
 
 export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (planId: string, approved: string[]) => Promise<void> }) {
@@ -42,11 +43,20 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
   const { result, validation } = answer
   const analysis = answer.tool !== undefined && answer.tool !== 'run_sql_query'
   const differ = answer.checks?.discrepancies ?? []
-  const verdict = analysis ? (differ.length ? 'Check failed' : ANALYSIS_CHECKS[validation]) : QUERY_CHECKS[validation]
+  const recounted = !analysis && validation === 'pass' && Boolean(answer.checks)
+  const verdict = analysis ? (differ.length ? 'Check failed' : ANALYSIS_CHECKS[validation]) : differ.length ? 'Recount did not match' : recounted ? 'Figures recounted' : QUERY_CHECKS[validation]
+  // A tick only where figures were really computed a second time.
+  const ticked = validation === 'pass' && (analysis || recounted)
 
   return (
     <div ref={top} className="mb-8 border-b border-line pb-8">
       <p className="text-sm break-words text-muted">You asked: {answer.question}</p>
+      {answer.warning && (
+        <div role="alert" className="mt-3 rounded-lg border-2 border-accent bg-soft p-3 text-sm leading-relaxed break-words">
+          <p className="font-bold">This may not answer your question</p>
+          <p className="mt-1">{answer.warning}</p>
+        </div>
+      )}
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
       <h2 className={`mt-2 break-words ${(answer.finding_by_model || answer.finding_by_rule) ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
       {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 20 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
@@ -86,8 +96,8 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
           </details>
         </section>
         <section className="card p-5">
-          <h3 className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-sm font-bold ${validation === 'pass' ? 'bg-pass-soft text-pass' : 'border border-line bg-soft'}`}>
-            {validation === 'pass' && (
+          <h3 className={`inline-flex items-center gap-2 rounded-md px-3 py-1 text-sm font-bold ${ticked ? 'bg-pass-soft text-pass' : 'border border-line bg-soft'}`}>
+            {ticked && (
               <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
                 <path d="m3 8.500 3.500 3.500L13 4.500" strokeLinecap="round" strokeLinejoin="round" />
               </svg>

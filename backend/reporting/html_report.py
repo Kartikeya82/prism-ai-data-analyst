@@ -13,7 +13,7 @@ h1{font-size:1.75rem;margin:0}h2{font-size:1.25rem;margin:2.5rem 0 .5rem}h3{font
 .when{color:#4b5e52;margin:.25rem 0 0}.badge{font-size:.8rem;padding:.1rem .6rem;border-radius:.4rem;margin-left:.5rem;
 background:#e1f0df;color:#12663f}.badge.fail,.badge.warn{background:#fffdf8;border:1px solid #ddd7c5;color:#14261d}
 section{background:#fffdf8;border:1px solid #ddd7c5;border-radius:.75rem;padding:1rem 1.25rem;margin-top:1rem}
-.finding{font-size:1.15rem;font-weight:600}pre{white-space:pre-wrap;background:#f9f6ee;padding:1rem;border-radius:.5rem}
+.warning{border:2px solid #12663f;border-radius:.5rem;padding:.75rem 1rem}.finding{font-size:1.15rem;font-weight:600}pre{white-space:pre-wrap;background:#f9f6ee;padding:1rem;border-radius:.5rem}
 .scroll{overflow:auto;max-height:28rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{position:sticky;top:0;background:#fffdf8;text-align:left;color:#4b5e52;border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}
 td{border-bottom:1px solid #ddd7c5;padding:.4rem .6rem}td.n{text-align:right}.chart{height:20rem;margin-top:.5rem}
@@ -126,15 +126,21 @@ def render_html(
 
 def render_answer(source: str, answer: dict) -> str:
     """One answer as it was shown: question, finding, tables, charts, method, code and check. The
-    badge and note say what was really checked: a SQL answer is not an independent recount."""
+    badge and note say what was really checked: not every SQL answer is recounted."""
     status = answer["validation"]
     sql = answer.get("tool") == "run_sql_query"
     label = None
+    differ = (answer.get("checks") or {}).get("discrepancies")
     if sql:
-        label = {"pass": "query check passed", "warn": "no rows", "fail": "query did not run"}[
-            status
-        ]
-    elif (answer.get("checks") or {}).get("discrepancies"):
+        if differ:
+            label = "recount did not match"
+        elif status == "pass" and answer.get("checks"):
+            label = "figures recounted"
+        elif status == "pass":
+            status, label = "warn", "not recounted"  # warn: the plain badge, not the green one
+        else:
+            label = {"warn": "no rows", "fail": "query did not run"}[status]
+    elif differ:
         status = "fail"
     if answer.get("sections"):
         sections = answer["sections"]
@@ -163,6 +169,9 @@ def render_answer(source: str, answer: dict) -> str:
         source,
         sections,
         note="What was checked is stated under Validation.",
-        before=f'<p class="finding">{_escape(answer["finding"])}</p>',
+        before=(
+            f'<p class="warning">{_escape(answer["warning"])}</p>' if answer.get("warning") else ""
+        )
+        + f'<p class="finding">{_escape(answer["finding"])}</p>',
         after=method,
     )
