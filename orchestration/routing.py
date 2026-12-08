@@ -207,8 +207,74 @@ def _transform(text: str, schema: dict) -> tuple[str, dict] | None:
     return None
 
 
+FORECAST = (
+    r"\bforecast\w*|\bpredict\w*\b.*\b(next|future|coming|upcoming)\b"
+    r"|\b(what|how \w+) will\b|\bnext (\d+ )?(week|month|quarter|year)s?\b"
+    r"|\b(for|in|over) the (next|coming|upcoming)\b"
+)
+TIME_QUESTIONS = [
+    ("test_stationarity", r"\bstationar\w*"),
+    ("test_autocorrelation", r"\bauto[- ]?correlat\w*|\bljung\b"),
+    (
+        "test_trend",
+        r"\b(is there|does|do|test|check|any|significant)\b.*\btrend|\btrending (up|down)"
+        r"|\bmann[- ]kendall\b|^(show |what is )?(me )?(the )?trend (of|in|for)\b",
+    ),
+    ("detect_time_series", r"\btime series\b"),
+    ("forecast_values", FORECAST),
+]
+MEASURES = re.compile(r"revenue|sales|amount|total|value", re.IGNORECASE)
+
+
+def _named(text: str, name: str) -> bool:
+    words = re.escape(re.sub(r"[\s_]+", " ", name.lower()))
+    return bool(re.search(rf"(?<!\w){words}(s|es)?(?!\w)", text))
+
+
+def time_series(question: str, schema: dict) -> tuple[str, dict] | str | None:
+    """A forecasting or time series question: the tool and its columns, or a sentence saying what
+    is missing. None for any other question. Never a model's choice: running the nearest thing
+    instead would look like an answer."""
+    text = re.sub(r"[\s_]+", " ", question.strip().lower()).rstrip("?.! ")
+    tool = next((name for name, pattern in TIME_QUESTIONS if re.search(pattern, text)), None)
+    if tool is None:
+        return None
+    kinds: dict[str, list[str]] = {}
+    for column in schema["columns"]:
+        kinds.setdefault(column["type"], []).append(column["name"])
+    dates, numbers = kinds.get("datetime", []), kinds.get("numeric", [])
+    named = [name for name in numbers if _named(text, name)]
+    # "forecast" as a word in a question about a column of that name is not a request.
+    if tool == "forecast_values" and any(
+        re.search(FORECAST, re.sub(r"[\s_]+", " ", c["name"].lower())) for c in schema["columns"]
+    ):
+        if not re.search(r"\bnext\b|\bwill\b|\bcoming\b|\bfuture\b", text):
+            return None
+    if not dates:
+        return "This needs a column of dates, and this table has none."
+    chosen = [name for name in dates if _named(text, name)]
+    if len(dates) > 1 and len(chosen) != 1:
+        return f"Name the date column to use: {', '.join(dates)}."
+    groups = [name for name in kinds.get("categorical", []) if _named(text, name)]
+    if groups:
+        return (
+            f"Prism looks at one series over all rows; it cannot split it by {groups[0]}. "
+            "Ask without it."
+        )
+    if len(named) != 1:
+        likely = [name for name in numbers if MEASURES.search(name)]
+        named = numbers if len(numbers) == 1 else likely if len(likely) == 1 else named
+    if len(named) != 1:
+        if not numbers:
+            return "This needs a numeric column, and this table has none."
+        return f"Name one column to look at over time: {', '.join(numbers)}."
+    return tool, {"value_col": named[0], "date_col": (chosen or dates)[0]}
+
+
 def route(question: str, schema: dict) -> tuple[str, dict] | None:
     text = re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")
+    if isinstance(found := time_series(question, schema), tuple):
+        return found
     if (
         found := _transform(text, schema)
         or _hypothesis(text, schema)

@@ -29,12 +29,17 @@ from orchestration.tools.registry import TOOLS
 from orchestration.tools.regression_tools import SPECS as REGRESSION_SPECS
 from orchestration.tools.sql_tool import SPEC
 from orchestration.tools.stats_tools import SPECS as _HYPOTHESIS_SPECS
+from orchestration.tools.time_series import SPECS as TIME_SPECS
 from orchestration.tools.transform_tools import SPECS as TRANSFORM_SPECS
 from orchestration.tracking import mlflow_logger
 
 STATS_SPECS = [*_HYPOTHESIS_SPECS, *REGRESSION_SPECS, *ML_SPECS, *CLUSTER_SPECS]
 PREP_SPECS = [*CLEANING_SPECS, *TRANSFORM_SPECS]
-TOOL_SPECS = {spec["function"]["name"]: spec for spec in [SPEC, *SPECS, *PREP_SPECS, *STATS_SPECS]}
+TOOL_SPECS = {
+    spec["function"]["name"]: spec
+    for spec in [SPEC, *SPECS, *PREP_SPECS, *STATS_SPECS, *TIME_SPECS]
+}
+TIME_TOOLS = tuple(spec["function"]["name"] for spec in TIME_SPECS)
 # The data preparation tools are shown to the model only for a question that is about preparing
 # data, so that an ordinary question does not pay for them.
 PREP_WORDS = re.compile(
@@ -48,6 +53,14 @@ STATS_WORDS = re.compile(
     r"regress\w*|predict\w*|model\w*|classif\w*|factors?|drive\w*|affect\w*|explain\w*|clusters?|clustering|segments?)\b",
     re.IGNORECASE,
 )
+TIME_WORDS = re.compile(
+    r"\b(forecast\w*|future|upcoming|coming|next|trend\w*|stationar\w*|auto[- ]?correlat\w*|"
+    r"time series|season\w*)\b",
+    re.IGNORECASE,
+)
+TIME_LINES = """- forecast_values: what a numeric column will be in coming periods.
+- test_trend, test_stationarity, test_autocorrelation: how a numeric column behaves over time.
+"""
 STATS_LINES = """- run_hypothesis_test: whether a numeric column differs between groups, or two categorical columns are associated.
 - run_regression: which columns explain or predict one column (a number, or a yes/no); the method is chosen by rule.
 - compare_models: predict or classify one column from the others with several models, and compare them.
@@ -63,8 +76,10 @@ PREP_LINES = """- detect_issues: a data quality check: duplicate rows, missing v
 
 def offered(question: str) -> dict:
     """The tools the model may choose from for this question."""
-    hidden = ([] if PREP_WORDS.search(question) else PREP_SPECS) + (
-        [] if STATS_WORDS.search(question) else STATS_SPECS
+    hidden = (
+        ([] if PREP_WORDS.search(question) else PREP_SPECS)
+        + ([] if STATS_WORDS.search(question) else STATS_SPECS)
+        + ([] if TIME_WORDS.search(question) else TIME_SPECS)
     )
     return {k: v for k, v in TOOL_SPECS.items() if v not in hidden}
 
@@ -130,8 +145,10 @@ class NoQuery(Exception):
 
 
 def prompt_for(question: str) -> str:
-    lines = (PREP_LINES if PREP_WORDS.search(question) else "") + (
-        STATS_LINES if STATS_WORDS.search(question) else ""
+    lines = (
+        (PREP_LINES if PREP_WORDS.search(question) else "")
+        + (STATS_LINES if STATS_WORDS.search(question) else "")
+        + (TIME_LINES if TIME_WORDS.search(question) else "")
     )
     return PLANNER_PROMPT.replace("<<PREP>>", lines)
 
@@ -155,10 +172,43 @@ def schema_prompt(schema: DatasetSchema, limit: int = SCHEMA_LIMIT) -> str:
         omitted += 1
 
 
+PERIODS = [
+    ("h", r"hourly|(per|by) hour"),
+    ("D", r"daily|(per|by) day"),
+    ("W", r"weekly|(per|by) week"),
+    ("M", r"monthly|(per|by) month"),
+    ("Q", r"quarterly|(per|by) quarter"),
+    ("Y", r"yearly|annual(ly)?|(per|by) year"),
+]
+COUNTS = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "twelve": 12}
+AHEAD = re.compile(
+    r"\b(?:next|coming|upcoming|following)\s+(?:(\d+|a|one|two|three|four|five|six|twelve)\s+)?"
+    r"(hour|day|week|month|quarter|year)s?\b"
+    r"|\b(\d+|one|two|three|four|five|six|twelve)\s+(hour|day|week|month|quarter|year)s?\s+ahead\b",
+    re.IGNORECASE,
+)
+
+
+def series_options(question: str) -> dict:
+    """The period, how to combine rows and how far ahead, from the user's own words."""
+    options = {}
+    for code, pattern in PERIODS:
+        if re.search(rf"\b({pattern})\b", question, re.IGNORECASE):
+            options["frequency"] = code
+            break
+    if re.search(r"\b(average|mean|avg)\b", question, re.IGNORECASE):
+        options["how"] = "mean"
+    if found := AHEAD.search(question):
+        count = (found[1] or found[3] or "1").lower()
+        unit = (found[2] or found[4]).lower()
+        options["ahead"] = [COUNTS.get(count) or max(1, int(count)), unit]
+    return options
+
+
 def intent_node(state: OrchestrationState) -> dict:
     # Statistical methods are chosen here, from the user's own words, never by a model.
     method = "zscore" if ZSCORE_WORDS.search(state["question"]) else "iqr"
-    return {"intent": {"outlier_method": method}}
+    return {"intent": {"outlier_method": method, "series": series_options(state["question"])}}
 
 
 PLANS = OrderedDict()  # (question, schema, history, models) -> (tool, arguments); never the results
@@ -200,6 +250,11 @@ def plan_node(state: OrchestrationState) -> dict:
     name, arguments, planned_by = _choose(state)
     if name in ("detect_outliers", "run_full_eda"):
         arguments = {**arguments, "method": state["intent"]["outlier_method"]}
+    if name in TIME_TOOLS:
+        options = dict(state["intent"]["series"])
+        if name != "forecast_values":
+            options.pop("ahead", None)
+        arguments = {**arguments, **options}
     return {"current_plan": {"tool": name, "arguments": arguments, "planned_by": planned_by}}
 
 

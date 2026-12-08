@@ -68,3 +68,23 @@ only) and use psycopg 3; a PostgreSQL service in Docker and on GitHub for testin
   nothing. A join that would give more than 5 million rows, or 10 times the larger table, is refused.
 - `stack_files` takes dataset ids, not paths: the browser never names files on the server.
 - The checks are in `backend/analytics/validation/combine_verifier.py`.
+
+## Priority 3 as built
+
+- **No Prophet.** It installs but does not run on Windows: `C:\Windows\System32\tbb.dll` is
+  loaded instead of its own (error 0xC0000139). The user chose Holt-Winters over patching it.
+- Method, by rule: fewer than 8 periods is refused; a strong season (STL strength 0.6 or more, and
+  values one season apart moving together) gives seasonal Holt-Winters; otherwise under 50 periods
+  gives Holt-Winters with a damped trend; otherwise ARIMA with orders up to 2 chosen by AIC, with
+  one difference unless the ADF test finds the series stationary. The second season condition was
+  added because strength alone called pure noise seasonal.
+- Every forecast is tried on held-back periods against repeating earlier values, and says so when it
+  does no better. It looks at most half as far ahead as the data is long.
+- Rows with repeated dates are added up (averaged if the question says "average") per month, week or
+  day, and partly covered first or last periods are left out. Gaps are never filled: the question
+  is answered with what is missing.
+- One series over all rows: "forecast revenue by region" is declined with the reason. Time series
+  questions are routed by rule, without a model call.
+- Not cross-checked, and labelled so: the fitted settings, the 95% ranges, and the ADF lag choice
+  and p-value table.
+- Effect sizes shown: ADF persistence, Ljung-Box lag-1 correlation, Kendall's tau and Sen's slope.

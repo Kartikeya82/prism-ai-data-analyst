@@ -10,13 +10,6 @@ REFUSALS = [
         "not in your data. You can ask what the data shows now.",
     ),
     (
-        r"\bforecast\w*|\bpredict\w*\b.*\b(next|future|coming|upcoming)\b"
-        r"|\b(what|how \w+) will\b|\bnext (week|month|quarter|year)s?\b"
-        r"|\b(for|in|over) the (next|coming|upcoming)\b",
-        "Forecasting is not available yet. You can ask about the past instead, for example the "
-        "total of a column by month.",
-    ),
-    (
         r"\bwhy (did|does|do|is|are|was|were|has|have)\b(?!\s+(you|u|prism)\b)"
         r"|\bwhat (caused|causes|made)\b|\bcaused by\b|\bcause of\b",
         "Prism does not say why something happened: the data can show what changed, not its causes. "

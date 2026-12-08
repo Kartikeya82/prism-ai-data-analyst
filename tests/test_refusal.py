@@ -17,11 +17,6 @@ COLUMNS = ["date", "region", "revenue", "quantity"]
         ("what is the cause of the drop", "causes"),
         ("what if we raise prices by 10%", "what-if"),
         ("what would happen if revenue doubled", "what-if"),
-        ("forecast revenue", "Forecasting"),
-        ("forecast sales for next quarter", "Forecasting"),
-        ("what will next quarter look like?", "Forecasting"),
-        ("predict revenue for the next 6 months", "Forecasting"),
-        ("what will revenue be next year", "Forecasting"),
     ],
 )
 def test_refused(question, kind):
@@ -54,6 +49,6 @@ def test_a_column_name_is_not_a_request():
 
 
 def test_the_api_refuses_without_calling_a_model(model, session):
-    reply = ask(session, "forecast revenue for next month")
-    assert reply.status_code == 422 and "not available yet" in reply.json()["detail"]
+    reply = ask(session, "why did revenue drop?")
+    assert reply.status_code == 422 and "not its causes" in reply.json()["detail"]
     assert model.calls == []

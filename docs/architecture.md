@@ -34,7 +34,7 @@ and the tool was changed.
 Normality tests are derived a second time from their published formulas, and each row of a
 clustering is checked to sit at its nearest centre. Simple SQL sums, averages and counts are
 recounted with pandas; every other query is marked "Not recounted". A recount checks the figures, not
-whether the query asks the right thing. For that, Prism refuses forecast, cause and what-if questions
+whether the query asks the right thing. For that, Prism refuses cause and what-if questions
 by rule, and warns when a column you named is not in what ran.
 
 ## How method citations work

@@ -215,6 +215,63 @@ WRITERS = {
 }
 
 
+def _p_value(p: float) -> str:
+    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+
+def _forecast(output: dict) -> str:
+    info, ahead = output["series"], output["forecast"]
+    first, last = ahead[0], ahead[-1]
+    how = "total" if info["how"] == "sum" else "average"
+    what = f"{how} {info['value_column']}" if info["aggregated"] else info["value_column"]
+    text = (
+        f"Forecast of {what} (all rows): about {_number(first['value'])} for the "
+        f"{info['frequency']} of {first['date']} (95% range {_number(first['lower'])} to "
+        f"{_number(first['upper'])})"
+    )
+    if len(ahead) > 1:
+        text += (
+            f", and {_number(last['value'])} for {last['date']} ({_number(last['lower'])} to "
+            f"{_number(last['upper'])})"
+        )
+    text += f", from {info['n_periods']} {info['frequency']}s of data."
+    return " ".join([text, *output["warnings"]])
+
+
+def _series_test(output: dict) -> str:
+    info = output["series"]
+    effect = {
+        "adf": lambda: f"persistence {output['persistence']:.2f}",
+        "ljung_box": lambda: f"lag-1 correlation {output['r1']:.2f}",
+        "mann_kendall": lambda: (
+            f"tau {output['tau']:.2f}, {_number(output['sens_slope'])} per {info['frequency']}"
+        ),
+    }[output["test"]]()
+    return (
+        f"{output['verdict']} ({_p_value(output['p_value'])}, {effect}, "
+        f"n = {output['n']} {info['frequency']}s.)"
+    )
+
+
+def _time_series(output: dict) -> str:
+    info = output["series"]
+    if not info["valid"]:
+        return info["reason"]
+    return (
+        f"{info['value_column']} forms a time series of {info['n_periods']} {info['frequency']}s, "
+        f"{info['start']} to {info['end']}, with no gaps."
+    )
+
+
+WRITERS.update(
+    forecast_values=_forecast,
+    test_stationarity=_series_test,
+    test_autocorrelation=_series_test,
+    test_trend=_series_test,
+    detect_time_series=_time_series,
+)
+
+
 def finding(tool: str, output: dict) -> str | None:
     """The sentence, or None where the model should write it."""
     writer = WRITERS.get(tool)

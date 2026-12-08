@@ -20,9 +20,13 @@ statistical methods are chosen by rules.
 - **Prepare:** cleaning, encoding and new features, applied only after you approve each step.
 - **Model:** hypothesis tests, regression, classifiers and regressors compared by
   cross-validation, SHAP explanations, k-means clustering.
+- **Look ahead:** forecasts with a 95% range (Holt-Winters or ARIMA, chosen by rule and tested on
+  held-back data), and tests for stationarity, autocorrelation and trend.
+- **Combine:** each sheet of a workbook is a table; tables are joined or stacked after you see what
+  would happen and approve it.
 - **Live data:** watched folders, API polling, and a Kafka to Spark to Delta stream.
 - **Keep the record:** every answer is an MLflow run and downloads as one offline HTML file.
-- **Say no:** forecast, cause and what-if questions are refused, and an answer that leaves out a
+- **Say no:** cause and what-if questions are refused, and an answer that leaves out a
   column you named carries a warning.
 
 ![A full exploratory report with each section checked](docs/images/eda.png)

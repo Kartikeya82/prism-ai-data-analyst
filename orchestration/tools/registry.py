@@ -9,6 +9,7 @@ from orchestration.tools import eda_tools as eda
 from orchestration.tools import ml_tools as ml
 from orchestration.tools import regression_tools as regression
 from orchestration.tools import stats_tools as stats
+from orchestration.tools import time_series as series
 from orchestration.tools import transform_tools as transform
 from orchestration.tools.sql_tool import SqlQueryInput, SqlQueryOutput, run_sql_query
 
@@ -198,3 +199,13 @@ register(
         cluster.cluster_data,
     )
 )
+
+for _name, _input, _output in [
+    ("detect_time_series", series.SeriesInput, series.SeriesOutput),
+    ("forecast_values", series.ForecastInput, series.ForecastOutput),
+    ("test_stationarity", series.SeriesInput, series.StationarityOutput),
+    ("test_autocorrelation", series.SeriesInput, series.AutocorrelationOutput),
+    ("test_trend", series.SeriesInput, series.TrendOutput),
+]:
+    _fn = getattr(series, _name)
+    register(Tool(_name, _fn.__doc__.split("\n")[0], _input, _output, _fn))

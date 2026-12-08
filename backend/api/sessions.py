@@ -17,6 +17,7 @@ from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
 from orchestration.response import views, why
+from orchestration.routing import time_series
 from orchestration.suggest import suggest
 from orchestration.tools import cleaning_tools, combine_tools, transform_tools
 from orchestration.tracking import mlflow_logger
@@ -95,6 +96,8 @@ def message(session_id: str, request: MessageRequest):
         return {**why.explain(last), "answer_id": uuid4().hex}
     if said := refusal(request.message, names):
         raise HTTPException(422, said)
+    if isinstance(missing := time_series(request.message, schema), str):
+        raise HTTPException(422, missing)
     answer_id = uuid4().hex
     try:
         response = graph.run(

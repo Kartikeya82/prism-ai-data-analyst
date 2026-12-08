@@ -45,6 +45,8 @@ def tables(tool: str, output: dict) -> list[dict]:
     """The tables of an analysis, the main one first. Only the main one is shown to the model."""
     if tool == "run_full_eda":
         return [_table(["section", "item", "value"], _summary(output))]
+    if "series" in output:
+        return _series_tables(tool, output)
     if tool == "describe_dataset":
         keys = [
             "type",
@@ -900,6 +902,8 @@ def _minmax(output: dict) -> bool:
 
 def citation(tool: str, output: dict, source: dict) -> str:
     place = where(source)
+    if "series" in output:
+        return _series_citation(tool, output, place)
     if tool == "run_full_eda":
         method = next((c["method"] for c in output["outliers"]["columns"].values()), "iqr")
         text = (
@@ -1033,6 +1037,190 @@ def overall(output: dict) -> dict:
     return {"status": status, "checked_values": checked, "discrepancies": differ}
 
 
+ADDED = {"sum": "adding up", "mean": "averaging"}
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n:,} {word}{'s' if n != 1 else ''}"
+
+
+def _p_text(p: float) -> str:
+    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+
+def _series_tables(tool: str, output: dict) -> list[dict]:
+    info = output["series"]
+    word = info["frequency"]
+    if tool == "forecast_values":
+        main = _table(
+            [word, "forecast", "95% range from", "95% range to"],
+            [[r["date"], r["value"], r["lower"], r["upper"]] for r in output["forecast"]],
+        )
+        tested = output["backtest"]
+        if not tested:
+            return [main]
+        rows = [
+            [f"{word}s held back", tested["holdout"]],
+            ["average error of this method", tested["mae"]],
+            ["average error of repeating earlier values", tested["naive_mae"]],
+            ["average error in percent", tested["mape"]],
+        ]
+        return [main, _table(["measure", "value"], rows, "Test on held-back data")]
+    if tool == "test_stationarity":
+        rows = [
+            ["ADF statistic", output["statistic"]],
+            ["p-value", output["p_value"]],
+            ["persistence (1 = random walk)", output["persistence"]],
+            ["lags", output["lags"]],
+            ["5% critical value", output["critical_values"]["5%"]],
+            [f"{word}s", output["n"]],
+        ]
+    elif tool == "test_autocorrelation":
+        rows = [
+            ["Ljung-Box Q", output["statistic"]],
+            ["p-value", output["p_value"]],
+            ["correlation with the previous value", output["r1"]],
+            ["lags tested", output["lags"]],
+            [f"{word}s", output["n"]],
+        ]
+    elif tool == "test_trend":
+        rows = [
+            ["Mann-Kendall S", output["s"]],
+            ["p-value", output["p_value"]],
+            ["Kendall's tau", output["tau"]],
+            [f"change per {word} (Sen's slope)", output["sens_slope"]],
+            ["direction", output["direction"]],
+            [f"{word}s", output["n"]],
+        ]
+    else:
+        rows = [
+            ["period", word],
+            [f"{word}s", info["n_periods"]],
+            ["from", info["start"]],
+            ["to", info["end"]],
+            [f"missing {word}s", info["gap_count"]],
+            ["rows without a date or value", info["rows_missing"]],
+            ["usable as a time series", "yes" if info["valid"] else info["reason"]],
+        ]
+    return [_table(["measure", "value"], rows)]
+
+
+def _series_made(info: dict, place: str) -> str:
+    word = info["frequency"]
+    text = f"I took {info['value_column']} by {word} ({info['date_column']}) from {place}"
+    if info["aggregated"]:
+        text += f", {ADDED[info['how']]} the rows of each {word}"
+    text += f": {_plural(info['n_periods'], word)}."
+    if info["partial_left_out"]:
+        text += f" Only partly covered, so left out: {', '.join(info['partial_left_out'])}."
+    if info["rows_missing"]:
+        text += f" {_plural(info['rows_missing'], 'row')} without a date or value were skipped."
+    return text
+
+
+def _series_citation(tool: str, output: dict, place: str) -> str:
+    info = output["series"]
+    text, word = _series_made(info, place), info["frequency"]
+    if tool == "forecast_values":
+        if output["method"] == "holt_winters":
+            season = f" and a season of {info['season_length']}" if output["seasonal"] else ""
+            method = f"Holt-Winters smoothing with a damped trend{season}"
+        else:
+            p, d, q = output["order"]
+            method = f"ARIMA({p},{d},{q}), the orders with the lowest AIC,"
+        text += f" I used {method} because {output['why']}. The range shown is 95%."
+        if tested := output["backtest"]:
+            text += (
+                f" On the last {_plural(tested['holdout'], word)}, held back, its average error "
+                f"was {tested['mae']:,.4g} against {tested['naive_mae']:,.4g} for repeating "
+                "earlier values."
+            )
+        return text
+    if tool == "test_stationarity":
+        return (
+            f"{text} I ran the augmented Dickey-Fuller test with {output['lags']} lags, chosen "
+            f"by AIC: statistic {output['statistic']:.3f}, {_p_text(output['p_value'])}, "
+            f"persistence {output['persistence']:.2f}, n = {output['n']:,}."
+        )
+    if tool == "test_autocorrelation":
+        return (
+            f"{text} I ran the Ljung-Box test over {output['lags']} lags: Q "
+            f"{output['statistic']:.2f}, {_p_text(output['p_value'])}, correlation with the "
+            f"previous value {output['r1']:.2f}, n = {output['n']:,}."
+        )
+    if tool == "test_trend":
+        return (
+            f"{text} I ran the Mann-Kendall test: Kendall's tau {output['tau']:.2f}, "
+            f"{_p_text(output['p_value'])}, Sen's slope {output['sens_slope']:,.4g} per {word}, "
+            f"n = {output['n']:,}. It assumes each value is independent of the one before; if "
+            "they are not, it is too confident."
+        )
+    return text
+
+
+def _series_note(output: dict, checked: int) -> str:
+    text = (
+        f"{checked} checks passed: the series was rebuilt row by row, the figures were computed "
+        "a second way and the chart was checked against them."
+    )
+    if "forecast" in output:
+        text += (
+            " The forecast was repeated from the fitted settings. The 95% range and the fitted "
+            "settings come from statsmodels alone and are not cross-checked."
+        )
+    elif output.get("test") == "adf":
+        text += " The lag choice and the p-value table come from statsmodels alone."
+    return text
+
+
+def _series_code(tool: str, output: dict) -> list[str]:
+    info = output["series"]
+    rule = {"M": "MS", "Q": "QS", "Y": "YS"}.get(info["code"], info["code"])
+    lines = [
+        f"dates = pd.to_datetime(df[{info['date_column']!r}])",
+        f"y = df.set_index(dates)[{info['value_column']!r}].resample({rule!r}).{info['how']}()",
+    ]
+    if info["partial_left_out"]:
+        lines.append(f"# Left out as only partly covered: {', '.join(info['partial_left_out'])}")
+        lines.append(f"y = y.loc[{info['start']!r}:{info['end']!r}]")
+    if tool == "forecast_values" and output["method"] == "holt_winters":
+        season = info["season_length"] if output["seasonal"] else None
+        lines += [
+            "from statsmodels.tsa.exponential_smoothing.ets import ETSModel",
+            'model = ETSModel(y, error="add", trend="add", damped_trend=True,',
+            f"    seasonal={'add' if season else None!r}, seasonal_periods={season}).fit()",
+            f"ahead = model.get_prediction(start=len(y), end=len(y) + {output['periods'] - 1})",
+            "print(ahead.summary_frame(alpha=0.05))",
+        ]
+    elif tool == "forecast_values":
+        p, d, q = output["order"]
+        trend = "c" if d == 0 else "t"
+        lines += [
+            "from statsmodels.tsa.arima.model import ARIMA",
+            f'model = ARIMA(y, order=({p}, {d}, {q}), trend="{trend}").fit()',
+            f"ahead = model.get_forecast({output['periods']})",
+            "print(ahead.predicted_mean, ahead.conf_int(alpha=0.05))",
+        ]
+    elif tool == "test_stationarity":
+        lines += [
+            "from statsmodels.tsa.stattools import adfuller",
+            'print(adfuller(y, autolag="AIC"))',
+        ]
+    elif tool == "test_autocorrelation":
+        lines += [
+            "from statsmodels.stats.diagnostic import acorr_ljungbox",
+            f"print(acorr_ljungbox(y, lags=[{output['lags']}]))",
+        ]
+    elif tool == "test_trend":
+        lines += [
+            "print(stats.kendalltau(range(len(y)), y))",
+            "print(stats.theilslopes(y))",
+        ]
+    else:
+        lines.append("print(y)")
+    return lines
+
+
 def combine_code(origin: dict) -> str:
     """pandas that builds the same table from the files."""
     if origin["kind"] == "join":
@@ -1079,6 +1267,8 @@ def note(output: dict) -> str:
     if differ:
         names = ", ".join(d["value"] for d in differ[:5])
         return f"{len(differ)} of {checked} figures did not match the independent check: {names}."
+    if "series" in output:
+        return _series_note(output, checked)
     text = f"{checked} checks passed: figures computed with numpy agreed with pandas or scipy."
     if output.get("charts"):
         text += " The values drawn in the charts were checked against the data."
@@ -1112,6 +1302,8 @@ def code(tool: str, output: dict, source: dict) -> str:
     else:
         load = _load_line(source)
     lines = ["import numpy as np", "import pandas as pd", "from scipy import stats", "", load, ""]
+    if "series" in output:
+        return "\n".join(lines + _series_code(tool, output))
     if tool == "describe_dataset":
         lines += ["print(df.describe().T)", "print(df.isna().sum())", "print(df.nunique())"]
     elif tool == "detect_outliers":

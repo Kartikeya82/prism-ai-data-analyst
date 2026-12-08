@@ -43,6 +43,9 @@ class Chart(TypedDict):
         "actual_vs_predicted",
         "clusters",
         "silhouette",
+        "forecast",
+        "series",
+        "acf",
     ]
     title: str
     figure: dict  # {"data": [...], "layout": {...}}

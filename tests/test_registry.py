@@ -27,6 +27,11 @@ def test_tools_registered():
         "scale_numeric",
         "create_features",
         "cluster_data",
+        "detect_time_series",
+        "forecast_values",
+        "test_stationarity",
+        "test_autocorrelation",
+        "test_trend",
     }
 
 

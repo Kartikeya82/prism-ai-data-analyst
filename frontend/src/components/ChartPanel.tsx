@@ -25,6 +25,7 @@ function styled({ kind, figure }: Chart) {
   const axis = { gridcolor: colour('line'), griddash: 'dash', zerolinecolor: colour('line'), linecolor: colour('line'), automargin: true }
   const data = structuredClone(figure.data)
   if (kind === 'heatmap' || kind === 'contingency' || kind === 'confusion') Object.assign(data[0], { colorscale: [[0, colour('muted')], [0.5, colour('card')], [1, colour('accent')]] })
+  if (kind === 'forecast') Object.assign(data[0], { fillcolor: colour('line'), hoverinfo: 'skip' })
   // The palette is one hue, so clusters differ by shape and by alternating light and dark.
   if (kind === 'clusters') {
     const shades = ['series-1', 'series-4', 'series-2', 'series-3'].map(colour)
