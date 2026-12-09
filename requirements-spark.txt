@@ -1,0 +1,3 @@
+# Optional: only needed to run questions on Spark (Implementation Plan v4, Stage 2).
+# Also needs a 64-bit Java 17. Same Spark version as the streaming image.
+pyspark[connect]==4.0.0

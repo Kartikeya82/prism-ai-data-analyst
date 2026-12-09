@@ -354,14 +354,19 @@ def _arguments(spec: dict, given: dict) -> dict:
 def execute_node(state: OrchestrationState) -> dict:
     plan = state["current_plan"]
     try:
-        output = strategy.run(plan["tool"], plan["arguments"], state["source"])
+        output, choice = strategy.run(
+            plan["tool"], plan["arguments"], state["source"], state.get("engine", "auto")
+        )
     except (UnsafeQuery, ExecutionError) as error:
         message = re.sub(r"^\w+(Error|Exception): ", "", str(error))
         return {"execution_results": {"error": message}}
+    engine = {"name": choice.label, "reason": choice.reason}
     if plan["tool"] == "run_sql_query":
-        return {"execution_results": {**output}}
+        return {"execution_results": {**output, "engine": engine}}
     shown = views.tables(plan["tool"], output)
-    return {"execution_results": {**shown[0], "output": output, "more": shown[1:]}}
+    return {
+        "execution_results": {**shown[0], "output": output, "more": shown[1:], "engine": engine}
+    }
 
 
 def validate_node(state: OrchestrationState) -> dict:
@@ -400,12 +405,15 @@ def _validate_sql(results: dict) -> dict:
     return {"status": status, "note": note, "checks": checks}
 
 
-def method_citation(query: str, ran: bool, source: dict) -> str:
+def method_citation(query: str, ran: bool, source: dict, engine: str = "duckdb") -> str:
     place = views.where(source)
+    name = {"duckdb": "DuckDB", "spark-local": "Spark (local)", "spark-cluster": "Spark (cluster)"}[
+        engine
+    ]
     if not ran:
-        return f"I tried to run a SQL query using DuckDB on {place}; it did not run."
+        return f"I tried to run a SQL query using {name} on {place}; it did not run."
     grouped = "GROUP BY " if re.search(r"\bGROUP\s+BY\b", query, re.IGNORECASE) else ""
-    return f"I ran a SQL {grouped}query using DuckDB directly on {place}."
+    return f"I ran a SQL {grouped}query using {name} directly on {place}."
 
 
 def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
@@ -473,7 +481,7 @@ def explain_node(state: OrchestrationState) -> dict:
     status, sql, ran = checked["status"], tool == "run_sql_query", "error" not in results
     if sql:
         code = arguments["query"]
-        cited = method_citation(code, ran, source)
+        cited = method_citation(code, ran, source, results.get("engine", {}).get("name", "duckdb"))
         method = {"sql": code}
     elif ran:
         code = views.code(tool, results["output"], source)
@@ -534,6 +542,7 @@ def explain_node(state: OrchestrationState) -> dict:
             "finding_by_model": by_model,
             "finding_by_rule": by_rule,
             "method_citation": cited,
+            "engine": results.get("engine"),
             "code": code,
             "validation": status,
             "validation_note": checked["note"],

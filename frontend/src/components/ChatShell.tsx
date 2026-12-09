@@ -11,7 +11,7 @@ export const ReplyBubble = ({ children }: { children: ReactNode }) => (
 type Props = {
   children: ReactNode
   input: TextareaHTMLAttributes<HTMLTextAreaElement>
-  note: string
+  note: ReactNode
   action: string
   blocked: boolean
   onSubmit: (event: FormEvent) => void

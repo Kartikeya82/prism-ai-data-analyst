@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.api.chats import router as chats_router
 from backend.api.connections import router as connections_router
 from backend.api.datasets import router as datasets_router
+from backend.api.engines import router as engines_router
 from backend.api.health import router as health_router
 from backend.api.models import router as models_router
 from backend.api.reports import router as reports_router
@@ -53,6 +54,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["*"], a
 # A hostile site can point its own domain at this machine; only these names are answered.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 app.include_router(health_router)
+app.include_router(engines_router)
 app.include_router(datasets_router)
 app.include_router(connections_router)
 app.include_router(sessions_router)

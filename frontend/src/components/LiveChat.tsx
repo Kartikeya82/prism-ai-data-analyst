@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { postJson } from '../api'
+import { postJson, request } from '../api'
 import type { Turn } from '../chats'
 import { ChatShell, UserBubble, ReplyBubble } from './ChatShell'
 import { ErrorCard } from './ErrorCard'
@@ -50,6 +50,12 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
       : dataset && `Answering from the file ${dataset.name}`
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [spark, setSpark] = useState(false)
+  const [sparkState, setSparkState] = useState<{ state: string; reason: string | null } | null>(null)
+
+  useEffect(() => {
+    request('/engines/spark').then(setSparkState).catch(() => setSparkState(null))
+  }, [busy])
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -63,7 +69,7 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
     onTurns((before) => [...before, { question }])
     const settle = (turn: Turn) => onTurns((before) => [...before.slice(0, -1), turn])
     try {
-      const response = await postJson(`/sessions/${await ensureSession(chatId, dataset)}/message`, { message: question })
+      const response = await postJson(`/sessions/${await ensureSession(chatId, dataset)}/message`, { message: question, engine: spark ? 'spark' : 'auto' })
       settle({ question, finding: response.finding, answer: { ...response, question } })
     } catch (failure) {
       const { message, status, suggestion, declined } = failure as Error & { status?: number; suggestion?: string; declined?: boolean }
@@ -92,7 +98,22 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
       source={source}
       onSubmit={send}
       input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
-      note={dataset ? 'Your question, the column names and up to 20 rows of the result go to the model provider set in .env.' : 'Load a file first.'}
+      note={
+        dataset ? (
+          <>
+            Your question, the column names and up to 20 rows of the result go to the model provider set in .env.{' '}
+            {sparkState && sparkState.state !== 'missing' && (
+              <label className="inline-flex cursor-pointer items-center gap-1 font-semibold">
+                <input type="checkbox" checked={spark} onChange={(event) => setSpark(event.target.checked)} />
+                Run on Spark{busy && spark && sparkState.state === 'off' ? ' (starting Spark, about 20 s)' : ''}
+              </label>
+            )}
+            {sparkState?.state === 'missing' && <span title={sparkState.reason ?? ''}> Spark is not available here.</span>}
+          </>
+        ) : (
+          'Load a file first.'
+        )
+      }
       action={busy ? 'Asking…' : 'Ask'}
       blocked={!dataset || busy || !text.trim()}
     >

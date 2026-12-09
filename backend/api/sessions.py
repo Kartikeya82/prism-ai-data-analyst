@@ -37,6 +37,7 @@ class SessionRequest(BaseModel):
 
 class MessageRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    engine: Literal["auto", "spark"] = "auto"  # "spark": the person asked for it
 
 
 class CleaningRequest(BaseModel):
@@ -122,6 +123,7 @@ def message(session_id: str, request: MessageRequest):
                 "question": request.message,
                 "conversation_history": session["history"],
                 "answer_id": answer_id,
+                "engine": request.engine,
             }
         )
     except graph.NoQuery:

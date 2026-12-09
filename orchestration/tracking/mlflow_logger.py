@@ -98,6 +98,7 @@ def _fields(final: dict) -> tuple[dict, dict, dict]:
         "dataset_id": _source_id(final["source"]),
         "query": final["question"][:500],
         "llm_tier": _tiers(final),
+        "engine": (response.get("engine") or {}).get("name", "pandas"),
     }
     tags = {
         "tool": response["tool"],

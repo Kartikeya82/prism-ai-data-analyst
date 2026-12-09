@@ -50,3 +50,29 @@ are sample sizes with 80% trained per fold; `psutil` (7.2.2) was added to read f
 - Not changed: `run_regression` (no cap) and `cluster_data` (3,000-row cap) are not memory-aware; the
   200 MB upload limit stays, so the "too large" case is tested with a small memory share instead of
   a huge file.
+
+## Stage 2: Spark execution backend (approved 9 Dec 2026)
+
+User's choices: PySpark 4.0.0 with JDK 17 (the user installs Java; Prism installs nothing),
+register-by-path for Parquet only (not in the plan), Spark runs `run_sql_query` and, in Week 6,
+classifiers.
+
+Week 4 (Spark locally):
+
+- `spark_status.py` finds PySpark and a 64-bit Java 17 without importing PySpark (JAVA_HOME, then
+  where winget installs Temurin, then the PATH) and says what to run when one is missing. The
+  answer is kept; `GET /engines/spark` reports `missing | off | starting | ready | failed`.
+- `strategy.pick(tool, dataset, prefer)` returns a `Choice` (engine, operation, reason, file facts).
+  Spark is chosen only when the person ticks "Run on Spark", or when a Parquet file's pandas load
+  would exceed the memory budget and Spark is ready. A CSV stays on DuckDB. Asking for Spark when
+  it cannot run is refused with the reason. Nothing falls back silently.
+- Every response has `engine: {name, reason}` (`duckdb`, `pandas`, `spark-local`); the Method
+  section shows "Engine: ... because ...", the SQL citation names the engine, and MLflow logs an
+  `engine` param.
+- `SparkEngine` (`spark_engine.py`) imports pyspark only when a query reaches it. One local session
+  per backend process (`local[2]`, `PRISM_SPARK_MEMORY` heap, default 2g; ANSI mode, UTC), the
+  file is the table `data`, results are cut to 1,000 rows, a query is stopped after 60 s. It sets
+  `SPARK_HOME` to the pip package's own Spark, because another Spark named by that variable on the
+  machine broke the launch. Starting takes about 17 s on first use.
+- Still to come: the SQL subset check and equivalence suite (Week 5), larger-than-memory proof and
+  register-by-path (Week 5), MLlib classification and the cluster (Week 6).

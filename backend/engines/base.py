@@ -14,6 +14,11 @@ OPERATIONS = ("profile", "execute_sql", "transform", "train_model")
 class ExecutionEngine(ABC):
     name: str
 
+    @property
+    def label(self) -> str:
+        """The name shown to people."""
+        return self.name
+
     @abstractmethod
     def profile(self, dataset: dict, options: dict) -> dict:
         """Describe or test the data: statistics, correlations, hypothesis and time series tests."""

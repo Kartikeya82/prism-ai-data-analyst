@@ -14,6 +14,7 @@ export type Answer = {
   finding_by_model: boolean
   finding_by_rule?: boolean // written by rule from the checked figures
   method_citation: string
+  engine?: { name: string; reason: string } | null
   code: string
   validation: 'pass' | 'warn' | 'fail'
   validation_note: string
@@ -88,6 +89,7 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
         <section className="card min-w-0 p-5">
           <h3 className="font-semibold">Method</h3>
           <p className="mt-2 text-sm leading-relaxed text-muted">{answer.method_citation}</p>
+          {answer.engine && <p className="mt-1 text-sm text-muted">Engine: {answer.engine.name}, because {answer.engine.reason}.</p>}
           <details key={answer.code} className="mt-3 text-sm">
             <summary className="cursor-pointer font-semibold hover:text-accent">{analysis ? 'Show the code' : 'Show the query'}</summary>
             <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-lg bg-soft p-4 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap">

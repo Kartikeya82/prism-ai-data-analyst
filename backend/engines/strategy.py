@@ -1,19 +1,38 @@
-"""Picks the engine for a tool from what each engine says it can run.
+"""Picks the engine for a tool, and says why.
 
-With DuckDB and pandas only, the pick is by tool name. Routing on file metadata, memory and
-location (Stage 2) will extend `pick`; nothing switches engines silently.
+DuckDB and pandas are the defaults and are chosen by tool name. Spark is chosen in two cases only:
+the person asked for it, or the pandas load of a Parquet file would not fit the memory budget and
+Spark is ready. A choice that cannot be honoured says so; nothing switches engines silently.
 """
 
+from dataclasses import dataclass, field
+
+from backend.analytics.ml import memory
+from backend.engines import metadata, spark_status
 from backend.engines.base import ExecutionEngine
 from backend.engines.duckdb_engine import DuckDBEngine
 from backend.engines.pandas_engine import PandasEngine
+from backend.engines.spark_engine import SparkEngine
 from backend.execution.sandbox import ExecutionError
 
 ENGINES: tuple[ExecutionEngine, ...] = (DuckDBEngine(), PandasEngine())
+SPARK = SparkEngine()
 
 
-def pick(tool: str) -> tuple[ExecutionEngine, str]:
-    """The first engine that can run `tool`, and the interface method that runs it."""
+@dataclass
+class Choice:
+    engine: ExecutionEngine
+    operation: str
+    reason: str
+    facts: dict = field(default_factory=dict)
+
+    @property
+    def label(self) -> str:
+        """The engine name shown to people: duckdb, pandas, spark-local or spark-cluster."""
+        return self.engine.label
+
+
+def _default(tool: str) -> tuple[ExecutionEngine, str]:
     for engine in ENGINES:
         for operation, tools in engine.get_capabilities()["operations"].items():
             if tool in tools:
@@ -21,8 +40,67 @@ def pick(tool: str) -> tuple[ExecutionEngine, str]:
     raise ExecutionError(f"No engine can run {tool}.")
 
 
-def run(tool: str, arguments: dict, dataset: dict) -> dict:
-    engine, operation = pick(tool)
-    if operation == "execute_sql":
-        return engine.execute_sql(arguments["query"], dataset)
-    return getattr(engine, operation)(dataset, {**arguments, "tool": tool})
+def _spark_operation(tool: str) -> str | None:
+    for operation, tools in SPARK.get_capabilities()["operations"].items():
+        if tool in tools:
+            return operation
+    return None
+
+
+def _file_facts(dataset: dict | None) -> dict:
+    """Format, size and (Parquet) rows of the file, or {} for a database table or a missing file."""
+    if not dataset or "dataset_id" not in dataset:
+        return {}
+    from pathlib import Path
+
+    from backend.data import registry
+
+    record = registry.get(dataset["dataset_id"])
+    if record is None or not Path(record["path"]).exists():
+        return {}
+    return metadata.read(record["path"])
+
+
+def _over_budget(facts: dict) -> bool:
+    if facts.get("format") != "parquet" or not facts.get("rows"):
+        return False
+    return memory.estimate(facts["rows"], len(facts["columns"])) > memory.budget()
+
+
+def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice:
+    """The engine that will run `tool` on `dataset`, the interface method, and the reason.
+
+    prefer is "auto" or "spark" (the person asked for Spark).
+    """
+    engine, operation = _default(tool)
+    facts = _file_facts(dataset)
+    spark_operation = _spark_operation(tool)
+    if prefer == "spark":
+        if spark_operation is None:
+            return Choice(
+                engine,
+                operation,
+                f"Spark does not run {tool.replace('_', ' ')}, so {engine.name} did.",
+            )
+        ready = spark_status.status()
+        if ready["state"] == "missing":
+            raise ExecutionError(f"Spark was asked for, but it cannot run here. {ready['reason']}")
+        return Choice(SPARK, spark_operation, "you asked for Spark", facts)
+    if spark_operation and _over_budget(facts) and spark_status.available():
+        need = memory.estimate(facts["rows"], len(facts["columns"])) / 2**20
+        return Choice(
+            SPARK,
+            spark_operation,
+            f"the file would need about {need:,.0f} MB in pandas, more than the "
+            f"{memory.budget() / 2**20:,.0f} MB this run may use",
+            facts,
+        )
+    return Choice(engine, operation, "the default engine for this kind of question", facts)
+
+
+def run(tool: str, arguments: dict, dataset: dict, prefer: str = "auto") -> tuple[dict, Choice]:
+    choice = pick(tool, dataset, prefer)
+    engine = choice.engine
+    if choice.operation == "execute_sql":
+        return engine.execute_sql(arguments["query"], dataset), choice
+    return getattr(engine, choice.operation)(dataset, {**arguments, "tool": tool}), choice

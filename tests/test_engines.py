@@ -39,11 +39,12 @@ def test_no_engine_claims_a_tool_that_is_not_registered():
 
 
 def test_sql_goes_to_duckdb_and_the_rest_to_pandas():
-    assert strategy.pick("run_sql_query")[0].name == "duckdb"
-    assert strategy.pick("run_sql_query")[1] == "execute_sql"
-    assert strategy.pick("compare_models") == (strategy.ENGINES[1], "train_model")
-    assert strategy.pick("describe_dataset")[1] == "profile"
-    assert strategy.pick("scale_numeric")[1] == "transform"
+    assert strategy.pick("run_sql_query").engine.name == "duckdb"
+    assert strategy.pick("run_sql_query").operation == "execute_sql"
+    assert strategy.pick("compare_models").engine is strategy.ENGINES[1]
+    assert strategy.pick("compare_models").operation == "train_model"
+    assert strategy.pick("describe_dataset").operation == "profile"
+    assert strategy.pick("scale_numeric").operation == "transform"
 
 
 def test_an_unknown_tool_has_no_engine():
@@ -67,8 +68,8 @@ def test_the_strategy_hands_arguments_to_the_tool(monkeypatch):
 
     monkeypatch.setattr("backend.engines.pandas_engine.run_tool", fake)
     monkeypatch.setattr("backend.engines.duckdb_engine.run_tool", fake)
-    assert strategy.run("describe_dataset", {"a": 1}, SOURCE) == {"ok": True}
-    assert strategy.run("run_sql_query", {"query": "select 1"}, SOURCE) == {"ok": True}
+    assert strategy.run("describe_dataset", {"a": 1}, SOURCE)[0] == {"ok": True}
+    assert strategy.run("run_sql_query", {"query": "select 1"}, SOURCE)[0] == {"ok": True}
     assert seen == [
         ("describe_dataset", {"a": 1}, SOURCE),
         ("run_sql_query", {"query": "select 1"}, SOURCE),
@@ -79,3 +80,30 @@ def test_the_orchestrator_no_longer_calls_a_tool_or_duckdb_directly():
     source = inspect.getsource(graph)
     assert ".fn(" not in source and "import duckdb" not in source
     assert "strategy.run(" in source
+
+
+def test_a_default_question_does_not_load_pyspark():
+    """Run apart from the suite: other libraries imported by it may load pyspark themselves."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; from backend.engines import strategy; "
+        "c = strategy.pick('run_sql_query', {'dataset_id': 'x'}); "
+        "assert c.label == 'duckdb' and c.reason; assert 'pyspark' not in sys.modules"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def test_asking_for_spark_without_it_refuses_with_the_reason(monkeypatch):
+    from backend.engines import spark_status
+
+    monkeypatch.setattr(spark_status, "status", lambda: {"state": "missing", "reason": "no java"})
+    with pytest.raises(ExecutionError, match="no java"):
+        strategy.pick("run_sql_query", SOURCE, prefer="spark")
+
+
+def test_asking_for_spark_on_a_tool_it_lacks_keeps_the_default_and_says_so():
+    choice = strategy.pick("describe_dataset", SOURCE, prefer="spark")
+    assert choice.label == "pandas" and "Spark does not run" in choice.reason
