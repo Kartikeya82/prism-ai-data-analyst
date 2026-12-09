@@ -102,7 +102,7 @@ Week 5 (Spark on data larger than memory):
 - A file over the memory budget is sent to Spark for SQL questions when Spark is ready. When it is not,
   the question stays on DuckDB, which loads the file as before. Other tools still load the whole file
   as pandas (only model training samples), so a registered file larger than memory is for SQL
-  questions. A manual run over 15 GB is still to do with `make_big_parquet.py`.
+  questions. A manual run over 15 GB is done (see the end of this file).
 
 Week 6 (classification on Spark, and the cluster):
 
@@ -156,3 +156,13 @@ Plain English, report notes and checked findings (user's requests, 9-10 Dec 2026
   more, then replaced by "The result has N rows; see the table. The model could not write a summary
   (...)". Tests: `tests/test_finding_numbers.py`. Not checked: whether the words are true beyond the
   numbers.
+
+15 GB run (10 Dec 2026, local Spark): `scripts/make_big_parquet.py` now makes chunks on several cores
+(about 230 million rows per GB; 15.2 GB, 3.5 billion rows, written in 23 minutes). Registered by path in
+under a second. The same GROUP BY gave identical counts and `qty` sums on Spark and DuckDB (averages
+within 2e-11). With 2 cores and the default 60 s limit Spark was stopped at 20 of 119 tasks (about
+10 minutes were needed). New settings `PRISM_SPARK_CORES` (default 2), `PRISM_SPARK_SECONDS` (default 60)
+and the existing `PRISM_SPARK_MEMORY`: with 8 cores, 6 GB and a 20-minute limit Spark answered in 102 s
+(including session start); DuckDB streaming the same file took 16 s. So DuckDB is the faster engine for a
+file like this when it fits one machine's disk reads; Spark's value here is that it answers within a
+fixed small heap and scales out on the cluster.

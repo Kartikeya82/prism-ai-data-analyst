@@ -18,7 +18,7 @@ from backend.engines.base import ExecutionEngine
 from backend.execution.sandbox import ExecutionError
 
 MAX_ROWS = 1000
-SECONDS = 60
+SECONDS = int(os.environ.get("PRISM_SPARK_SECONDS", "60"))
 
 _session = None
 _lock = threading.Lock()
@@ -49,7 +49,9 @@ def _spark():
             os.environ["SPARK_HOME"] = str(Path(pyspark.__file__).parent)
 
             _session = (
-                SparkSession.builder.master("local[2]")
+                SparkSession.builder.master(
+                    f"local[{int(os.environ.get('PRISM_SPARK_CORES', '2'))}]"
+                )
                 .appName("prism")
                 .config("spark.driver.memory", os.environ.get("PRISM_SPARK_MEMORY", "2g"))
                 .config("spark.sql.ansi.enabled", "true")
