@@ -103,3 +103,38 @@ def test_a_missing_value_stays_out_of_a_scatter():
     chart = charts.plot_scatter(frame, "x", "y")
     assert chart["figure"]["data"][0]["x"] == [1.0, 3.0]
     assert verify_chart(frame, chart)["status"] == "pass"
+
+
+def test_a_sql_result_gets_a_line_or_bars_by_rule():
+    from backend.analytics.charts.selector import sql_charts
+
+    days = [["2025-01-0%d" % d, 10.0 + d] for d in range(1, 6)]
+    line = sql_charts(["date", "total"], days, 5)
+    assert [c["kind"] for c in line] == ["line"] and line[0]["validation"]["status"] == "pass"
+    iso = [[f"2025-01-0{d}T00:00:00.000", 10.0 + d] for d in range(1, 6)]
+    assert sql_charts(["date", "total"], iso, 5)[0]["kind"] == "line"
+    bars = sql_charts(["region", "total"], [["West", 3], ["East", 2]], 2)
+    assert [c["kind"] for c in bars] == ["bar"] and bars[0]["validation"]["status"] == "pass"
+
+
+def test_no_chart_for_other_shapes_or_partial_rows():
+    from backend.analytics.charts.selector import sql_charts
+
+    assert sql_charts(["total"], [[1], [2]], 2) == []  # one column
+    assert sql_charts(["a", "b"], [["x", "y"], ["z", "w"]], 2) == []  # nothing to draw
+    assert sql_charts(["region", "total"], [["West", 3], ["East", 2]], 9) == []  # not all rows
+    assert sql_charts(["day", "total"], [["2025-01-01", 1], ["2025-01-01", 2]], 2) == []  # repeated
+    assert sql_charts(["region", "total"], [["West", True], ["East", False]], 2) == []
+
+
+def test_a_long_series_is_worded_by_rule_from_every_row():
+    from orchestration.response.findings import sql_finding
+
+    rows = [[f"2025-01-{d:02d}T00:00:00.000", float(d % 7 + 1)] for d in range(1, 29)]
+    rows[20][1] = 99.0
+    said = sql_finding(["date", "total"], rows, 28, 20)
+    assert "28 rows from 2025-01-01 to 2025-01-28" in said and "Highest 99 on 2025-01-21" in said
+    assert sql_finding(["date", "total"], rows[:10], 10, 20) is None  # the model sees all of it
+    assert sql_finding(["date", "total"], rows, 99, 20) is None  # rows are not the whole result
+    by = sql_finding(["region", "n"], [[f"r{i}", i] for i in range(25)], 25, 20)
+    assert "highest r24 at 24, lowest r0 at 0" in by

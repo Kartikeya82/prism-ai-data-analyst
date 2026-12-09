@@ -29,6 +29,7 @@ class Chart(TypedDict):
         "scatter",
         "heatmap",
         "bar",
+        "line",
         "contingency",
         "residuals",
         "qq",
@@ -223,6 +224,27 @@ def plot_bar(frame: pd.DataFrame, x: str, y: str | None = None, agg: str = "sum"
     chart = _chart("bar", title, data, x, label)
     chart["figure"]["layout"]["xaxis"]["type"] = "category"
     return chart
+
+
+def date_labels(dates: pd.Series) -> list[str]:
+    """Dates as text: the day, or the time as well when any value has one."""
+    timed = bool((dates.dt.normalize() != dates).any())
+    return list(dates.dt.strftime("%Y-%m-%d %H:%M:%S" if timed else "%Y-%m-%d"))
+
+
+def plot_line(frame: pd.DataFrame, x: str, y: str) -> dict:
+    """One line: the numbers of `y` in the order of the dates in `x`."""
+    ordered = frame[[x, y]].dropna().sort_values(x, kind="stable")
+    data = [
+        {
+            "type": "scatter",
+            "mode": "lines",
+            "x": date_labels(ordered[x]),
+            "y": [float(value) for value in ordered[y]],
+            "hovertemplate": "%{x}<br>%{y:,}<extra></extra>",
+        }
+    ]
+    return _chart("line", f"{y} over {x}", data, x, y)
 
 
 def plot_contingency(frame: pd.DataFrame, a: str, b: str) -> dict:

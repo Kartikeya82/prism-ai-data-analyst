@@ -18,7 +18,7 @@ from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
 from orchestration.response import views, why
 from orchestration.routing import time_series
-from orchestration.suggest import suggest
+from orchestration.suggest import graph_question, suggest
 from orchestration.tools import cleaning_tools, combine_tools, transform_tools
 from orchestration.tracking import mlflow_logger
 
@@ -126,6 +126,8 @@ def message(session_id: str, request: MessageRequest):
         )
     except graph.NoQuery:
         said = "Prism could not turn that question into a query or analysis of this data."
+        if ask := graph_question(request.message, schema):
+            said = ask
         if nearest := suggest(request.message, schema):
             # The browser shows the suggestion as a button; nothing is run until it is clicked.
             return JSONResponse(

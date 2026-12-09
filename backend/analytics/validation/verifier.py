@@ -299,6 +299,7 @@ def verify_chart(frame: pd.DataFrame, chart: dict) -> dict:
         "scatter": _check_scatter,
         "heatmap": _check_heatmap,
         "bar": _check_bar,
+        "line": _check_line,
         "contingency": _check_contingency,
     }[chart["kind"]]
     return _verdict(check(frame, data, layout))
@@ -398,6 +399,19 @@ def _check_heatmap(frame, data, layout) -> list[tuple]:
         for a in names
     ]
     return [_close("heatmap.z", heat["z"], theirs)]
+
+
+def _check_line(frame, data, layout) -> list[tuple]:
+    x, y = _title(layout, "xaxis"), _title(layout, "yaxis")
+    kept = frame[[x, y]].dropna().sort_values(x, kind="stable")
+    drawn = data[0]
+    timed = bool((kept[x].dt.normalize() != kept[x]).any())
+    labels = list(kept[x].dt.strftime("%Y-%m-%d %H:%M:%S" if timed else "%Y-%m-%d"))
+    return [
+        ("line.points", len(drawn["x"]), len(kept)),
+        ("line.dates", list(drawn["x"]) == labels, True),
+        _close("line.values", drawn["y"], kept[y].astype(float)),
+    ]
 
 
 def _check_bar(frame, data, layout) -> list[tuple]:

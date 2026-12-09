@@ -52,8 +52,46 @@ def candidates(schema: dict) -> list[str]:
     return made
 
 
+GRAPH_WORDS = re.compile(r"\b(graph|chart|plot|visuali[sz]e|visuali[sz]ation)\b")
+AMOUNT_WORDS = ("revenue", "sales", "amount", "total", "price", "profit", "cost")
+
+
+def graph_suggestion(question: str, schema: dict) -> str | None:
+    """For a request to draw something without saying what: a total over time if the data has dates,
+    else a total by label. The numeric column is the first one named like an amount."""
+    if not GRAPH_WORDS.search(question.lower()):
+        return None
+    columns = schema["columns"]
+    numeric = [c["name"] for c in columns if c["type"] == "numeric"]
+    if not numeric:
+        return None
+    amount = next((n for n in numeric if any(w in n.lower() for w in AMOUNT_WORDS)), numeric[0])
+    by = next((c["name"] for c in columns if c["type"] == "datetime"), None) or next(
+        (c["name"] for c in columns if c["type"] == "categorical"), None
+    )
+    return f"show total {amount} by {by}" if by else None
+
+
+def graph_question(question: str, schema: dict) -> str | None:
+    """For a graph request Prism cannot read: what it needs to be told, with the column names."""
+    if not GRAPH_WORDS.search(question.lower()):
+        return None
+    columns = schema["columns"]
+
+    def names(*kinds: str) -> str:
+        return ", ".join([c["name"] for c in columns if c["type"] in kinds][:MAX_COLUMNS])
+
+    return (
+        "Which columns should the graph use? Pick one number"
+        f" ({names('numeric')}) and what to show it by"
+        f" ({names('datetime', 'categorical', 'boolean')})."
+    )
+
+
 def suggest(question: str, schema: dict) -> str | None:
     """The closest phrase Prism understands, or None if nothing is close or the question is already one."""
+    if graphed := graph_suggestion(question, schema):
+        return graphed
     text = _normal(question)
     by_text = {_normal(c): c for c in candidates(schema)}
     if not text or text in by_text:

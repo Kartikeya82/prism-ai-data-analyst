@@ -9,13 +9,14 @@ import os
 import re
 from collections import OrderedDict
 
-import duckdb
 import openai
 from langgraph.graph import END, START, StateGraph
 
+from backend.analytics.charts import selector
 from backend.data import origins, versions
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.data.schema import DatasetSchema
+from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
 from orchestration.llm.provider import MissingApiKey, complete, provider_for
 from orchestration.response import echo, findings, views
@@ -25,7 +26,6 @@ from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
 from orchestration.tools.cluster_tools import SPECS as CLUSTER_SPECS
 from orchestration.tools.eda_tools import SPECS
 from orchestration.tools.ml_tools import SPECS as ML_SPECS
-from orchestration.tools.registry import TOOLS
 from orchestration.tools.regression_tools import SPECS as REGRESSION_SPECS
 from orchestration.tools.sql_tool import SPEC
 from orchestration.tools.stats_tools import SPECS as _HYPOTHESIS_SPECS
@@ -121,6 +121,7 @@ FINDING_PROMPT = """You write the Finding for Prism, a data analyst app: one pla
 answers the user's question from the query result you are given.
 - Use only numbers that appear in the result. Copy them or round them and say "about". Do not
   compute new totals, shares or differences.
+- "rows" holds only the first "rows_sent" of the "row_count" rows. Never describe the rows you were given as the whole result, never state a period or a number of days or groups that is not in the data, and never say a chart or graph is shown.
 - Do not describe the method, the SQL or any checks; they are shown separately.
 - Plain text only: no markdown, lists or links.
 - Do not call anything statistically significant, and do not claim that one thing causes another.
@@ -353,8 +354,8 @@ def _arguments(spec: dict, given: dict) -> dict:
 def execute_node(state: OrchestrationState) -> dict:
     plan = state["current_plan"]
     try:
-        output = TOOLS[plan["tool"]].fn({**plan["arguments"], **state["source"]})
-    except (UnsafeQuery, duckdb.Error, ExecutionError) as error:
+        output = strategy.run(plan["tool"], plan["arguments"], state["source"])
+    except (UnsafeQuery, ExecutionError) as error:
         message = re.sub(r"^\w+(Error|Exception): ", "", str(error))
         return {"execution_results": {"error": message}}
     if plan["tool"] == "run_sql_query":
@@ -490,7 +491,9 @@ def explain_node(state: OrchestrationState) -> dict:
     elif status == "fail":
         finding = "Some figures did not match the independent check, so no summary is given."
     elif written := (
-        findings.sql_finding(results["columns"], results["rows"])
+        findings.sql_finding(
+            results["columns"], results["rows"], results["row_count"], ROWS_TO_MODEL
+        )
         if sql
         else findings.finding(tool, results["output"])
     ):
@@ -547,7 +550,11 @@ def explain_node(state: OrchestrationState) -> dict:
             "plan_id": None,
             "charts": [
                 {key: chart[key] for key in ("kind", "title", "figure")}
-                for chart in results.get("output", {}).get("charts", [])
+                for chart in (
+                    selector.sql_charts(results["columns"], results["rows"], results["row_count"])
+                    if ran and sql
+                    else results.get("output", {}).get("charts", [])
+                )
                 if not report
             ],
         }

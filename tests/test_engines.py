@@ -1,0 +1,81 @@
+"""Plan v4, Stage 1: every tool runs through an execution engine."""
+
+import inspect
+
+import pytest
+
+from backend.engines import base, strategy
+from backend.engines.duckdb_engine import DuckDBEngine
+from backend.engines.pandas_engine import PandasEngine
+from backend.execution.sandbox import ExecutionError
+from orchestration import graph
+from orchestration.tools.registry import TOOLS
+
+SOURCE = {"dataset_id": "x"}
+
+
+@pytest.mark.parametrize("engine", [DuckDBEngine, PandasEngine])
+def test_an_engine_implements_the_whole_interface(engine):
+    assert not inspect.isabstract(engine)
+    capabilities = engine().get_capabilities()
+    assert set(capabilities["operations"]) <= set(base.OPERATIONS)
+
+
+def test_every_registered_tool_has_exactly_one_engine():
+    for name in TOOLS:
+        owners = [
+            (engine.name, operation)
+            for engine in strategy.ENGINES
+            for operation, tools in engine.get_capabilities()["operations"].items()
+            if name in tools
+        ]
+        assert len(owners) == 1, (name, owners)
+
+
+def test_no_engine_claims_a_tool_that_is_not_registered():
+    for engine in strategy.ENGINES:
+        for tools in engine.get_capabilities()["operations"].values():
+            assert tools <= set(TOOLS), tools - set(TOOLS)
+
+
+def test_sql_goes_to_duckdb_and_the_rest_to_pandas():
+    assert strategy.pick("run_sql_query")[0].name == "duckdb"
+    assert strategy.pick("run_sql_query")[1] == "execute_sql"
+    assert strategy.pick("compare_models") == (strategy.ENGINES[1], "train_model")
+    assert strategy.pick("describe_dataset")[1] == "profile"
+    assert strategy.pick("scale_numeric")[1] == "transform"
+
+
+def test_an_unknown_tool_has_no_engine():
+    with pytest.raises(ExecutionError):
+        strategy.pick("drop_table")
+
+
+def test_an_engine_refuses_a_tool_that_is_not_its_own():
+    with pytest.raises(ExecutionError):
+        PandasEngine().profile(SOURCE, {"tool": "compare_models"})
+    with pytest.raises(ExecutionError):
+        DuckDBEngine().profile(SOURCE, {"tool": "describe_dataset"})
+
+
+def test_the_strategy_hands_arguments_to_the_tool(monkeypatch):
+    seen = []
+
+    def fake(tool, arguments, dataset):
+        seen.append((tool, arguments, dataset))
+        return {"ok": True}
+
+    monkeypatch.setattr("backend.engines.pandas_engine.run_tool", fake)
+    monkeypatch.setattr("backend.engines.duckdb_engine.run_tool", fake)
+    assert strategy.run("describe_dataset", {"a": 1}, SOURCE) == {"ok": True}
+    assert strategy.run("run_sql_query", {"query": "select 1"}, SOURCE) == {"ok": True}
+    assert seen == [
+        ("describe_dataset", {"a": 1}, SOURCE),
+        ("run_sql_query", {"query": "select 1"}, SOURCE),
+    ]
+
+
+def test_the_orchestrator_no_longer_calls_a_tool_or_duckdb_directly():
+    source = inspect.getsource(graph)
+    assert ".fn(" not in source and "import duckdb" not in source
+    assert "strategy.run(" in source

@@ -28,3 +28,36 @@ def charts_for(tool: str, frame: pd.DataFrame, output: dict) -> list[dict]:
     elif tool == "analyse_categorical":
         made = [charts.plot_bar(frame, output["column"])]
     return [{**chart, "validation": verifier.verify_chart(frame, chart)} for chart in made]
+
+
+MAX_LINE_POINTS = 5000
+MAX_BARS = 30
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def sql_charts(columns: list[str], rows: list[list], row_count: int) -> list[dict]:
+    """A chart for a query result, by a fixed rule: dates and a number draw a line, labels and a
+    number draw bars. Nothing is drawn for any other shape, or when the rows are not the whole
+    result."""
+    if len(rows) < 2 or len(rows) != row_count or len(set(columns)) != len(columns):
+        return []
+    frame = pd.DataFrame(rows, columns=columns)
+    x = columns[0]
+    y = next((c for c in columns[1:] if frame[c].map(_is_number).all()), None)
+    if y is None:
+        return []
+    texts = frame[x].map(lambda value: isinstance(value, str)).all()
+    when = pd.to_datetime(frame[x], errors="coerce", format="ISO8601") if texts else None
+    if when is not None and when.notna().all() and when.is_unique:
+        if len(frame) > MAX_LINE_POINTS:
+            return []
+        frame[x] = when
+        made = [charts.plot_line(frame, x, y)]
+    elif texts and frame[x].is_unique and len(frame) <= MAX_BARS:
+        made = [charts.plot_bar(frame, x, y, agg="sum")]
+    else:
+        return []
+    return [{**chart, "validation": verifier.verify_chart(frame, chart)} for chart in made]

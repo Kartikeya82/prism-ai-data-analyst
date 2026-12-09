@@ -65,3 +65,35 @@ def test_the_api_returns_the_suggestion_when_the_question_cannot_be_read(store, 
     assert "Did you mean" in typo.json()["detail"]
     other = client.post(f"/sessions/{session}/message", json={"message": "banana pancakes recipe"})
     assert other.status_code == 422 and "suggestion" not in other.json()
+
+
+def test_a_bare_request_for_a_graph_gets_a_suggestion():
+    from orchestration.suggest import suggest
+
+    schema = {
+        "columns": [
+            {"name": "order_date", "type": "datetime"},
+            {"name": "region", "type": "categorical"},
+            {"name": "units", "type": "numeric"},
+            {"name": "revenue", "type": "numeric"},
+        ]
+    }
+    assert suggest("generate a graph", schema) == "show total revenue by order_date"
+    assert suggest("hey generate a sales graph", schema) == "show total revenue by order_date"
+    schema["columns"].pop(0)
+    assert suggest("plot something", schema) == "show total revenue by region"
+    assert suggest("what is the total revenue", schema) is None
+
+
+def test_an_unreadable_graph_request_asks_for_the_columns():
+    from orchestration.suggest import graph_question
+
+    schema = {
+        "columns": [
+            {"name": "order_date", "type": "datetime"},
+            {"name": "revenue", "type": "numeric"},
+        ]
+    }
+    asked = graph_question("generate a graph", schema)
+    assert "revenue" in asked and "order_date" in asked and asked.startswith("Which columns")
+    assert graph_question("what is the total revenue", schema) is None

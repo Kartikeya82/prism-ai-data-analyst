@@ -3,6 +3,8 @@
 Only figures that are in the output are stated. No claim of significance and no cause is given.
 """
 
+import pandas as pd
+
 
 def _number(value: float) -> str:
     return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:.3g}"
@@ -278,8 +280,46 @@ def finding(tool: str, output: dict) -> str | None:
     return writer(output) if writer else None
 
 
-def sql_finding(columns: list[str], rows: list[list]) -> str | None:
-    """A single value only; any other shape is left to the model."""
+def _plain(value) -> str:
+    return str(value).replace("T00:00:00.000", "")
+
+
+def _long_series(
+    columns: list[str], rows: list[list], row_count: int, shown_to_model: int
+) -> str | None:
+    """Dates or labels with one number each, more rows than the model is shown. Written from all the
+    rows: highest and lowest, and the span of dates. Nothing is computed that the rows do not hold.
+    """
+    if len(columns) != 2 or len(rows) != row_count or len(rows) <= shown_to_model:
+        return None
+    keys = [row[0] for row in rows]
+    values = [row[1] for row in rows]
+    if not all(isinstance(k, str) for k in keys) or len(set(keys)) != len(keys):
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return None
+    high, low = values.index(max(values)), values.index(min(values))
+    when = pd.to_datetime(pd.Series(keys), errors="coerce", format="ISO8601")
+    if when.notna().all():
+        first, last = _plain(keys[when.idxmin()]), _plain(keys[when.idxmax()])
+        return (
+            f"{columns[1]} by {columns[0]}: {row_count:,} rows from {first} to {last}. "
+            f"Highest {_number(values[high])} on {_plain(keys[high])}, "
+            f"lowest {_number(values[low])} on {_plain(keys[low])}."
+        )
+    return (
+        f"{columns[1]} by {columns[0]}, {row_count:,} values: highest {_plain(keys[high])} at "
+        f"{_number(values[high])}, lowest {_plain(keys[low])} at {_number(values[low])}."
+    )
+
+
+def sql_finding(
+    columns: list[str], rows: list[list], row_count: int = 0, shown_to_model: int = 0
+) -> str | None:
+    """A single value, or a long series the model would only see the start of; any other shape is
+    left to the model."""
+    if shown_to_model and (long := _long_series(columns, rows, row_count, shown_to_model)):
+        return long
     if len(columns) == 1 and len(rows) == 1 and rows[0][0] is not None:
         value = rows[0][0]
         shown = (
