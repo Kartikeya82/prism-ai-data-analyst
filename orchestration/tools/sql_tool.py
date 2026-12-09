@@ -71,6 +71,10 @@ def query_parquet_on_disk(query: str, path: str, memory_bytes: int) -> SqlQueryO
         connection.execute(
             f"CREATE VIEW data AS SELECT * FROM read_parquet('{_quoted(Path(path).as_posix())}')"
         )
+        # From here the query can read only this file and write only the spill folder.
+        connection.execute(f"SET allowed_paths = ['{_quoted(Path(path).as_posix())}']")
+        connection.execute(f"SET allowed_directories = ['{_quoted(scratch.as_posix())}']")
+        connection.execute("SET enable_external_access = false")
         result = connection.execute(query).df()
     finally:
         connection.close()

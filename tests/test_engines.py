@@ -169,3 +169,23 @@ def test_the_same_query_on_an_unchanged_file_is_not_run_twice(tmp_path, monkeypa
     strategy.run("run_sql_query", {"query": "SELECT random()"}, {"dataset_id": "x"})
     strategy.run("run_sql_query", {"query": "SELECT random()"}, {"dataset_id": "x"})
     assert len(runs) == 4  # never kept
+
+
+def test_big_parquet_sql_reads_its_own_file_and_nothing_else(tmp_path):
+    import pandas as pd
+
+    from orchestration.tools.sql_tool import query_parquet_on_disk
+
+    data = tmp_path / "data.parquet"
+    pd.DataFrame({"a": [1, 2, 3]}).to_parquet(data)
+    other = tmp_path / "secret.csv"
+    other.write_text("x\n42\n")
+
+    assert query_parquet_on_disk("SELECT sum(a) AS s FROM data", str(data), 2**30)["rows"] == [[6]]
+    for query in (
+        f"SELECT * FROM read_csv('{other.as_posix()}')",
+        f"SELECT * FROM read_text('{other.as_posix()}')",
+        f"SELECT * FROM read_parquet('{other.with_name('x.parquet').as_posix()}')",
+    ):
+        with pytest.raises(Exception):
+            query_parquet_on_disk(query, str(data), 2**30)
