@@ -7,6 +7,9 @@ import { ReportView, type Section } from './ReportView'
 // Loaded only when an answer has charts, so that pages without them stay light.
 const ChartPanel = lazy(() => import('./ChartPanel'))
 
+// 0.4 s, 12 s, 4 min 12 s
+const took = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : seconds < 60 ? `${Math.round(seconds)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`)
+
 export type Answer = {
   answer_id?: string // absent on answers saved before reports existed
   question: string
@@ -15,6 +18,7 @@ export type Answer = {
   finding_by_rule?: boolean // written by rule from the checked figures
   method_citation: string
   engine?: { name: string; reason: string } | null
+  seconds?: number // how long the answer took; absent on answers saved before this was kept
   code: string
   validation: 'pass' | 'warn' | 'fail'
   validation_note: string
@@ -61,6 +65,7 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
       {/* Only the model's finding is set as a headline; Prism's own notices and error text are not. */}
       <h2 className={`mt-2 break-words ${(answer.finding_by_model || answer.finding_by_rule) ? 'max-w-[32ch] text-2xl leading-[1.15] font-bold tracking-tight @lg:text-3xl' : 'max-w-[60ch] text-lg leading-snug font-semibold'}`}>{answer.finding}</h2>
       {answer.finding_by_model && <p className="mt-2 text-xs text-muted">Worded by the model from up to 20 rows of the result. The tables come straight from {analysis ? 'the analysis' : 'the query'}.</p>}
+      {answer.seconds !== undefined && <p className="mt-1 text-xs text-muted">Took {took(answer.seconds)}.</p>}
 
       {answer.answer_id && (
         <a href={`/chats/report/${answer.answer_id}`} download="prism-report.html" className="cta mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-card px-4 text-sm font-semibold">

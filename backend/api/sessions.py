@@ -1,5 +1,6 @@
 """A conversation about one uploaded dataset or SQLite table. Sessions live in memory."""
 
+import time
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -119,6 +120,7 @@ def message(session_id: str, request: MessageRequest):
             status_code=422,
         )
     answer_id = uuid4().hex
+    began = time.monotonic()
     try:
         response = graph.run(
             {
@@ -157,6 +159,9 @@ def message(session_id: str, request: MessageRequest):
     except openai.APIError:
         raise HTTPException(502, "Could not reach the model provider.") from None
     response["answer_id"] = answer_id
+    response["seconds"] = round(
+        time.monotonic() - began, 1
+    )  # the whole answer, model calls included
     if response.get("sections"):
         label = (
             f"the table {source['table']} in {Path(source['database']).name}"

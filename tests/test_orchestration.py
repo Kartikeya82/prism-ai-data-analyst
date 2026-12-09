@@ -68,6 +68,7 @@ def test_answers_revenue_by_region(model, session):
     assert validate_response(body) == []
     assert body["validation"] == "pass" and body["finding"] == "West leads."
     assert body["finding_by_model"] is True
+    assert 0 <= body["seconds"] < 60  # how long the whole answer took
     assert (
         body["method_citation"]
         == "I ran a SQL GROUP BY query using DuckDB directly on your local file."
