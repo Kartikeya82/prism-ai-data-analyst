@@ -131,3 +131,28 @@ Week 6 (classification on Spark, and the cluster):
   cluster runs SQL only; classifiers run on local Spark. Stated in the code and here.
 - `tests/integration/test_spark_cluster.py` (`pytest -m integration`): uploads a file, registers it,
   and a GROUP BY on the cluster equals pandas. The containers are stopped when idle.
+
+Plain English, report notes and checked findings (user's requests, 9-10 Dec 2026; built beside Stage 2):
+
+- **Plain-English rewording** (`orchestration/response/plain.py`). When the question has a plain-English
+  word (plain, simple, simply, easy, layman, non-technical, eli5, jargon, "in other words"; "explain" is
+  left out on purpose, it also means "explain this model"), the Tier 3 model (Phi-4 on Azure) only
+  rewords the finding. Every number in the reworded text must appear in the original, apart from 0, 1,
+  -1 and 100; otherwise the rule-written sentence stays. It checks numbers, not tone. A follow-up such
+  as "explain this simply" rewords the previous answer without a new query (`plain.follow_up`).
+- **Report notes.** Each report section has a rule-written "What this means" paragraph
+  (`orchestration/response/meanings.py`: quality, describe, outliers, correlation, distributions,
+  categorical). It states what the numbers show and never causes or advice. An optional summary
+  (`POST /sessions/{id}/report/summary`, button in the report) has the model reword the notes under the
+  same number check; the report works without it. One section's note is written per tool, by hand.
+- **Report routing.** "Generate / make / create / build / write / give me / show me a report on this
+  data" runs the full EDA report. "Report on revenue" still goes to the model.
+- **Checked model findings** (`derived_figures`, `numbers_supported` in
+  `orchestration/response/findings.py`; used by `graph._finding`). For a complete result of at most 20
+  rows with a label column and a number column, code works out the total, each group's share and the
+  gap between the first two groups, and sends them as `derived`; the model never does arithmetic. Every
+  number in its wording must be in the result, round to it, or be one of those figures, the question
+  or a row count; a misplaced thousands comma ("182,3811") fails. A failed finding is asked for once
+  more, then replaced by "The result has N rows; see the table. The model could not write a summary
+  (...)". Tests: `tests/test_finding_numbers.py`. Not checked: whether the words are true beyond the
+  numbers.
