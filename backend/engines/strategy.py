@@ -58,7 +58,10 @@ def _file_facts(dataset: dict | None) -> dict:
     record = registry.get(dataset["dataset_id"])
     if record is None or not Path(record["path"]).exists():
         return {}
-    return metadata.read(record["path"])
+    try:
+        return metadata.read(record["path"])
+    except (OSError, ValueError) as error:  # an S3 object that cannot be reached
+        raise ExecutionError(f"The file's details could not be read: {error}") from None
 
 
 def _over_budget(facts: dict) -> bool:
@@ -75,6 +78,21 @@ def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice
     engine, operation = _default(tool)
     facts = _file_facts(dataset)
     spark_operation = _spark_operation(tool)
+    if facts.get("location") == "s3":  # in the S3 store: only the cluster can read it
+        if spark_operation is None:
+            raise ExecutionError(
+                "This file is in the S3 store, which only the Spark cluster reads, and the cluster "
+                "runs only SQL questions. Use a local file for other analyses."
+            )
+        ready = spark_status.status()
+        if ready["state"] == "missing":
+            raise ExecutionError(f"This file needs the Spark cluster. {ready['reason']}")
+        return Choice(
+            SPARK,
+            spark_operation,
+            "the file is in the S3 store, which only the Spark cluster reads",
+            facts,
+        )
     if prefer == "spark":
         if spark_operation is None:
             return Choice(

@@ -99,6 +99,10 @@ def render_html(
         parts = [
             f'<h2>{_escape(section["title"])}<span class="badge {section["status"]}">{label}</span></h2>'
         ]
+        if section.get("meaning"):
+            parts.append(
+                f'<p class="meaning"><strong>What this means.</strong> {_escape(section["meaning"])}</p>'
+            )
         parts += [_table(table) for table in section["tables"]]
         for chart in section["charts"]:
             figures.append(

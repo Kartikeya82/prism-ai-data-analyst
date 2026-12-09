@@ -19,7 +19,7 @@ from backend.data.schema import DatasetSchema
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
 from orchestration.llm.provider import MissingApiKey, complete, provider_for
-from orchestration.response import echo, findings, views
+from orchestration.response import echo, findings, plain, views
 from orchestration.routing import route
 from orchestration.state import OrchestrationState
 from orchestration.tools.cleaning_tools import SPECS as CLEANING_SPECS
@@ -117,10 +117,13 @@ Which tool:
 Schema (JSON: table, row_count, columns as [name, type, null %]):
 """
 
-FINDING_PROMPT = """You write the Finding for Prism, a data analyst app: one plain sentence, at most 30 words, that
+FINDING_PROMPT = """You write the Finding for Prism, a data analyst app: one plain sentence that
 answers the user's question from the query result you are given.
-- Use only numbers that appear in the result. Copy them or round them and say "about". Do not
-  compute new totals, shares or differences.
+- Use only numbers that appear in the result or in "derived" (a total, each group's share in percent,
+  and the gap between the first two groups, already worked out). Copy them or round them and say
+  "about". Never compute a number yourself. For a question about a difference or a contribution or
+  share, use "derived".
+- At most 30 words; up to 45 when listing each group's share.
 - "rows" holds only the first "rows_sent" of the "row_count" rows. Never describe the rows you were given as the whole result, never state a period or a number of days or groups that is not in the data, and never say a chart or graph is shown.
 - Do not describe the method, the SQL or any checks; they are shown separately.
 - Plain text only: no markdown, lists or links.
@@ -417,8 +420,11 @@ def method_citation(query: str, ran: bool, source: dict, engine: str = "duckdb")
 
 
 def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
-    """The finding, and whether the model wrote it."""
+    """The finding, and whether the model wrote it. Its numbers are checked against the result (and
+    the figures worked out from it): wording with a number that is not there is asked for once more,
+    then withheld."""
     sent = results["rows"][:ROWS_TO_MODEL]
+    derived = findings.derived_figures(results["columns"], results["rows"], results["row_count"])
     payload = {
         "question": question,
         **method,
@@ -426,6 +432,7 @@ def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
         "rows": [[v[:CELL_LIMIT] if isinstance(v, str) else v for v in row] for row in sent],
         "rows_sent": len(sent),
         "row_count": results["row_count"],
+        **({"derived": derived} if derived else {}),
     }
     messages = [
         {"role": "system", "content": FINDING_PROMPT},
@@ -437,11 +444,31 @@ def _finding(question: str, method: dict, results: dict) -> tuple[str, bool]:
         FINDING_PROMPT,
         provider_for("reasoning"),
     )
+
+    def supported(text: str) -> bool:
+        return findings.numbers_supported(
+            text, results["columns"], sent, derived, question, [results["row_count"], len(sent)]
+        )
+
+    text, reason = "", "it sent nothing back"
     try:
         if key in FINDINGS:  # the same words about the same figures, from memory
             return FINDINGS[key], True
-        text = " ".join((complete(messages, [], "reasoning")["content"] or "").split())
-        reason = "it sent nothing back"
+        for attempt in range(2):
+            text = " ".join((complete(messages, [], "reasoning")["content"] or "").split())
+            if not text or supported(text):
+                break
+            reason = "it wrote a number that is not in the result"
+            messages = [
+                *messages,
+                {"role": "assistant", "content": text},
+                {
+                    "role": "user",
+                    "content": "That wording has a number that is not in the result or in derived. "
+                    "Write it again, copying numbers exactly.",
+                },
+            ]
+            text = ""
     except MissingApiKey as error:
         text, reason = "", str(error)
     except openai.RateLimitError:
@@ -506,6 +533,10 @@ def explain_node(state: OrchestrationState) -> dict:
         else findings.finding(tool, results["output"])
     ):
         finding, by_rule = written, True
+        if plain.asks_plain(state["question"]) and (
+            said := plain.reword(state["question"], written)
+        ):
+            finding, by_model, by_rule = said, True, False
     else:
         finding, by_model = _finding(state["question"], method, results)
     if ran:

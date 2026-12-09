@@ -62,3 +62,80 @@ services:
     volumes:
       - ./data/demo_orders.csv:/seed/demo_orders.csv:ro
       - ./scripts/seed_postgres.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+
+  # A small Spark cluster reading Parquet from the S3 store (Stage 2, Week 6). Needs about 4 GB of memory.
+  #   docker compose --profile spark up -d --build
+  # then set PRISM_SPARK_REMOTE=sc://localhost:15002 and the S3_ keys in .env, and upload a file with
+  #   python scripts/upload_to_s3.py path/to/file.parquet
+  # Everything listens on this computer only. the S3 store's keys come from .env and are never shown.
+  s3:
+    profiles: ["spark"]
+    # SeaweedFS, an S3-compatible store (MinIO's images are no longer published). Pinned by digest.
+    image: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    container_name: prism-s3
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        printf '{"identities":[{"name":"prism","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List"]}]}'
+        "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json &&
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -volume.max=20 -ip.bind=0.0.0.0
+    ports:
+      - "127.0.0.1:8333:8333"
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+    volumes:
+      - ./.prism/s3:/data
+
+  spark-master:
+    profiles: ["spark"]
+    build: ./spark
+    container_name: prism-spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host spark-master
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+
+  spark-worker:
+    profiles: ["spark"]
+    build: ./spark
+    container_name: prism-spark-worker
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077 --cores 2 --memory 1g
+    depends_on:
+      - spark-master
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+
+  # The door Prism uses: Spark Connect on port 15002, which runs queries on the cluster above and
+  # reads s3a:// paths from the S3 store.
+  spark-connect:
+    profiles: ["spark"]
+    build: ./spark
+    container_name: prism-spark-connect
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >
+        /opt/spark/bin/spark-submit
+        --class org.apache.spark.sql.connect.service.SparkConnectServer
+        --master spark://spark-master:7077
+        --driver-memory 1g --executor-memory 1g
+        --conf spark.sql.ansi.enabled=true
+        --conf spark.sql.ansi.doubleQuotedIdentifiers=true
+        --conf spark.sql.session.timeZone=UTC
+        --conf spark.sql.shuffle.partitions=8
+        --conf spark.hadoop.fs.s3a.endpoint=http://s3:8333
+        --conf spark.hadoop.fs.s3a.path.style.access=true
+        --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false
+        --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider
+        --conf spark.hadoop.fs.s3a.access.key=$$S3_ACCESS_KEY
+        --conf spark.hadoop.fs.s3a.secret.key=$$S3_SECRET_KEY
+        local:///opt/spark/jars/spark-connect_2.13-4.0.0.jar
+    depends_on:
+      - spark-master
+      - spark-worker
+      - s3
+    ports:
+      - "127.0.0.1:15002:15002"
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}

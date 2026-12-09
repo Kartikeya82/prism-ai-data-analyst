@@ -22,7 +22,11 @@ ROUTES = [
     (
         "run_full_eda",
         rf"(?:(?:please )?(?:perform|run|do|give me|show me) )?(?:a |an )?(?:full |complete )?"
-        rf"(?:eda|exploratory data analysis)(?: (?:on|of|for) {NOUN})?",
+        rf"(?:eda|exploratory data analysis)(?: (?:on|of|for) {NOUN})?"
+        # "generate a report", "make a full report on this data": the same report
+        rf"|(?:please )?(?:generate|make|create|produce|build|write|give me|show me|i want|i need)(?: me)? "
+        rf"(?:a |an )?(?:full |complete |detailed |data |eda |analysis )*report"
+        rf"(?: (?:on|of|for|about) (?:this |the |my )?(?:{NOUN[len('(?:this |the |my )?'):]}|this))?",
     ),
     (
         "describe_dataset",

@@ -6,6 +6,7 @@ All of it is fixed text and code. The model only picks the tool and words the fi
 import json
 
 from backend.data import origins
+from orchestration.response import meanings
 
 TESTS = {"shapiro": "Shapiro-Wilk", "dagostino": "D'Agostino-Pearson"}
 BADLY_FITTED = "not approximately normally distributed"
@@ -767,6 +768,7 @@ def sections(report: dict) -> list[dict]:
     result = [
         {
             "title": "Data quality",
+            "meaning": meanings.quality(report),
             "status": verdict(quality),
             "tables": [
                 _table(["check", "result"], facts),
@@ -776,12 +778,14 @@ def sections(report: dict) -> list[dict]:
         },
         {
             "title": "Descriptive statistics",
+            "meaning": meanings.describe(report),
             "status": verdict(report["describe"]),
             "tables": tables("describe_dataset", report["describe"]),
             "charts": [],
         },
         {
             "title": "Outliers",
+            "meaning": meanings.outliers(report),
             "status": verdict(report["outliers"]),
             "tables": tables("detect_outliers", report["outliers"]),
             "charts": [],
@@ -791,6 +795,7 @@ def sections(report: dict) -> list[dict]:
         result.append(
             {
                 "title": "Correlation",
+                "meaning": meanings.correlation(report),
                 "status": verdict(report["correlation"], group("heatmap")),
                 "tables": tables("compute_correlation_matrix", report["correlation"]),
                 "charts": drawn(group("heatmap")),
@@ -800,6 +805,7 @@ def sections(report: dict) -> list[dict]:
         result.append(
             {
                 "title": "Distributions",
+                "meaning": meanings.distributions(report),
                 "status": verdict(report["distributions"], group("histogram", "box")),
                 "tables": [
                     {**tables("analyse_distribution", item)[0], "title": item["column"]}
@@ -812,6 +818,7 @@ def sections(report: dict) -> list[dict]:
         result.append(
             {
                 "title": "Categorical columns",
+                "meaning": meanings.categorical(report),
                 "status": verdict(report["categorical"], group("bar")),
                 "tables": [
                     {**tables("analyse_categorical", item)[0], "title": item["column"]}

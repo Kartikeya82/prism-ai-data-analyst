@@ -103,3 +103,31 @@ Week 5 (Spark on data larger than memory):
   the question stays on DuckDB, which loads the file as before. Other tools still load the whole file
   as pandas (only model training samples), so a registered file larger than memory is for SQL
   questions. A manual run over 15 GB is still to do with `make_big_parquet.py`.
+
+Week 6 (classification on Spark, and the cluster):
+
+- `spark_classifier.py`: `train_classifier` can run on MLlib (logistic regression, random forest; no
+  XGBoost). Columns are chosen by the same rules as the pandas path, on a 20,000-row sample. 5-fold
+  stratified cross-validation, a stratified 80/20 held-out split, accuracy, confusion matrix,
+  per-class figures and macro one-vs-rest ROC AUC. The result has the pandas path's shape, so the
+  answer reads the same; predictors are the original columns, there is no row cap and no learning
+  curve. `spark_verifier.py` redoes the arithmetic with numpy and fits scikit-learn on the sample
+  with its own split: the two held-out accuracies must agree within 0.03 (a sanity check, not a
+  replay: different engine, smaller table). Spark is used for classifiers only when asked for or when
+  the file is over the memory budget. A 4,000-row test takes about 35 s, mostly session start.
+- The cluster (`docker compose --profile spark up -d --build`, about 4 GB): an S3-compatible store,
+  a Spark master, one worker (2 cores, 1 GB) and Spark Connect on 127.0.0.1:15002. **MinIO was
+  replaced by SeaweedFS** (the user chose this on 9 Dec 2026): MinIO's images are no longer
+  downloadable from Docker Hub or quay.io. The image is pinned by digest. Keys are `S3_ACCESS_KEY` and
+  `S3_SECRET_KEY` in `.env` (never printed); `PRISM_SPARK_REMOTE=sc://localhost:15002` switches the
+  Spark engine to the cluster, and answers say `spark-cluster`. Hadoop S3A and the AWS SDK jars are
+  added in `spark/Dockerfile`.
+- `scripts/upload_to_s3.py` uploads a Parquet file; `POST /datasets/register` accepts the returned
+  `s3://prism/<name>.parquet` address (only the footer is read; a small pointer file stands for the
+  object so the dataset is listed like any other). A file in the store is read only by the cluster:
+  other tools refuse it with a reason, and a local file is refused by the cluster, which cannot see
+  this computer.
+- **Limit found:** MLlib does not run through Spark Connect (the server rejected the pipeline), so the
+  cluster runs SQL only; classifiers run on local Spark. Stated in the code and here.
+- `tests/integration/test_spark_cluster.py` (`pytest -m integration`): uploads a file, registers it,
+  and a GROUP BY on the cluster equals pandas. The containers are stopped when idle.

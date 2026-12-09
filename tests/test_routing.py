@@ -136,3 +136,25 @@ def test_a_scatter_plot_request_goes_to_the_correlation_tool_with_its_scatter():
     assert route("scatter plot of units sold vs revenue", schema) == want
     assert route("show me a scatter plot of units_sold against revenue", schema) == want
     assert route("scatter plot of revenue vs region", schema) is None  # not two numbers
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "generate a report",
+        "Generate a report for this",
+        "make a full report on this data",
+        "create a detailed report of the dataset",
+        "give me a report",
+        "show me a report about my file",
+    ],
+)
+def test_a_request_for_a_report_runs_the_full_eda(question):
+    assert route(question, SCHEMA) == ("run_full_eda", {})
+
+
+@pytest.mark.parametrize(
+    "question", ["generate a report on revenue", "write a report on revenue by region", "report"]
+)
+def test_a_report_about_something_specific_is_left_to_the_model(question):
+    assert route(question, SCHEMA) is None

@@ -4,6 +4,7 @@ Only figures that are in the output are stated. No claim of significance and no 
 """
 
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 import pandas as pd
 
@@ -396,3 +397,110 @@ def sql_finding(
         )
         return f"{columns[0]}: {shown}."
     return None
+
+
+SHARE_NAMES = re.compile(r"pct|percent|share|contribution|ratio|rate", re.IGNORECASE)
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+SCALES = (1, 1e3, 1e6, 1e9)
+LABEL_LIMIT = 40
+
+
+def derived_figures(columns: list[str], rows: list[list], row_count: int) -> dict | None:
+    """Figures a person asking "what is each one's share" or "what is the difference" is after, worked
+    out here so the model never does arithmetic: the total of a measure, each group's share of it,
+    and the gap between the first two groups. Only for a complete result of one label column and
+    numbers (at most 20 rows), when the measure is not already a share or a rate."""
+    if not rows or row_count != len(rows) or len(rows) > 20 or len(columns) < 2:
+        return None
+    if not all(isinstance(r[0], str) for r in rows):
+        return None
+    measure = next(
+        (
+            i
+            for i in range(1, len(columns))
+            if not SHARE_NAMES.search(columns[i])
+            and all(isinstance(r[i], (int, float)) and not isinstance(r[i], bool) for r in rows)
+        ),
+        None,
+    )
+    if measure is None:
+        return None
+    values = [float(r[measure]) for r in rows]
+    total = sum(values)
+    found: dict = {"measure": columns[measure], "total": round(total, 2)}
+    if total > 0 and all(v >= 0 for v in values):
+        found["share_percent"] = {
+            r[0][:LABEL_LIMIT]: round(100 * v / total, 2) for r, v in zip(rows, values)
+        }
+    if len(rows) >= 2 and values[1] != 0:
+        first, second = rows[0][0][:LABEL_LIMIT], rows[1][0][:LABEL_LIMIT]
+        found["gap"] = {
+            "between": [first, second],
+            "amount": round(values[0] - values[1], 2),
+            "percent_of_second": round(100 * (values[0] - values[1]) / abs(values[1]), 2),
+        }
+    return found
+
+
+def _allowed(
+    columns: list[str], rows: list[list], derived: dict | None, extra: list[float]
+) -> list[float]:
+    values = list(extra)
+    for row in rows:
+        for cell in row:
+            if isinstance(cell, (int, float)) and not isinstance(cell, bool):
+                values.append(float(cell))
+            elif isinstance(cell, str):  # a label such as "2024-03" or "Q1"
+                values += [
+                    float(n.replace(",", ""))
+                    for n in NUMBER.findall(cell)
+                    if n.replace(",", "").replace(".", "", 1).isdigit()
+                ]
+    if derived:
+        values.append(derived["total"])
+        values += list(derived.get("share_percent", {}).values())
+        if "gap" in derived:
+            values += [derived["gap"]["amount"], derived["gap"]["percent_of_second"]]
+    return values
+
+
+def numbers_supported(
+    text: str,
+    columns: list[str],
+    rows: list[list],
+    derived: dict | None,
+    question: str,
+    counts: list[int],
+) -> bool:
+    """Every number in the wording is one the result states (or rounds to it), or one the derived
+    figures give, or one the question or the row counts give; a thousands comma in the wrong place
+    ("182,3811") is a misprint and fails."""
+    allowed = _allowed(columns, rows, derived, [float(n) for n in counts])
+    asked = [
+        float(n.replace(",", ""))
+        for n in NUMBER.findall(question)
+        if n.replace(",", "").replace(".", "", 1).isdigit()
+    ]
+    for token in NUMBER.findall(text):
+        token = token.rstrip(",.")
+        if not token:
+            continue
+        if not GROUPED.fullmatch(token):
+            return False
+        value = float(token.replace(",", ""))
+        places = len(token.split(".")[1]) if "." in token else 0
+        if value in asked or any(
+            _rounds_to(x / scale, value, places) for scale in SCALES for x in allowed
+        ):
+            continue
+        return False
+    return True
+
+
+def _rounds_to(x: float, value: float, places: int) -> bool:
+    """`x` written to `places` decimals (rounded half up) is `value`."""
+    step = Decimal(1).scaleb(-places)
+    return Decimal(repr(x)).quantize(step, rounding=ROUND_HALF_UP) == Decimal(repr(value)).quantize(
+        step
+    )

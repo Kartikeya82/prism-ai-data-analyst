@@ -27,6 +27,7 @@ statistical methods are chosen by rules.
 - **Databases:** questions on a SQLite table, or on a random 500-row sample of a PostgreSQL table.
 - **Combine:** each sheet of a workbook is a table; tables are joined or stacked after you see what
   would happen and approve it.
+- **Big files:** tick "Run on Spark" to answer SQL questions and train classifiers on a Parquet file with Spark, or let Prism choose it when the file would not fit in memory. Every answer says which engine ran and why, and queries Spark could answer differently from DuckDB are refused rather than translated. Parquet files too large to upload can be registered by path (`POST /datasets/register`). Needs `pip install -r requirements-spark.txt` and a 64-bit Java 17; an optional Docker cluster (`docker compose --profile spark up -d --build`) answers SQL from an S3-compatible store.
 - **Live data:** watched folders, API polling, and a Kafka to Spark to Delta stream.
 - **Keep the record:** every answer is an MLflow run and downloads as one offline HTML file.
 - **Say no:** cause and what-if questions are refused, and an answer that leaves out a

@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend.data import origins, registry
-from backend.data.register import parquet_schema
+from backend.data.register import parquet_schema, s3_schema
 from backend.data.schema import (
     SUFFIXES,
     detect_schema,
@@ -120,14 +120,26 @@ class RegisterRequest(BaseModel):
 @router.post("/register", status_code=201)
 def register(request: RegisterRequest):
     """A Parquet file too large to upload, used where it is (nothing is copied or loaded)."""
-    path = Path(request.path)
-    try:
-        schema = parquet_schema(path)
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from error
     dataset_id = uuid4().hex
-    registry.add(dataset_id, path.name, path, schema)
-    return {"dataset_id": dataset_id, "name": path.name, "schema": schema}
+    if request.path.startswith(("s3://", "s3a://")):
+        # An object in the S3 store: a small pointer file stands for it, so the dataset is listed like any other.
+        try:
+            schema = s3_schema(request.path)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        path = sqlite.STORE / "uploads" / f"{dataset_id}.s3"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(request.path.replace("s3a://", "s3://"), encoding="utf-8")
+        name = request.path.rsplit("/", 1)[-1]
+    else:
+        path = Path(request.path)
+        try:
+            schema = parquet_schema(path)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        name = path.name
+    registry.add(dataset_id, name, path, schema)
+    return {"dataset_id": dataset_id, "name": name, "schema": schema}
 
 
 @router.get("")

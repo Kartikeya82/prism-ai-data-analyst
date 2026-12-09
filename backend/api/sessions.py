@@ -16,7 +16,7 @@ from backend.execution.sandbox import ExecutionError
 from orchestration import graph
 from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
-from orchestration.response import views, why
+from orchestration.response import plain, views, why
 from orchestration.routing import time_series
 from orchestration.suggest import examples, graph_question, suggest
 from orchestration.tools import cleaning_tools, combine_tools, transform_tools
@@ -95,6 +95,10 @@ def message(session_id: str, request: MessageRequest):
     names = [c["name"] for c in schema["columns"]]
     if last and why.asks_why(request.message, names):
         return {**why.explain(last), "answer_id": uuid4().hex}
+    if last and plain.asks_follow_up(request.message):
+        # "explain this simply": the last answer again, reworded; nothing is run again.
+        reworded = plain.follow_up(request.message, last)
+        return {**reworded, "answer_id": uuid4().hex}
     if said := refusal(request.message, names):
         return JSONResponse({"detail": said, "declined": True}, status_code=422)
     over_time = time_series(request.message, schema)

@@ -50,6 +50,13 @@ def _check() -> dict:
             "state": "missing",
             "reason": f"PySpark is not installed (run: {INSTALL_PYSPARK}). Prism stays on DuckDB.",
         }
+    if os.environ.get("PRISM_SPARK_REMOTE"):  # the cluster has its own Java; this side is a client
+        if importlib.util.find_spec("grpc") is None:
+            return {
+                "state": "missing",
+                "reason": f"The Spark Connect client needs grpcio (run: {INSTALL_PYSPARK}).",
+            }
+        return {"state": "off", "reason": None, "java": None, "java_version": 17}
     java, problem = _java()
     if java is None:
         return {

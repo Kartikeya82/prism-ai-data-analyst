@@ -68,7 +68,7 @@ export function AnswerView({ answer, onApply }: { answer: Answer; onApply?: (pla
         </a>
       )}
 
-      {answer.sections && <ReportView sections={answer.sections} scope={`report-${answer.question.length}`} />}
+      {answer.sections && <ReportView sections={answer.sections} scope={`report-${answer.question.length}`} reportUrl={answer.report_url} />}
 
       {answer.charts && answer.charts.length > 0 && (
         <Suspense fallback={<p className="mt-5 text-sm text-muted">Drawing the charts…</p>}>
