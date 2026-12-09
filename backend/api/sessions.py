@@ -95,7 +95,7 @@ def message(session_id: str, request: MessageRequest):
     if last and why.asks_why(request.message, names):
         return {**why.explain(last), "answer_id": uuid4().hex}
     if said := refusal(request.message, names):
-        raise HTTPException(422, said)
+        return JSONResponse({"detail": said, "declined": True}, status_code=422)
     over_time = time_series(request.message, schema)
     if isinstance(over_time, str):
         raise HTTPException(422, over_time)
@@ -105,10 +105,13 @@ def message(session_id: str, request: MessageRequest):
         and origins.sample_note(source.get("dataset_id", ""))
         and graph.series_options(request.message).get("how") != "mean"
     ):
-        raise HTTPException(
-            422,
-            "Adding up rows over time needs the whole table, and this is a random sample of it. "
-            "Export the table as CSV and load it, or ask for the average.",
+        return JSONResponse(
+            {
+                "detail": "Adding up rows over time needs the whole table, and this is a random sample of it. "
+                "Export the table as CSV and load it, or ask for the average.",
+                "declined": True,
+            },
+            status_code=422,
         )
     answer_id = uuid4().hex
     try:

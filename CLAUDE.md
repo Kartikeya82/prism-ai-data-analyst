@@ -157,6 +157,13 @@ Forecasting uses Holt-Winters and ARIMA, not Prophet (it fails on Windows; user'
 Database tests need `PRISM_TEST_PG_DSN` (`docker compose --profile pg up -d postgres`).
 The repository stays private (see `docs/phase5-decisions.md`).
 
+Plan v4 (`Implementation Plan v3 Scale and Delivery.pdf`, user's instruction 9 Dec 2026; called v4 here because its own
+text says "v4" and "Plan v3" above means the Extended Features plan) now governs the remaining work: Stage 0 release, Stage 1
+engine interface and memory-aware ML, Stage 2 Spark backend, Stage 3 speed and benchmarks, Stage 4 packaging, Stage 5 refresh.
+Approve one stage at a time. Stage 4's hosted app would hold other people's data (breaks "data stays local"): ask first; the user
+said on 9 Dec 2026 it is future work. Stage 0 approved 9 Dec 2026: refusal heading reworded ("Outside what this data can show"
+for deliberate refusals), history scanned for secrets (clean), `v1.0.0` tag.
+
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 
 Provisional until designed: the session and message

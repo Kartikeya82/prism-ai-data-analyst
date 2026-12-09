@@ -2,7 +2,7 @@ import { request } from './api'
 import type { Answer } from './components/AnswerView'
 import type { Dataset } from './components/FileUpload'
 
-export type Turn = { question: string; finding?: string; error?: string; suggestion?: string; answer?: Answer }
+export type Turn = { question: string; finding?: string; error?: string; suggestion?: string; declined?: boolean; answer?: Answer }
 export type Chat = { id: string; dataset: Dataset; turns: Turn[]; updated: number }
 export type Summary = { id: string; updated: number; title: string; source: string; questions: number }
 

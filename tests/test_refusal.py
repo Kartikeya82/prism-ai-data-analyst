@@ -51,4 +51,5 @@ def test_a_column_name_is_not_a_request():
 def test_the_api_refuses_without_calling_a_model(model, session):
     reply = ask(session, "why did revenue drop?")
     assert reply.status_code == 422 and "not its causes" in reply.json()["detail"]
+    assert reply.json()["declined"] is True  # the browser gives a refusal its own heading
     assert model.calls == []
