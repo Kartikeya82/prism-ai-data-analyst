@@ -103,12 +103,21 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
           <>
             Your question, the column names and up to 20 rows of the result go to the model provider set in .env.{' '}
             {sparkState && sparkState.state !== 'missing' && (
-              <label className="inline-flex cursor-pointer items-center gap-1 font-semibold">
-                <input type="checkbox" checked={spark} onChange={(event) => setSpark(event.target.checked)} />
-                Run on Spark{busy && spark && sparkState.state === 'off' ? ' (starting Spark, about 20 s)' : ''}
-              </label>
+              <span className="mt-2 block">
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-ink">
+                  <input type="checkbox" checked={spark} onChange={(event) => setSpark(event.target.checked)} />
+                  Run on Spark
+                </label>
+                <span className="block">
+                  {busy && spark && sparkState.state === 'off' ? 'Starting Spark, about 20 s. ' : ''}Parquet files only, so that Spark and DuckDB read the same types.
+                </span>
+              </span>
             )}
-            {sparkState?.state === 'missing' && <span title={sparkState.reason ?? ''}> Spark is not available here.</span>}
+            {sparkState?.state === 'missing' && (
+              <span className="mt-2 block" title={sparkState.reason ?? ''}>
+                Spark is not available here.
+              </span>
+            )}
           </>
         ) : (
           'Load a file first.'
