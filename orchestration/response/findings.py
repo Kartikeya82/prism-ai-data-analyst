@@ -3,6 +3,8 @@
 Only figures that are in the output are stated. No claim of significance and no cause is given.
 """
 
+import re
+
 import pandas as pd
 
 
@@ -94,7 +96,8 @@ def _issues_text(issues: dict) -> str:
     text = sum(1 for c in columns if c["suggested_type"])
     return (
         f"{issues['row_count']:,} rows: {issues['duplicate_rows']:,} duplicate rows, "
-        f"{gaps} columns with missing values, {text} text columns that are really numbers or dates."
+        f"{gaps} {'column' if gaps == 1 else 'columns'} with missing values, "
+        f"{text} text {'column' if text == 1 else 'columns'} that {'is' if text == 1 else 'are'} really numbers or dates."
     )
 
 
@@ -280,8 +283,48 @@ def finding(tool: str, output: dict) -> str | None:
     return writer(output) if writer else None
 
 
+CHART_WORDS = re.compile(r"\b(graph|chart|plot|histogram|scatter\w*|pie|donut|visuali[sz]\w*)\b")
+
+
+def chart_note(question: str, drawn: list[str]) -> str | None:
+    """When a chart was asked for: say so if Prism drew a different kind or none at all, so the
+    words of the answer never promise a picture that is not there."""
+    asked = question.lower()
+    if not CHART_WORDS.search(asked):
+        return None
+    if re.search(r"\b(pie|donut)\b", asked) and drawn:
+        return "Prism draws bars, not pie charts."
+    if not drawn:
+        return (
+            "No chart was drawn for this result: Prism charts a number over dates, a number "
+            "by label, or two numbers."
+        )
+    return None
+
+
 def _plain(value) -> str:
     return str(value).replace("T00:00:00.000", "")
+
+
+def _long_groups(columns: list[str], rows: list[list]) -> str | None:
+    """Dates, a label and a number: the span of dates, and the highest and lowest value with its
+    date and label."""
+    dates = [row[0] for row in rows]
+    values = [row[2] for row in rows]
+    if not all(isinstance(d, str) and isinstance(row[1], str) for d, row in zip(dates, rows)):
+        return None
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values):
+        return None
+    when = pd.to_datetime(pd.Series(dates), errors="coerce", format="ISO8601")
+    if when.isna().any():
+        return None
+    high, low = values.index(max(values)), values.index(min(values))
+    return (
+        f"{columns[2]} by {columns[0]} and {columns[1]}: {len(rows):,} rows from "
+        f"{_plain(dates[when.idxmin()])} to {_plain(dates[when.idxmax()])}. "
+        f"Highest {_number(values[high])} for {rows[high][1]} on {_plain(dates[high])}, "
+        f"lowest {_number(values[low])} for {rows[low][1]} on {_plain(dates[low])}."
+    )
 
 
 def _long_series(
@@ -290,8 +333,10 @@ def _long_series(
     """Dates or labels with one number each, more rows than the model is shown. Written from all the
     rows: highest and lowest, and the span of dates. Nothing is computed that the rows do not hold.
     """
-    if len(columns) != 2 or len(rows) != row_count or len(rows) <= shown_to_model:
+    if len(columns) not in (2, 3) or len(rows) != row_count or len(rows) <= shown_to_model:
         return None
+    if len(columns) == 3:
+        return _long_groups(columns, rows)
     keys = [row[0] for row in rows]
     values = [row[1] for row in rows]
     if not all(isinstance(k, str) for k in keys) or len(set(keys)) != len(keys):

@@ -107,3 +107,32 @@ def test_written_findings_state_only_what_the_output_has():
     assert sentence == "a and b: Spearman r = 0.912 over 49,500 rows."
     assert not {"significant", "causes", "because"} & set(sentence.lower().split())
     assert findings.finding("run_sql_query", {}) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "any missing values?",
+        "are there missing values in the data",
+        "show duplicates",
+        "do we have duplicate rows",
+        "check for null values",
+    ],
+)
+def test_missing_and_duplicate_questions_go_to_the_data_quality_check(question):
+    assert route(question, {"columns": [], "row_count": 1})[0] == "detect_issues"
+
+
+def test_a_scatter_plot_request_goes_to_the_correlation_tool_with_its_scatter():
+    schema = {
+        "columns": [
+            {"name": "units_sold", "type": "numeric"},
+            {"name": "revenue", "type": "numeric"},
+            {"name": "region", "type": "categorical"},
+        ],
+        "row_count": 5,
+    }
+    want = ("compute_correlation", {"x": "units_sold", "y": "revenue"})
+    assert route("scatter plot of units sold vs revenue", schema) == want
+    assert route("show me a scatter plot of units_sold against revenue", schema) == want
+    assert route("scatter plot of revenue vs region", schema) is None  # not two numbers

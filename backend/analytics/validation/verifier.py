@@ -403,15 +403,19 @@ def _check_heatmap(frame, data, layout) -> list[tuple]:
 
 def _check_line(frame, data, layout) -> list[tuple]:
     x, y = _title(layout, "xaxis"), _title(layout, "yaxis")
-    kept = frame[[x, y]].dropna().sort_values(x, kind="stable")
-    drawn = data[0]
+    by = _title(layout, "legend") if "legend" in layout else None
+    kept = frame[[x, y] + ([by] if by else [])].dropna().sort_values(x, kind="stable")
     timed = bool((kept[x].dt.normalize() != kept[x]).any())
-    labels = list(kept[x].dt.strftime("%Y-%m-%d %H:%M:%S" if timed else "%Y-%m-%d"))
-    return [
-        ("line.points", len(drawn["x"]), len(kept)),
-        ("line.dates", list(drawn["x"]) == labels, True),
-        _close("line.values", drawn["y"], kept[y].astype(float)),
-    ]
+    pattern = "%Y-%m-%d %H:%M:%S" if timed else "%Y-%m-%d"
+    checks = [("line.points", sum(len(trace["x"]) for trace in data), len(kept))]
+    for trace in data:
+        part = kept if by is None else kept[kept[by].astype(str) == html.unescape(trace["name"])]
+        suffix = "" if by is None else f".{html.unescape(trace['name'])}"
+        checks += [
+            (f"line.dates{suffix}", list(trace["x"]) == list(part[x].dt.strftime(pattern)), True),
+            _close(f"line.values{suffix}", trace["y"], part[y].astype(float)),
+        ]
+    return checks
 
 
 def _check_bar(frame, data, layout) -> list[tuple]:
@@ -897,7 +901,10 @@ def verify_logistic(frame: pd.DataFrame, output: dict) -> dict:
     predicted = (probabilities >= 0.5).astype(int)
     for item, b in zip(output["coefficients"], fit.params):
         checks.append((f"{item['name']}.coef", item["coef"], float(b), 1e-4))
-        checks.append((f"{item['name']}.odds_ratio", item["odds_ratio"], float(np.exp(b)), 1e-3))
+        ratio = float(np.exp(b))  # exp(coef): the tolerance on it is relative, as it is on the coef
+        checks.append(
+            (f"{item['name']}.odds_ratio", item["odds_ratio"], ratio, 1e-3 * max(1.0, ratio))
+        )
     table = pd.crosstab(pd.Series(y, name="a"), pd.Series(predicted, name="b")).reindex(
         index=[0, 1], columns=[0, 1], fill_value=0
     )

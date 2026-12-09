@@ -232,19 +232,33 @@ def date_labels(dates: pd.Series) -> list[str]:
     return list(dates.dt.strftime("%Y-%m-%d %H:%M:%S" if timed else "%Y-%m-%d"))
 
 
-def plot_line(frame: pd.DataFrame, x: str, y: str) -> dict:
-    """One line: the numbers of `y` in the order of the dates in `x`."""
-    ordered = frame[[x, y]].dropna().sort_values(x, kind="stable")
+def plot_line(frame: pd.DataFrame, x: str, y: str, by: str | None = None) -> dict:
+    """One line: the numbers of `y` in the order of the dates in `x`; with `by`, one line for each
+    value of that column."""
+    ordered = frame[[x, y] + ([by] if by else [])].dropna().sort_values(x, kind="stable")
+    groups = (
+        [(None, ordered)]
+        if by is None
+        else [
+            (name, ordered[ordered[by].astype(str) == name])
+            for name in sorted(set(ordered[by].astype(str)))
+        ]
+    )
     data = [
         {
             "type": "scatter",
             "mode": "lines",
-            "x": date_labels(ordered[x]),
-            "y": [float(value) for value in ordered[y]],
+            **({} if name is None else {"name": text(name)}),
+            "x": date_labels(part[x]),
+            "y": [float(value) for value in part[y]],
             "hovertemplate": "%{x}<br>%{y:,}<extra></extra>",
         }
+        for name, part in groups
     ]
-    return _chart("line", f"{y} over {x}", data, x, y)
+    chart = _chart("line", f"{y} over {x}" + (f" by {by}" if by else ""), data, x, y)
+    if by:
+        chart["figure"]["layout"]["legend"] = {"title": {"text": text(by)}}
+    return chart
 
 
 def plot_contingency(frame: pd.DataFrame, a: str, b: str) -> dict:

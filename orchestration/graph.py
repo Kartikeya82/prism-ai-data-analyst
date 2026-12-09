@@ -506,6 +506,17 @@ def explain_node(state: OrchestrationState) -> dict:
         )
         if note:
             finding, cited = f"{finding} {note[0]}", f"{cited} {note[1]}"
+    drawn = (
+        []
+        if not ran or tool == "run_full_eda"
+        else (
+            selector.sql_charts(results["columns"], results["rows"], results["row_count"])
+            if sql
+            else results["output"].get("charts", [])
+        )
+    )
+    if ran and (said := findings.chart_note(state["question"], [c["kind"] for c in drawn])):
+        finding = f"{finding} {said}"
     if ran and (sample := origins.sample_note(source.get("dataset_id", ""))):
         finding = f"{finding} {sample}"
     table = {k: results[k] for k in ("columns", "rows", "row_count")} if ran else None
@@ -548,15 +559,7 @@ def explain_node(state: OrchestrationState) -> dict:
             "sections": report,
             "cleaning": cleaning,
             "plan_id": None,
-            "charts": [
-                {key: chart[key] for key in ("kind", "title", "figure")}
-                for chart in (
-                    selector.sql_charts(results["columns"], results["rows"], results["row_count"])
-                    if ran and sql
-                    else results.get("output", {}).get("charts", [])
-                )
-                if not report
-            ],
+            "charts": [{key: chart[key] for key in ("kind", "title", "figure")} for chart in drawn],
         }
     }
 

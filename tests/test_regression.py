@@ -178,3 +178,26 @@ def test_logistic_through_the_api(store):
     assert body["tool"] == "run_regression" and body["validation"] == "pass"
     assert "in-sample" in body["method_citation"] or "same rows" in body["method_citation"]
     assert "sm.Logit" in body["code"]
+
+
+def test_logistic_on_columns_of_very_different_size_still_passes_its_check():
+    import numpy as np
+    import pandas as pd
+
+    from backend.analytics.stats import regression as reg
+    from backend.analytics.validation import verifier
+
+    rng = np.random.default_rng(3)
+    n = 3000
+    units = rng.integers(1, 40, n).astype(float)
+    price = rng.uniform(5, 100, n)
+    frame = pd.DataFrame(
+        {
+            "units": units,
+            "price": price,
+            "revenue": units * price * rng.uniform(0.8, 1.0, n),  # nearly collinear, ~1000x larger
+            "returned": rng.random(n) < 1 / (1 + np.exp(-(-2 + 0.0003 * units * price))),
+        }
+    )
+    out, *_ = reg.logistic_regression(frame, "returned", None, frozenset())
+    assert verifier.verify_logistic(frame, out)["status"] == "pass"

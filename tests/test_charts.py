@@ -138,3 +138,42 @@ def test_a_long_series_is_worded_by_rule_from_every_row():
     assert sql_finding(["date", "total"], rows, 99, 20) is None  # rows are not the whole result
     by = sql_finding(["region", "n"], [[f"r{i}", i] for i in range(25)], 25, 20)
     assert "highest r24 at 24, lowest r0 at 0" in by
+
+
+def test_dates_a_label_and_a_number_draw_one_line_per_label():
+    from backend.analytics.charts.selector import sql_charts
+    from orchestration.response.findings import sql_finding
+
+    rows = [
+        [f"2025-{m:02d}-01T00:00:00.000", r, float(m * (2 if r == "West" else 1))]
+        for m in range(1, 13)
+        for r in ("West", "East")
+    ]
+    made = sql_charts(["month", "region", "total"], rows, len(rows))
+    assert [c["kind"] for c in made] == ["line"] and len(made[0]["figure"]["data"]) == 2
+    assert made[0]["validation"]["status"] == "pass"
+    said = sql_finding(["month", "region", "total"], rows, len(rows), 20)
+    assert (
+        "24 rows from 2025-01-01 to 2025-12-01" in said
+        and "Highest 24 for West on 2025-12-01" in said
+    )
+    repeated = rows + [rows[0]]
+    assert sql_charts(["month", "region", "total"], repeated, len(repeated)) == []
+
+
+def test_two_numbers_draw_a_scatter_when_there_are_enough_rows():
+    from backend.analytics.charts.selector import sql_charts
+
+    rows = [[float(i), float(i * i)] for i in range(30)]
+    made = sql_charts(["units", "revenue"], rows, 30)
+    assert [c["kind"] for c in made] == ["scatter"] and made[0]["validation"]["status"] == "pass"
+    assert sql_charts(["units", "revenue"], rows[:5], 5) == []
+
+
+def test_the_answer_says_when_the_chart_is_not_what_was_asked_for():
+    from orchestration.response.findings import chart_note
+
+    assert chart_note("pie chart of sales", ["bar"]) == "Prism draws bars, not pie charts."
+    assert "No chart was drawn" in chart_note("plot the rows", [])
+    assert chart_note("plot the rows", ["line"]) is None
+    assert chart_note("total revenue", []) is None

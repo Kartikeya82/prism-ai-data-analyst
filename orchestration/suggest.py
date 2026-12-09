@@ -53,7 +53,7 @@ def candidates(schema: dict) -> list[str]:
 
 
 GRAPH_WORDS = re.compile(r"\b(graph|chart|plot|visuali[sz]e|visuali[sz]ation)\b")
-AMOUNT_WORDS = ("revenue", "sales", "amount", "total", "price", "profit", "cost")
+AMOUNT_WORDS = ("revenue", "sales", "amount", "profit", "total", "cost", "price")  # in this order
 
 
 def graph_suggestion(question: str, schema: dict) -> str | None:
@@ -65,11 +65,25 @@ def graph_suggestion(question: str, schema: dict) -> str | None:
     numeric = [c["name"] for c in columns if c["type"] == "numeric"]
     if not numeric:
         return None
-    amount = next((n for n in numeric if any(w in n.lower() for w in AMOUNT_WORDS)), numeric[0])
+    amount = next(
+        (n for word in AMOUNT_WORDS for n in numeric if word in n.lower()),
+        numeric[0],
+    )
     by = next((c["name"] for c in columns if c["type"] == "datetime"), None) or next(
         (c["name"] for c in columns if c["type"] == "categorical"), None
     )
     return f"show total {amount} by {by}" if by else None
+
+
+def examples(schema: dict) -> str:
+    """Two or three questions that would work on this file."""
+    numeric = [c["name"] for c in schema["columns"] if c["type"] == "numeric"]
+    by = graph_suggestion("graph", schema)
+    made = [f"“{by}”"] if by else []
+    if numeric:
+        made.append(f"“find outliers in {numeric[0]}”")
+    made.append("“run a full eda”")
+    return ", ".join(made)
 
 
 def graph_question(question: str, schema: dict) -> str | None:

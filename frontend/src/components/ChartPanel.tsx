@@ -34,6 +34,14 @@ function styled({ kind, figure }: Chart) {
       trace.marker = { size: 6, opacity: 0.8, symbol: shapes[i % shapes.length], color: shades[i % shades.length] }
     })
   }
+  // Several lines: one hue, so they differ by shade and by dash as well.
+  if (kind === 'line' && data.length > 1) {
+    const shades = ['series-1', 'series-4', 'series-2', 'series-3'].map(colour)
+    const dashes = ['solid', 'dash', 'dot', 'dashdot']
+    data.forEach((trace, i) => {
+      trace.line = { color: shades[i % shades.length], dash: dashes[Math.floor(i / shades.length) % dashes.length], width: 2 }
+    })
+  }
   // A gap-coloured outline keeps neighbouring bars apart.
   for (const trace of data) if (trace.type === 'bar') trace.marker = { ...(trace.marker as object), line: { color: colour('card'), width: 2 } }
   const own = structuredClone(figure.layout) as { xaxis?: object; yaxis?: object }

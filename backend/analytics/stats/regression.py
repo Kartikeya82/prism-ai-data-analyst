@@ -124,18 +124,25 @@ def logistic_regression(
         )
     if n <= p + 1:
         raise ValueError(f"{n} rows are too few for {p} predictors.")
+    # Fitted on standardised columns, then converted back: the maximum-likelihood coefficients are
+    # the same, but columns of very different size (units, prices, totals) no longer stop the
+    # solver short of them.
+    values = X.to_numpy(dtype=float)
+    centre, spread = values.mean(axis=0), values.std(axis=0)
+    spread[spread == 0] = 1.0
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         try:
             model = LogisticRegression(C=np.inf, tol=1e-10, max_iter=10000, random_state=SEED).fit(
-                X.to_numpy(), y
+                (values - centre) / spread, y
             )
         except Warning:
             raise ValueError(
                 "The fit did not converge. Scale the numeric columns first, then ask again."
             ) from None
-    coef = np.concatenate([model.intercept_, model.coef_[0]])
-    probabilities = model.predict_proba(X.to_numpy())[:, 1]
+    slopes = model.coef_[0] / spread
+    coef = np.concatenate([model.intercept_ - (slopes * centre).sum(), slopes])
+    probabilities = model.predict_proba((values - centre) / spread)[:, 1]
     predicted = (probabilities >= 0.5).astype(int)
     if (predicted == y).all() and np.abs(coef).max() > PERFECT_COEF:
         raise ValueError(

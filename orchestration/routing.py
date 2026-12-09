@@ -13,7 +13,11 @@ ROUTES = [
         "detect_issues",
         rf"(?:(?:check|show|find|detect) )?(?:me )?(?:the )?data (?:quality|issues|problems)"
         rf"(?: issues)?(?: (?:in|of|for) {NOUN})?"
-        rf"|(?:check|scan) {NOUN} for (?:issues|problems|errors)",
+        rf"|(?:check|scan) {NOUN} for (?:issues|problems|errors)"
+        rf"|(?:(?:are|is) there |do (?:we |i |you )?have |show |find |check for |any )(?:any )?"
+        rf"(?:missing|null|blank|empty) (?:values|data|cells|entries)(?: in {NOUN})?"
+        rf"|(?:(?:are|is) there |do (?:we |i |you )?have |show |find |check for |any )(?:any )?duplicate(?:d)?(?: rows| records|s)?"
+        rf"(?: in {NOUN})?",
     ),
     (
         "run_full_eda",
@@ -47,6 +51,10 @@ ONE_COLUMN = [
     ),
 ]
 TWO_COLUMNS = r"(?:show |what is )?(?:the )?correlation (?:between|of) (.+?) and (.+)"
+SCATTER = (
+    r"(?:(?:show|make|draw|create|generate|plot)(?: me)? )?(?:a |an )?scatter ?(?:plot|chart|graph)? "
+    r"(?:of|for) (.+?) (?:vs\.?|versus|against|and) (.+)"
+)
 
 
 def _column(text: str, schema: dict, kinds: tuple) -> str | None:
@@ -296,7 +304,7 @@ def route(question: str, schema: dict) -> tuple[str, dict] | None:
                     column if tool != "detect_outliers" else [column]
                 )
             }
-    if match := re.fullmatch(TWO_COLUMNS, text):
+    if match := re.fullmatch(TWO_COLUMNS, text) or re.fullmatch(SCATTER, text):
         x, y = (_column(match[i], schema, ("numeric",)) for i in (1, 2))
         if x and y and x != y:
             return "compute_correlation", {"x": x, "y": y}

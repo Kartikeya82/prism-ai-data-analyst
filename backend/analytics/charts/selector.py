@@ -32,6 +32,26 @@ def charts_for(tool: str, frame: pd.DataFrame, output: dict) -> list[dict]:
 
 MAX_LINE_POINTS = 5000
 MAX_BARS = 30
+MAX_LINES = 8
+MIN_SCATTER = 10
+
+
+def _lines_by_group(frame: pd.DataFrame, when: str, group: str, value: str) -> dict | None:
+    """Dates, a label and a number: one line for each label, if there are few and each date appears
+    once for each label."""
+    if not frame[group].map(lambda v: isinstance(v, str)).all():
+        return None
+    if not frame[when].map(lambda v: isinstance(v, str)).all():
+        return None
+    if not frame[value].map(_is_number).all():
+        return None
+    dates = pd.to_datetime(frame[when], errors="coerce", format="ISO8601")
+    if dates.isna().any() or frame[group].nunique() > MAX_LINES or len(frame) > MAX_LINE_POINTS:
+        return None
+    frame[when] = dates
+    if frame.duplicated([when, group]).any():
+        return None
+    return charts.plot_line(frame, when, value, by=group)
 
 
 def _is_number(value) -> bool:
@@ -46,9 +66,16 @@ def sql_charts(columns: list[str], rows: list[list], row_count: int) -> list[dic
         return []
     frame = pd.DataFrame(rows, columns=columns)
     x = columns[0]
+    if len(columns) == 3 and (grouped := _lines_by_group(frame, *columns)):
+        return [{**grouped, "validation": verifier.verify_chart(frame, grouped)}]
     y = next((c for c in columns[1:] if frame[c].map(_is_number).all()), None)
     if y is None:
         return []
+    if _is_number(rows[0][0]) and frame[x].map(_is_number).all() and columns[1] == y:
+        if len(frame) < MIN_SCATTER:
+            return []
+        scatter = charts.plot_scatter(frame, x, y)
+        return [{**scatter, "validation": verifier.verify_chart(frame, scatter)}]
     texts = frame[x].map(lambda value: isinstance(value, str)).all()
     when = pd.to_datetime(frame[x], errors="coerce", format="ISO8601") if texts else None
     if when is not None and when.notna().all() and when.is_unique:

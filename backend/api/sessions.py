@@ -18,7 +18,7 @@ from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
 from orchestration.response import views, why
 from orchestration.routing import time_series
-from orchestration.suggest import graph_question, suggest
+from orchestration.suggest import examples, graph_question, suggest
 from orchestration.tools import cleaning_tools, combine_tools, transform_tools
 from orchestration.tracking import mlflow_logger
 
@@ -134,7 +134,9 @@ def message(session_id: str, request: MessageRequest):
                 {"detail": f"{said} Did you mean the question below?", "suggestion": nearest},
                 status_code=422,
             )
-        raise HTTPException(422, f"{said} Try naming the columns to use.") from None
+        raise HTTPException(
+            422, f"{said} Try naming the columns to use, for example {examples(schema)}."
+        ) from None
     except MissingApiKey as error:
         raise HTTPException(503, str(error)) from None
     # Provider messages are not passed on: some repeat part of the key.
