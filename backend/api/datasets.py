@@ -5,10 +5,12 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from backend.data import origins, registry
+from backend.data.register import parquet_schema
 from backend.data.schema import (
     SUFFIXES,
     detect_schema,
@@ -109,6 +111,23 @@ async def upload(request: Request):
             target.unlink(missing_ok=True)
             raise
     return {"dataset_id": dataset_id, "name": name, "schema": schema}
+
+
+class RegisterRequest(BaseModel):
+    path: str
+
+
+@router.post("/register", status_code=201)
+def register(request: RegisterRequest):
+    """A Parquet file too large to upload, used where it is (nothing is copied or loaded)."""
+    path = Path(request.path)
+    try:
+        schema = parquet_schema(path)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    dataset_id = uuid4().hex
+    registry.add(dataset_id, path.name, path, schema)
+    return {"dataset_id": dataset_id, "name": path.name, "schema": schema}
 
 
 @router.get("")

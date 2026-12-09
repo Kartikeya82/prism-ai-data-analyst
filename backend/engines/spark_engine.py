@@ -12,7 +12,7 @@ from pathlib import Path
 
 from backend.data import registry
 from backend.data.duckdb_runner import check_select
-from backend.engines import spark_status
+from backend.engines import metadata, spark_status, sql_subset
 from backend.engines.base import ExecutionEngine
 from backend.execution.sandbox import ExecutionError
 
@@ -81,6 +81,13 @@ class SparkEngine(ExecutionEngine):
     def execute_sql(self, query: str, dataset: dict) -> dict:
         check_select(query)
         path = _path(dataset)
+        try:
+            sql_subset.check(query, metadata.read(path)["nullable"])
+        except sql_subset.Unsupported as error:
+            raise ExecutionError(
+                f"Spark cannot run this query with the same result as DuckDB: {error}. "
+                "Untick Run on Spark, or rephrase."
+            ) from None
         spark = _spark()
         group = f"prism-{threading.get_ident()}"
         spark.sparkContext.setJobGroup(group, query[:100], interruptOnCancel=True)

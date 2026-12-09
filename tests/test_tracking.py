@@ -73,6 +73,7 @@ def test_a_run_has_parameters_metrics_tags_and_a_plot(store, monkeypatch):
         "dataset_id": "abc123",
         "query": "show the correlation matrix",
         "llm_tier": "none",
+        "engine": "pandas",
     }
     assert run.data.metrics["row_count"] == 100
     assert run.data.metrics["null_pct"] == 5.0  # 10 gaps in 200 cells

@@ -76,3 +76,30 @@ Week 4 (Spark locally):
   machine broke the launch. Starting takes about 17 s on first use.
 - Still to come: the SQL subset check and equivalence suite (Week 5), larger-than-memory proof and
   register-by-path (Week 5), MLlib classification and the cluster (Week 6).
+
+Week 5 (Spark on data larger than memory):
+
+- `sql_subset.py` decides which queries Spark may run. DuckDB parses the query
+  (`json_serialize_sql`); Spark runs only one SELECT on `data` (self-joins allowed) with WHERE, GROUP
+  BY, HAVING, ORDER BY, LIMIT, DISTINCT, CASE, CAST, comparisons, AND/OR/NOT, IS NULL, BETWEEN, IN,
+  LIKE, arithmetic, `||`, and count, sum, avg, min, max, abs, round, lower, upper, coalesce, length,
+  row_number, rank, dense_rank, lag, lead. Anything else (WITH, UNION, subqueries, TRY_CAST, other
+  functions, OFFSET, QUALIFY) is refused with the first unsupported feature named. No query is
+  translated, and a refused query is never silently run on the other engine.
+- Null ordering: DuckDB and Spark sort nulls differently for ascending order (descending agrees). An
+  ascending ORDER BY needs NULLS FIRST or NULLS LAST when the column may hold nulls; Parquet
+  statistics say which columns do (a column without statistics counts as nullable).
+- `tests/test_spark_equivalence.py`: 28 queries give the same answer on Spark and DuckDB (same columns
+  and row count, rows in order when the query orders them, numbers to 1e-9 relative, null = null), and
+  10 queries are refused. Spark and DuckDB can differ on a float NaN (not null) in a Parquet file; real
+  nulls agree, and that is what the fixtures use.
+- `POST /datasets/register` registers a Parquet file where it is: the schema (types, row count, null
+  counts) comes from the file footer, nothing is copied or loaded. Parquet only, absolute path to a
+  `.parquet` file. `scripts/make_big_parquet.py` writes a large file of made-up orders.
+- Proof (`tests/test_spark_large.py`): a 303 MB Parquet file (70 million rows, over 2 GB as a table)
+  registered by path in under 5 s, then a GROUP BY answered by Spark with a 512 MB heap in 12 s
+  including session start, equal to DuckDB's figures on the same file.
+- A file over the memory budget is sent to Spark for SQL questions when Spark is ready. When it is not,
+  the question stays on DuckDB, which loads the file as before. Other tools still load the whole file
+  as pandas (only model training samples), so a registered file larger than memory is for SQL
+  questions. A manual run over 15 GB is still to do with `make_big_parquet.py`.
