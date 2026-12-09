@@ -25,6 +25,21 @@ class DuckDBEngine(ExecutionEngine):
             # Same text as before, so the answer shows the same message.
             raise ExecutionError(str(error)) from None
 
+    def execute_sql_on_disk(self, query: str, dataset: dict) -> dict:
+        """SQL on a Parquet file too big to load: read from disk, not recounted."""
+        from backend.analytics.ml import memory
+        from backend.data import registry
+        from backend.execution import sandbox
+        from orchestration.tools.sql_tool import query_parquet_on_disk
+
+        record = registry.get(dataset["dataset_id"])
+        try:
+            return sandbox.run(query_parquet_on_disk, query, record["path"], memory.budget())[
+                "result"
+            ]
+        except duckdb.Error as error:
+            raise ExecutionError(str(error)) from None
+
     def transform(self, dataset: dict, operations: dict) -> dict:
         raise ExecutionError("Data preparation runs on the pandas engine.")
 

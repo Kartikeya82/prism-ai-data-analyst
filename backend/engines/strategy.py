@@ -5,7 +5,10 @@ the person asked for it, or the pandas load of a Parquet file would not fit the 
 Spark is ready. A choice that cannot be honoured says so; nothing switches engines silently.
 """
 
-from dataclasses import dataclass, field
+import copy
+from collections import OrderedDict
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from backend.analytics.ml import memory
 from backend.engines import metadata, spark_status
@@ -25,6 +28,7 @@ class Choice:
     operation: str
     reason: str
     facts: dict = field(default_factory=dict)
+    on_disk: bool = False  # DuckDB reads the Parquet file where it is, without loading it
 
     @property
     def label(self) -> str:
@@ -104,6 +108,17 @@ def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice
         if ready["state"] == "missing":
             raise ExecutionError(f"Spark was asked for, but it cannot run here. {ready['reason']}")
         return Choice(SPARK, spark_operation, "you asked for Spark", facts)
+    if operation == "execute_sql" and _over_budget(facts):
+        # DuckDB reads a Parquet file straight from disk, one column at a time, so a file bigger
+        # than memory is no problem for SQL; on one computer it is several times faster than Spark.
+        return Choice(
+            engine,
+            operation,
+            "DuckDB reads this Parquet file straight from disk, so it does not need to fit in "
+            "memory. Tick Run on Spark to use Spark instead",
+            facts,
+            on_disk=True,
+        )
     if spark_operation and _over_budget(facts) and spark_status.available():
         need = memory.estimate(facts["rows"], len(facts["columns"])) / 2**20
         return Choice(
@@ -116,12 +131,46 @@ def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice
     return Choice(engine, operation, "the default engine for this kind of question", facts)
 
 
+RESULTS: OrderedDict = OrderedDict()  # (file, query, engine) -> the rows it gave
+RESULTS_KEPT = 32
+
+
+def _remembered_key(arguments: dict, dataset: dict, choice: Choice) -> tuple | None:
+    """What identifies a SQL answer: the same file as it is on disk now, the same query, the same
+    engine. None when it must be run again (a database table can change; so can random())."""
+    from backend.data import registry
+
+    record = registry.get(dataset["dataset_id"]) if dataset and "dataset_id" in dataset else None
+    query = arguments["query"]
+    if record is None or "random" in query.lower() or "now()" in query.lower():
+        return None
+    try:
+        stat = Path(record["path"]).stat()
+    except OSError:
+        return None
+    return (record["path"], stat.st_size, stat.st_mtime_ns, " ".join(query.split()), choice.label)
+
+
 def run(tool: str, arguments: dict, dataset: dict, prefer: str = "auto") -> tuple[dict, Choice]:
     choice = pick(tool, dataset, prefer)
     engine = choice.engine
     try:
         if choice.operation == "execute_sql":
-            return engine.execute_sql(arguments["query"], dataset), choice
+            key = _remembered_key(arguments, dataset, choice)
+            if key in RESULTS:
+                RESULTS.move_to_end(key)
+                again = replace(
+                    choice,
+                    reason=f"{choice.reason}. Same query on the same unchanged file as earlier: the result was kept",
+                )
+                return copy.deepcopy(RESULTS[key]), again
+            read = engine.execute_sql_on_disk if choice.on_disk else engine.execute_sql
+            output = read(arguments["query"], dataset)
+            if key is not None:
+                RESULTS[key] = copy.deepcopy(output)
+                if len(RESULTS) > RESULTS_KEPT:
+                    RESULTS.popitem(last=False)
+            return output, choice
         return getattr(engine, choice.operation)(dataset, {**arguments, "tool": tool}), choice
     except Exception as error:
         error.choice = choice  # so that a failure still says which engine tried

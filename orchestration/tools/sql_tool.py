@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
+import duckdb
 import pandas as pd
 
 from backend.data import registry
@@ -50,6 +51,30 @@ def query_file(query: str, path: str) -> SqlQueryOutput:
     check_select(query)
     # Read by Prism's own reader, so the query sees exactly what the schema describes.
     return _run(query, typed_table(Path(path)))
+
+
+def _quoted(text: str) -> str:
+    return text.replace("'", "''")
+
+
+def query_parquet_on_disk(query: str, path: str, memory_bytes: int) -> SqlQueryOutput:
+    """For a Parquet file too big to load: DuckDB reads only the columns and row groups the query
+    needs, straight from disk, and spills to disk past the memory limit. The pandas recount is not
+    done (it would need the whole file in memory), so the answer is not recounted."""
+    check_select(query)
+    scratch = Path(path).parent / ".prism-duckdb-tmp"
+    connection = duckdb.connect()
+    try:
+        connection.execute(f"SET memory_limit='{max(memory_bytes, 512 * 2**20) // 2**20}MB'")
+        # These statements cannot take parameters; both paths come from the registry, not the person.
+        connection.execute(f"SET temp_directory = '{_quoted(scratch.as_posix())}'")
+        connection.execute(
+            f"CREATE VIEW data AS SELECT * FROM read_parquet('{_quoted(Path(path).as_posix())}')"
+        )
+        result = connection.execute(query).df()
+    finally:
+        connection.close()
+    return {**_output(result), "recount": None}
 
 
 def query_table(query: str, database: str, table: str) -> SqlQueryOutput:

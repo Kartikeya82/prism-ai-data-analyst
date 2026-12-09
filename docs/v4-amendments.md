@@ -166,3 +166,25 @@ and the existing `PRISM_SPARK_MEMORY`: with 8 cores, 6 GB and a 20-minute limit 
 (including session start); DuckDB streaming the same file took 16 s. So DuckDB is the faster engine for a
 file like this when it fits one machine's disk reads; Spark's value here is that it answers within a
 fixed small heap and scales out on the cluster.
+
+Faster big-file SQL (user's choice, 10 Dec 2026, "options 1 and 4", after the 15 GB run showed DuckDB
+answering in 16 s against Spark's 53-77 s with 8 cores):
+
+- **DuckDB answers SQL on a Parquet file that would not fit in memory** (`execute_sql_on_disk`,
+  `orchestration/tools/sql_tool.py:query_parquet_on_disk`). It reads only the columns and row groups the
+  query needs, straight from disk, with a memory limit and spill folder. The pandas recount is not done
+  (it would need the whole file), so the answer is "not recounted" and says so. Spark is used when the
+  person ticks Run on Spark, when the file is in the S3 store, and for classifiers; every answer still
+  names the engine and the reason. This reverses the Stage 2 rule that sent such files to Spark
+  automatically. Why Spark at all: one computer needs no cluster, so Spark's value is data that does
+  not fit one machine or that already lives in a cluster or object store, and MLlib.
+- **A SQL result is kept** (`strategy.RESULTS`, 32 entries, in memory): the same query, on the same file
+  (size and modified time unchanged), on the same engine returns the kept rows; the reason says so.
+  Never kept: queries with `random` or `now()`, database tables, failures. 0.1 s on the 15 GB file.
+- Each answer shows how long it took, below the finding (`seconds`, kept in saved chats).
+- Share and gap figures are not worked out for averages, medians, minimums, maximums or prices (they do
+  not add up); a bar chart with one row per group is titled by the column, not "sum of".
+- **Open a big Parquet file** (card under "Connect a database"): registers by path and opens it. A
+  Parquet preview checks only its first row group against the size limit.
+- Local Spark limits are `.env` settings: `PRISM_SPARK_CORES`, `PRISM_SPARK_MEMORY`,
+  `PRISM_SPARK_SECONDS`; `.env` is loaded before they are read.

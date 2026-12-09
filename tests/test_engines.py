@@ -138,3 +138,34 @@ def test_the_answer_to_a_failed_query_names_the_engine_that_tried(monkeypatch):
     got = graph.execute_node(state)["execution_results"]
     assert got["engine"] == {"name": "spark-local", "reason": "the file is big"}
     assert "Spark (local)" in graph.method_citation("x", False, {}, got["engine"]["name"])
+
+
+def test_the_same_query_on_an_unchanged_file_is_not_run_twice(tmp_path, monkeypatch):
+    from backend.data import registry
+
+    path = tmp_path / "a.csv"
+    path.write_text("x\n1\n2\n")
+    monkeypatch.setattr(registry, "get", lambda _id: {"path": str(path)})
+    runs = []
+
+    class Counts:
+        label = "duckdb"
+
+        def execute_sql(self, query, dataset):
+            runs.append(query)
+            return {"rows": [[len(runs)]]}
+
+    choice = strategy.Choice(Counts(), "execute_sql", "test")
+    monkeypatch.setattr(strategy, "pick", lambda *a: choice)
+    ask = {"query": "SELECT  COUNT(*)  FROM data"}
+    first, _ = strategy.run("run_sql_query", ask, {"dataset_id": "x"})
+    again, said = strategy.run(
+        "run_sql_query", {"query": "SELECT COUNT(*) FROM data"}, {"dataset_id": "x"}
+    )
+    assert again == first and len(runs) == 1 and "kept" in said.reason  # spacing does not matter
+    path.write_text("x\n1\n2\n3\n")  # the file changed: run again
+    changed, _ = strategy.run("run_sql_query", ask, {"dataset_id": "x"})
+    assert len(runs) == 2 and changed != first
+    strategy.run("run_sql_query", {"query": "SELECT random()"}, {"dataset_id": "x"})
+    strategy.run("run_sql_query", {"query": "SELECT random()"}, {"dataset_id": "x"})
+    assert len(runs) == 4  # never kept

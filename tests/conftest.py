@@ -1,5 +1,6 @@
 import pytest
 
+from backend.engines import strategy
 from orchestration import graph
 from orchestration.tracking import mlflow_logger
 
@@ -14,3 +15,4 @@ def no_tracking(monkeypatch):
 def fresh_plan_cache():
     graph.PLANS.clear()
     graph.FINDINGS.clear()
+    strategy.RESULTS.clear()

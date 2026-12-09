@@ -211,7 +211,9 @@ def plot_bar(frame: pd.DataFrame, x: str, y: str | None = None, agg: str = "sum"
         for name in sorted(set(keys))
     ]
     totals.sort(key=lambda item: (-item[1], item[0]))
-    label = "Count" if y is None else f"{agg} of {y}"
+    # One row for each group is already its figure (an average, say): nothing is added up.
+    alone = y is not None and len(set(keys)) == len(keys)
+    label = "Count" if y is None else y if alone else f"{agg} of {y}"
     data = [
         {
             "type": "bar",

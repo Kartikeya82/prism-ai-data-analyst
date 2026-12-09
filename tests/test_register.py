@@ -52,14 +52,18 @@ def test_a_text_file_named_parquet_is_refused(tmp_path):
     assert client.post("/datasets/register", json={"path": str(fake)}).status_code == 422
 
 
-def test_a_file_too_big_for_pandas_goes_to_spark_with_the_reason(parquet, monkeypatch):
+def test_sql_on_a_file_too_big_for_pandas_stays_on_duckdb_unless_spark_is_asked_for(
+    parquet, monkeypatch
+):
     from backend.data import registry
 
     monkeypatch.setattr(registry, "get", lambda _id: {"path": str(parquet)})
     monkeypatch.setattr(strategy.memory, "budget", lambda: 10)  # bytes: everything is too big
     monkeypatch.setattr(spark_status, "available", lambda: True)
     choice = strategy.pick("run_sql_query", {"dataset_id": "x"})
-    assert choice.label == "spark-local" and "more than the" in choice.reason
+    assert choice.label == "duckdb" and "straight from disk" in choice.reason
+    asked = strategy.pick("run_sql_query", {"dataset_id": "x"}, "spark")
+    assert asked.label == "spark-local" and asked.reason == "you asked for Spark"
     assert (
         strategy.pick("describe_dataset", {"dataset_id": "x"}).label == "pandas"
     )  # Spark lacks it

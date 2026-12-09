@@ -425,7 +425,8 @@ def _check_bar(frame, data, layout) -> list[tuple]:
     if label == "Count":
         totals = keys.value_counts()
     else:
-        agg, y = label.split(" of ", 1)
+        # "sum of y", or just "y" when each group has one row and nothing was added up
+        agg, y = label.split(" of ", 1) if " of " in label else ("sum", label)
         totals = grouped[y].astype(float).groupby(keys).agg(agg)
     names = [html.unescape(name) for name in data[0]["x"]]
     best = sorted(totals, reverse=True)[: len(names)]

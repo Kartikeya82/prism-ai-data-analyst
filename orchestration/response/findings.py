@@ -400,6 +400,8 @@ def sql_finding(
 
 
 SHARE_NAMES = re.compile(r"pct|percent|share|contribution|ratio|rate", re.IGNORECASE)
+# Measures that do not add up across groups, so a total or a share of them means nothing.
+NOT_ADDITIVE = re.compile(r"avg|average|mean|median|min|max|std|var|price|score", re.IGNORECASE)
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 SCALES = (1, 1e3, 1e6, 1e9)
@@ -420,6 +422,7 @@ def derived_figures(columns: list[str], rows: list[list], row_count: int) -> dic
             i
             for i in range(1, len(columns))
             if not SHARE_NAMES.search(columns[i])
+            and not NOT_ADDITIVE.search(columns[i])
             and all(isinstance(r[i], (int, float)) and not isinstance(r[i], bool) for r in rows)
         ),
         None,

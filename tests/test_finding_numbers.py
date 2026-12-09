@@ -40,6 +40,11 @@ def test_derived_is_empty_when_it_should_not_apply(rows, columns, count):
     assert findings.derived_figures(columns, rows, count) is None
 
 
+@pytest.mark.parametrize("name", ["avg_amount", "mean_price", "median_revenue", "max_qty"])
+def test_derived_gives_no_total_or_shares_for_a_measure_that_does_not_add_up(name):
+    assert findings.derived_figures(["region", name], [["a", 500.0], ["b", 501.0]], 2) is None
+
+
 def test_derived_skips_shares_with_negative_values():
     got = derived([["a", 10.0], ["b", -4.0]])
     assert "share_percent" not in got and got["gap"]["amount"] == 14.0
