@@ -23,15 +23,39 @@ Needs a real cluster to test against (none is available today), so it is blocked
 2. **Browse the cluster's tables.** List catalogs, schemas and tables (Hive, Delta, Unity Catalog) and
    open one without typing paths; read the schema from the catalog, not by opening files. Done when: a
    table is opened from the list and a question about it is answered.
-3. **More than one storage kind.** S3 with its own endpoint and keys per connection, plus HDFS, Azure and
-   Google storage if a cluster needs them. Done when: each kind has one passing query on a real cluster.
-4. **More than SQL.** Charts and checks on cluster results (rows are capped at 1,000), then distributed
-   model training if MLlib can run through Spark Connect (it could not on the demo cluster).
+3. **More than one storage kind.** Where a company's data lives: S3 with its own endpoint and keys per
+   connection (only one set is supported today), Azure storage, Google Cloud Storage, HDFS (Hadoop on
+   their own servers), and table formats such as Delta and Iceberg, where the data is a named table and
+   not a file path. Each needs its own connection settings. Done when: each kind has one passing query on
+   a real cluster.
+4. **More than SQL.** Prism's other tools (correlations, tests, regression, classifiers, clustering,
+   forecasts, cleaning, the report) do not run on a cluster. First step, cheap: run the heavy SQL on the
+   cluster, bring back a sample or summary table, and run Prism's own analysis on that locally, as is
+   already done for model training. Later and harder: run the analysis on the cluster (MLlib did not work
+   through Spark Connect on the demo cluster). Done when: a question that needs a test or a chart works on
+   a cluster table and says it used a sample.
 5. **A test run on a real cluster**, with times written down next to the one-machine figures.
 
-Open question: the user's rule "data stays local" (CLAUDE.md) means a cluster in another place is a change
-to that rule and needs a decision first. Also check whether Databricks, which has its own connection
-library, can be reached by plain Spark Connect before promising it.
+### Getting a cluster to test against (research, 10 Dec 2026; searched, not tried)
+
+- Google Cloud's managed Spark service: its serverless runtime supports Spark Connect and has a client
+  package. <https://docs.cloud.google.com/managed-spark/docs/guides/spark-connect-client?hl=en>
+- AWS EMR Serverless: Spark Connect from release 7.13 (announced 9 June 2026).
+  <https://aws.amazon.com/about-aws/whats-new/2026/05/amazon-emr-serverless-spark-connect>
+- Databricks Free Edition: free but serverless only, with daily quotas and for non-commercial use.
+  <https://docs.databricks.com/aws/en/getting-started/free-edition> Whether it accepts plain Spark Connect
+  from outside is not confirmed; check before choosing it.
+- Free credits and prices for the Google and AWS services were not found; look them up before signing up.
+- Or Spark 4 in standalone mode on a few computers on one network (free, more setup).
+
+### The "data stays local" rule
+
+An enterprise's data is on its own servers or cloud, so "stays local" cannot hold for that audience.
+Proposed wording, for the user to decide: **data never leaves the customer's own environment**, with Prism
+installed inside it and run by the customer. A hosted service run by us would break it. Unchanged either
+way: read-only database connections, rule-based statistics, every number checked and every method shown,
+no model-written code, no keys committed. The one place data still leaves is the model provider (column
+names and up to 20 rows per question), which is why item 3 of section 2 matters.
 
 ## 2. A version a company can run (Stage 4 of Plan v4)
 
