@@ -11,12 +11,15 @@ import threading
 import time
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from backend.data import registry
 from backend.data.duckdb_runner import check_select
 from backend.engines import metadata, spark_status, sql_subset
 from backend.engines.base import ExecutionEngine
 from backend.execution.sandbox import ExecutionError
 
+load_dotenv()  # the limits below are read once, so .env must already be loaded
 MAX_ROWS = 1000
 SECONDS = int(os.environ.get("PRISM_SPARK_SECONDS", "60"))
 

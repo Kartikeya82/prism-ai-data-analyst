@@ -119,6 +119,10 @@ def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice
 def run(tool: str, arguments: dict, dataset: dict, prefer: str = "auto") -> tuple[dict, Choice]:
     choice = pick(tool, dataset, prefer)
     engine = choice.engine
-    if choice.operation == "execute_sql":
-        return engine.execute_sql(arguments["query"], dataset), choice
-    return getattr(engine, choice.operation)(dataset, {**arguments, "tool": tool}), choice
+    try:
+        if choice.operation == "execute_sql":
+            return engine.execute_sql(arguments["query"], dataset), choice
+        return getattr(engine, choice.operation)(dataset, {**arguments, "tool": tool}), choice
+    except Exception as error:
+        error.choice = choice  # so that a failure still says which engine tried
+        raise

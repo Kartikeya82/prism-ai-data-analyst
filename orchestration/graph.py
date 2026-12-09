@@ -362,7 +362,9 @@ def execute_node(state: OrchestrationState) -> dict:
         )
     except (UnsafeQuery, ExecutionError) as error:
         message = re.sub(r"^\w+(Error|Exception): ", "", str(error))
-        return {"execution_results": {"error": message}}
+        tried = getattr(error, "choice", None)
+        engine = {"engine": {"name": tried.label, "reason": tried.reason}} if tried else {}
+        return {"execution_results": {"error": message, **engine}}
     engine = {"name": choice.label, "reason": choice.reason}
     if plan["tool"] == "run_sql_query":
         return {"execution_results": {**output, "engine": engine}}

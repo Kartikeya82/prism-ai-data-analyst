@@ -107,3 +107,34 @@ def test_asking_for_spark_without_it_refuses_with_the_reason(monkeypatch):
 def test_asking_for_spark_on_a_tool_it_lacks_keeps_the_default_and_says_so():
     choice = strategy.pick("describe_dataset", SOURCE, prefer="spark")
     assert choice.label == "pandas" and "Spark does not run" in choice.reason
+
+
+def test_a_failed_run_still_says_which_engine_tried(monkeypatch):
+    class Breaks:
+        label = "spark-local"
+
+        def execute_sql(self, query, dataset):
+            raise ExecutionError("Spark stopped the query after 60 seconds.")
+
+    choice = strategy.Choice(Breaks(), "execute_sql", "the file is big")
+    monkeypatch.setattr(strategy, "pick", lambda *a: choice)
+    with pytest.raises(ExecutionError) as caught:
+        strategy.run("run_sql_query", {"query": "SELECT 1"}, {}, "auto")
+    assert caught.value.choice is choice
+
+
+def test_the_answer_to_a_failed_query_names_the_engine_that_tried(monkeypatch):
+    class Slow:
+        label = "spark-local"
+
+    error = ExecutionError("Spark stopped the query after 60 seconds.")
+    error.choice = strategy.Choice(Slow(), "execute_sql", "the file is big")
+
+    def fails(*args):
+        raise error
+
+    monkeypatch.setattr(graph.strategy, "run", fails)
+    state = {"current_plan": {"tool": "run_sql_query", "arguments": {"query": "x"}}, "source": {}}
+    got = graph.execute_node(state)["execution_results"]
+    assert got["engine"] == {"name": "spark-local", "reason": "the file is big"}
+    assert "Spark (local)" in graph.method_citation("x", False, {}, got["engine"]["name"])
