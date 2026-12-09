@@ -13,6 +13,7 @@ import pandas as pd
 
 from backend.analytics.charts import forecast_charts
 from backend.analytics.charts.plotly_charts import Chart
+from backend.analytics.ml import sampling
 from backend.analytics.timeseries import checks, forecast
 from backend.analytics.timeseries.series import FREQUENCIES, label, prepare_series
 from backend.analytics.validation import timeseries_verifier as verifier
@@ -22,6 +23,7 @@ from orchestration.tools.eda_tools import (
     _TEXT,
     SourceInput,
     ValidationResult,
+    _kinds,
     _load,
     _locate,
     _spec,
@@ -135,7 +137,8 @@ class TrendOutput(SeriesOutput):
 
 
 def _run(function, args: SeriesInput, *extra) -> dict:
-    return sandbox.run(function, _locate(args), dict(args), *extra, timeout=180)["result"]
+    given = {**args, "_kinds": _kinds(args)}  # the stored column types, for a file too big to load
+    return sandbox.run(function, _locate(args), given, *extra, timeout=180)["result"]
 
 
 def detect_time_series(args: SeriesInput) -> SeriesOutput:
@@ -165,7 +168,7 @@ def test_trend(args: SeriesInput) -> TrendOutput:
 
 def _read(source: dict, args: dict) -> tuple[pd.Series, dict, dict]:
     """The series, what was done to make it, and the check of that."""
-    frame = _load(source)
+    frame, loaded = sampling.recent(source, args, args.get("_kinds"), _load)
     date_col = args.get("date_col")
     if not date_col:
         dates = [name for name in frame.columns if column_type(frame[name]) == "datetime"]
@@ -177,6 +180,8 @@ def _read(source: dict, args: dict) -> tuple[pd.Series, dict, dict]:
     series, info = prepare_series(
         frame, date_col, args["value_col"], args.get("frequency"), args.get("how", "sum")
     )
+    if loaded["loaded"] == "recent":
+        info["loaded"] = loaded  # the most recent rows only: said in the answer
     return series, info, verifier.verify_series(frame, info, series)
 
 

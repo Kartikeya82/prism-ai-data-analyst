@@ -298,6 +298,12 @@ def _locate(args: SourceInput) -> dict:
     return {"path": record["path"]}
 
 
+def _kinds(args: dict) -> dict[str, str] | None:
+    """The type stored for each column of the dataset when it was loaded (None for a database table)."""
+    record = registry.get(args["dataset_id"]) if "dataset_id" in args else None
+    return {c["name"]: c["type"] for c in record["schema"]["columns"]} if record else None
+
+
 def _load(source: dict) -> pd.DataFrame:
     if "database" in source:
         return typed(read_sqlite_table(source["database"], source["table"])[0])

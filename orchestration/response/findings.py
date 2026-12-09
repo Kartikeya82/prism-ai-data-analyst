@@ -147,7 +147,27 @@ def _ml(output: dict) -> str:
     else:
         score = f"CV accuracy {top['cv_mean']:.1%} (std {top['cv_std']:.1%}); on held-out rows accuracy {ev['accuracy']:.1%}, ROC AUC {ev['roc_auc']:.2f}"
     warn = " It is no better than guessing." if output["no_better_than_baseline"] else ""
-    return f"{kind.capitalize()} of {output['target']}: {best} did best, {score} (n={output['n_used']:,}).{warn}"
+    return (
+        f"{kind.capitalize()} of {output['target']}: {best} did best, {score} "
+        f"(n={output['n_used']:,}).{warn}{training_note(output)}"
+    )
+
+
+def training_note(output: dict) -> str:
+    """What the figures rest on when the table was sampled, and the learning curve label. The
+    wording never says a sample is enough: the label is about this model on these columns."""
+    found, curve = output.get("memory"), output.get("learning_curve")
+    text = ""
+    if found and found["loaded"] == "sample":
+        text += (
+            f" Trained on a stratified sample of {found['sample_size']:,} of {found['original_rows']:,} "
+            "rows in the file, drawn because the whole file would not fit in the memory allowed."
+        )
+    if curve and curve["points"]:
+        text += f" Learning curve: {curve['label']}."
+    elif curve and found and found["loaded"] == "sample":
+        text += f" Learning curve: {curve['label']} ({curve['reason']})"
+    return text
 
 
 def _explain(output: dict) -> str:
@@ -240,6 +260,8 @@ def _forecast(output: dict) -> str:
             f"{_number(last['upper'])})"
         )
     text += f", from {info['n_periods']} {info['frequency']}s of data."
+    if loaded := info.get("loaded"):
+        text += f" Only the {loaded['rows_read']:,} most recent of {loaded['original_rows']:,} rows were read."
     return " ".join([text, *output["warnings"]])
 
 

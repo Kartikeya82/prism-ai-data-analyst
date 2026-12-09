@@ -163,6 +163,9 @@ engine interface and memory-aware ML, Stage 2 Spark backend, Stage 3 speed and b
 Approve one stage at a time. Stage 4's hosted app would hold other people's data (breaks "data stays local"): ask first; the user
 said on 9 Dec 2026 it is future work. Stage 0 approved 9 Dec 2026: refusal heading reworded ("Outside what this data can show"
 for deliberate refusals), history scanned for secrets (clean), `v1.0.0` tag (already existed, on d1e384c; the user chose to keep it and tag main as `v1.0.1`).
+Stage 1 (approved 9 Dec 2026) is built: the engine interface (`backend/engines/`) and memory-aware ML (stratified
+sampling by DuckDB when the memory estimate is over `PRISM_ML_MEMORY_SHARE` of free memory, learning curves, most
+recent rows for forecasts); decisions in `docs/v4-amendments.md`. Stages 2-5 are not approved.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

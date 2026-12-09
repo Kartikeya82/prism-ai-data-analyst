@@ -191,10 +191,12 @@ def typed_table(path: Path) -> pd.DataFrame:
     return typed(read_table(path))
 
 
-def typed(frame: pd.DataFrame) -> pd.DataFrame:
-    """Converts every column to its detected type, in place."""
+def typed(frame: pd.DataFrame, kinds: dict[str, str] | None = None) -> pd.DataFrame:
+    """Converts every column to its detected type, in place. `kinds` gives the type of a column
+    that is already known (a sample of a file is typed as the whole file was)."""
     for name in frame.columns:
-        column, kind = frame[name], column_type(frame[name])
+        column = frame[name]
+        kind = kinds[name] if kinds and name in kinds else column_type(column)
         if kind == "numeric":
             frame[name] = pd.to_numeric(column)
         elif kind == "datetime" and not types.is_datetime64_any_dtype(column):

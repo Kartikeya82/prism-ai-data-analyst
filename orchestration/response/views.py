@@ -353,6 +353,17 @@ def _ml_tables(output: dict) -> list[dict]:
             ["accuracy, held-out rows", ev["accuracy"]],
             ["ROC AUC, held-out rows", ev["roc_auc"]],
         ]
+    found, curve = output.get("memory"), output.get("learning_curve")
+    if found and found["loaded"] == "sample":
+        head.insert(2, ["rows in the file", found["original_rows"]])
+        head.insert(3, ["table loaded as", "a stratified sample drawn by DuckDB"])
+    if curve:
+        head.append(
+            [
+                "learning curve",
+                curve["label"] + (f" ({curve['reason']})" if curve["reason"] else ""),
+            ]
+        )
     tables = [
         _table(["measure", "value"], [row for row in head if row[1] is not None]),
         _table(
@@ -370,6 +381,26 @@ def _ml_tables(output: dict) -> list[dict]:
             "Cross-validation (5 folds)",
         ),
     ]
+    if found and found["class_counts"]:
+        counts = found["class_counts"]
+        tables.append(
+            _table(
+                ["class", "rows in the file", "rows trained on"],
+                [
+                    [name, counts["original"].get(name, 0), counts["sample"][name]]
+                    for name in counts["sample"]
+                ],
+                "Rows of each class",
+            )
+        )
+    if curve and curve["points"]:
+        tables.append(
+            _table(
+                ["sample size", "trained on", f"mean {'RMSE' if rmse else 'accuracy'}", "spread"],
+                [[p["sample_size"], p["trained_on"], p["mean"], p["std"]] for p in curve["points"]],
+                f"Learning curve ({curve['label']})",
+            )
+        )
     if not rmse:
         a = output["classes"]
         tables.append(
@@ -416,6 +447,35 @@ def _ml_tables(output: dict) -> list[dict]:
     return tables
 
 
+def _memory_citation(output: dict) -> str:
+    """How the table was sampled and what the learning curve compares, in words."""
+    found, curve = output.get("memory"), output.get("learning_curve")
+    text = ""
+    if found and found["loaded"] == "sample":
+        text += (
+            f" The file has {found['original_rows']:,} rows; one run needs about "
+            f"{found['estimate_mb']:,.0f} MB (an estimate) and {found['budget_mb']:,.0f} MB is allowed, "
+            f"so DuckDB drew {found['sample_size']:,} rows from the file"
+            + (
+                " with a quota from each class, in proportion to its size."
+                if found["class_counts"]
+                else " at random."
+            )
+        )
+    if curve and curve["points"]:
+        sizes = ", ".join(f"{p['sample_size']:,}" for p in curve["points"])
+        text += (
+            f" Learning curve: {curve['model']} refitted on samples of {sizes} rows (each fold trains on "
+            "80% of them), always scored on the same held-out folds, and the largest size compared with "
+            f"10,000 fold by fold ({curve['label']}). A sample is never called sufficient; the label "
+            "describes this model on these columns. The check refitted the smallest size; the other "
+            "sizes' scores were checked for arithmetic only."
+        )
+    elif curve and curve["reason"] and found and found["loaded"] == "sample":
+        text += f" No learning curve: {curve['reason']}"
+    return text
+
+
 def _ml_citation(output: dict, place: str) -> str:
     rmse = output["metric"] == "rmse"
     best = next(m for m in output["models"] if m["name"] == output["best"])
@@ -437,6 +497,7 @@ def _ml_citation(output: dict, place: str) -> str:
     text += f" n={output['n_used']:,} rows"
     text += f" (a random sample of {output['n_rows']:,})" if output["sampled"] else ""
     text += f"; {output['n_dropped']:,} rows with a gap were left out and nothing was filled in."
+    text += _memory_citation(output)
     if output["no_better_than_baseline"]:
         text += (
             " Warning: the best model is no better than always guessing"
@@ -1119,7 +1180,19 @@ def _series_made(info: dict, place: str) -> str:
         text += f" Only partly covered, so left out: {', '.join(info['partial_left_out'])}."
     if info["rows_missing"]:
         text += f" {_plural(info['rows_missing'], 'row')} without a date or value were skipped."
+    if info.get("loaded"):
+        text += " " + recent_note(info["loaded"])
     return text
+
+
+def recent_note(loaded: dict) -> str:
+    """Said whenever only the latest rows of a file were read for a series."""
+    return (
+        f"The file has {loaded['original_rows']:,} rows; only the {loaded['rows_read']:,} most recent "
+        f"were read, because the date and value columns of the whole file would not fit in the "
+        f"memory allowed (about {loaded['estimate_mb']:,.0f} MB, an estimate, against "
+        f"{loaded['budget_mb']:,.0f} MB)."
+    )
 
 
 def _series_citation(tool: str, output: dict, place: str) -> str:

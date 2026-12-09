@@ -11,14 +11,24 @@ import numpy as np
 
 from backend.analytics.charts import model_charts
 from backend.analytics.charts.plotly_charts import Chart
-from backend.analytics.ml import comparator, evaluator, importance, shap_explainer, trainer
+from backend.analytics.ml import (
+    comparator,
+    evaluator,
+    importance,
+    learning_curve,
+    sampling,
+    shap_explainer,
+    trainer,
+)
 from backend.analytics.validation import verifier
+from backend.analytics.validation.curve_verifier import verify_learning_curve
 from backend.data import versions
 from backend.execution import sandbox
 from orchestration.tools.eda_tools import (
     _NAMES,
     SourceInput,
     ValidationResult,
+    _kinds,
     _load,
     _locate,
     _spec,
@@ -93,6 +103,8 @@ class MlOutput(TypedDict, total=False):
     excluded: list[Excluded]
     validation: ValidationResult
     charts: list[Chart]
+    memory: dict  # how the table was loaded: see _memory
+    learning_curve: dict  # the best model at growing sample sizes: see learning_curve.py
 
 
 class ExplainOutput(MlOutput, total=False):
@@ -129,6 +141,7 @@ def _run(args: MlInput, model: str | None, task: str | None = None) -> MlOutput:
         task or args.get("task"),
         model,
         versions.history(args["dataset_id"]) if "dataset_id" in args else [],
+        _kinds(args),
         timeout=ML_TIMEOUT,
     )["result"]
 
@@ -161,10 +174,52 @@ def _compute(frame, target: str, features, task, model, history) -> tuple[dict, 
     return output, prepared
 
 
-def _train(source: dict, target: str, features, task, model, history) -> MlOutput:
-    output, _ = _compute(_load(source), target, features, task, model, history)
-    frame = _load(source)
-    output["validation"] = verifier.verify_ml(frame, output)
+def _memory(info: dict, frame, prepared: dict) -> dict:
+    """How the table was loaded and what the figures rest on. `loaded` is "full", or "sample" when the
+    file would not fit in the share of free memory a run may use (estimate_mb against budget_mb, both
+    estimates) and DuckDB drew the rows. class_counts: rows of each class in the file (original) and
+    in the rows trained on (sample); None for a number."""
+    counts = None
+    if prepared["classes"]:
+        original = info.get("original_classes") or {
+            str(name): int(n)
+            for name, n in frame[prepared["target"]].dropna().astype(str).value_counts().items()
+        }
+        used = np.bincount(prepared["y"], minlength=len(prepared["classes"]))
+        counts = {
+            "original": dict(sorted(original.items())),
+            "sample": {name: int(n) for name, n in zip(prepared["classes"], used)},
+        }
+    return {
+        "loaded": info["loaded"],
+        "estimate_mb": info["estimate_mb"],
+        "budget_mb": info["budget_mb"],
+        "original_rows": info.get("original_rows") or len(frame),
+        "sample_size": prepared["n_used"],
+        "class_counts": counts,
+    }
+
+
+def _merged(*verdicts: dict) -> dict:
+    checked = [name for v in verdicts for name in v["checked_values"]]
+    differ = [d for v in verdicts for d in v["discrepancies"]]
+    return {
+        "status": "fail" if differ else "pass" if checked else "warn",
+        "checked_values": checked,
+        "discrepancies": differ,
+    }
+
+
+def _train(source: dict, target: str, features, task, model, history, kinds=None) -> MlOutput:
+    frame, info = sampling.load(source, target, kinds, _load)
+    output, prepared = _compute(frame, target, features, task, model, history)
+    output["memory"] = _memory(info, frame, {**prepared, "target": target})
+    found = learning_curve.curve(output["best"], output["problem"], prepared["X"], prepared["y"])
+    output["learning_curve"] = found
+    output["validation"] = _merged(
+        verifier.verify_ml(frame, output),
+        verify_learning_curve(prepared["X"], prepared["y"], output["problem"], found),
+    )
     chart = model_charts.comparison_chart(output["models"], output["metric"])
     output["charts"] = [{**chart, "validation": verifier.verify_comparison_chart(output, chart)}]
     return output
@@ -184,13 +239,15 @@ def explain_model(args: MlInput) -> ExplainOutput:
         args.get("features"),
         args.get("task"),
         versions.history(args["dataset_id"]) if "dataset_id" in args else [],
+        _kinds(args),
         timeout=ML_TIMEOUT,
     )["result"]
 
 
-def _explain(source: dict, target: str, features, task, history) -> ExplainOutput:
-    frame = _load(source)
+def _explain(source: dict, target: str, features, task, history, kinds=None) -> ExplainOutput:
+    frame, info = sampling.load(source, target, kinds, _load)
     output, prepared = _compute(frame, target, features, task, None, history)
+    output["memory"] = _memory(info, frame, {**prepared, "target": target})
     problem, classes, best = output["problem"], output["classes"], output["best"]
     X, y = prepared["X"], prepared["y"]
     model, Xtr, Xte, ytr, yte, guess = evaluator.fit_holdout(best, problem, X, y)

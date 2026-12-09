@@ -20,6 +20,8 @@ statistical methods are chosen by rules.
 - **Prepare:** cleaning, encoding and new features, applied only after you approve each step.
 - **Model:** hypothesis tests, regression, classifiers and regressors compared by
   cross-validation, SHAP explanations, k-means clustering.
+  A file too large for the memory allowed is trained on a stratified sample drawn by DuckDB, with a
+  learning curve (never called "sufficient") and the sample's size and class counts shown.
 - **Look ahead:** forecasts with a 95% range (Holt-Winters or ARIMA, chosen by rule and tested on
   held-back data), and tests for stationarity, autocorrelation and trend.
 - **Databases:** questions on a SQLite table, or on a random 500-row sample of a PostgreSQL table.
