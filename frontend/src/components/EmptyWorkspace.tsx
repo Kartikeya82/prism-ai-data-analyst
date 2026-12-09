@@ -1,5 +1,6 @@
 import { ConnectionForm } from './ConnectionForm'
 import { FileUpload, type Dataset } from './FileUpload'
+import { OpenByPath } from './OpenByPath'
 
 // `key` is where the opening's rays land.
 const PARTS = [
@@ -20,6 +21,8 @@ export function EmptyWorkspace({ onLoad }: { onLoad: (dataset: Dataset) => void 
           </div>
           <p className="my-5 flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
           <ConnectionForm onOpen={onLoad} />
+          <p className="my-5 flex items-center gap-3 text-sm text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
+          <OpenByPath onOpen={onLoad} />
         </div>
       </div>
       {/* Kept low, clear of the opening's prism, so its rays fan down to them. */}

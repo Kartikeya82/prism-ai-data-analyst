@@ -2,6 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 
 from backend.data import schema
@@ -177,6 +178,18 @@ def test_expanded_size_cap(tmp_path, monkeypatch, suffix):
     frame = pd.DataFrame({"a": range(100)})
     frame.to_excel(path, index=False) if suffix == ".xlsx" else frame.to_parquet(path)
     monkeypatch.setattr(schema, "MAX_EXPANDED_BYTES", 10)
+    with pytest.raises(ValueError, match="expands"):
+        read_table(path)
+
+
+def test_a_parquet_preview_needs_only_its_first_row_group_to_fit(tmp_path, monkeypatch):
+    path = tmp_path / "many.parquet"
+    pd.DataFrame({"a": range(10_000)}).to_parquet(path, row_group_size=1_000)
+    whole = sum(pq.ParquetFile(path).metadata.row_group(i).total_byte_size for i in range(10))
+    monkeypatch.setattr(
+        schema, "MAX_EXPANDED_BYTES", whole // 2
+    )  # one group fits, the file does not
+    assert len(read_table(path, nrows=5)) == 5
     with pytest.raises(ValueError, match="expands"):
         read_table(path)
 

@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { postJson, request } from '../api'
+import { useRef, useState, type ChangeEvent } from 'react'
+import { request } from '../api'
 import { ErrorCard } from './ErrorCard'
 
 export type ColumnType = 'numeric' | 'categorical' | 'datetime' | 'boolean'
@@ -43,24 +43,6 @@ export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset
     } catch (failure) {
       setError({ name: table.name, message: (failure as Error).message })
     }
-  }
-
-  const [path, setPath] = useState('')
-
-  // A Parquet file too big to upload is used where it is: only its footer is read.
-  const byPath = async (event: FormEvent) => {
-    event.preventDefault()
-    setError(null)
-    setChoice(null)
-    setBusy(path.trim())
-    try {
-      const table = await postJson('/datasets/register', { path: path.trim() })
-      setPath('')
-      await open(table)
-    } catch (failure) {
-      setError({ name: path.trim(), message: (failure as Error).message })
-    }
-    setBusy(null)
   }
 
   const load = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -109,23 +91,6 @@ export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset
       <p aria-live="polite" className="mt-2 text-center text-xs break-words text-muted">
         {busy ? `Reading ${busy}…` : 'CSV, Excel (.xlsx), Parquet or JSON, up to 200 MB each. Copied to .prism/ in the project folder, nowhere else.'}
       </p>
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-center text-xs font-semibold text-muted hover:text-ink">Too big to upload? Open a Parquet file by its path</summary>
-        <form onSubmit={byPath} className="mt-2 grid gap-2">
-          <input
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-            aria-label="Full path to the .parquet file"
-            placeholder="D:\data\orders.parquet"
-            spellCheck={false}
-            className="min-h-11 w-full rounded-lg border border-line bg-soft px-3 font-mono text-[0.8125rem] text-ink placeholder:text-muted"
-          />
-          <button type="submit" disabled={busy !== null || !path.trim()} className="cta min-h-11 cursor-pointer rounded-lg border border-line bg-card px-4 font-semibold disabled:cursor-not-allowed disabled:text-muted">
-            Open where it is
-          </button>
-          <p className="text-xs text-muted">The file stays where it is: nothing is copied or loaded, only its footer is read. Questions run on Spark when it would not fit in memory.</p>
-        </form>
-      </details>
       {choice && (
         <div className="card mt-3 p-3">
           <p className="text-sm font-semibold">{choice.tables.length} tables loaded. Which first?</p>

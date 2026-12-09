@@ -137,7 +137,9 @@ def _parquet(path: Path, nrows: int | None) -> pd.DataFrame:
     # Opened here so that the handle is released even when the file is not Parquet.
     with path.open("rb") as handle, pq.ParquetFile(handle) as file:
         meta = file.metadata
-        _check_expanded(sum(meta.row_group(i).total_byte_size for i in range(meta.num_row_groups)))
+        # A preview reads only the first rows, so only the row group they come from has to fit.
+        groups = range(1 if nrows is not None and meta.num_row_groups else meta.num_row_groups)
+        _check_expanded(sum(meta.row_group(i).total_byte_size for i in groups))
         if nrows is not None:
             batch = next(file.iter_batches(nrows), None)
             return (batch or file.schema_arrow.empty_table()).to_pandas()
