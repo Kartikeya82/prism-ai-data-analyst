@@ -59,7 +59,7 @@ def test_sql_on_a_file_too_big_for_pandas_stays_on_duckdb_unless_spark_is_asked_
 
     monkeypatch.setattr(registry, "get", lambda _id: {"path": str(parquet)})
     monkeypatch.setattr(strategy.memory, "budget", lambda: 10)  # bytes: everything is too big
-    monkeypatch.setattr(spark_status, "available", lambda: True)
+    monkeypatch.setattr(spark_status, "status", lambda: {"state": "off", "reason": None})
     choice = strategy.pick("run_sql_query", {"dataset_id": "x"})
     assert choice.label == "duckdb" and "straight from disk" in choice.reason
     asked = strategy.pick("run_sql_query", {"dataset_id": "x"}, "spark")

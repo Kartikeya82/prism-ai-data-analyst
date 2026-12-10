@@ -85,7 +85,8 @@ implementation recomputes the figures. Data stays local. See `README.md` and `do
 ## Pending
 
 ### Waiting for the user
-1. Push, and then check that CI passes on Linux (the new `answers` job has not run there).
+1. Push the fix for two tests that failed on CI since Stage 2, and check CI passes. Stage 3 itself
+   was pushed on 10 Dec 2026; its `answers` job passed on Linux.
 2. Tag `v1.3.0` (`v1.2.0` was never made).
 3. A warm spare process, to remove about 0.8 s from every answer (touches the sandbox; not in the plan).
 4. A classifier on an over-memory Parquet file goes to Spark with no time limit, and took 818 s on

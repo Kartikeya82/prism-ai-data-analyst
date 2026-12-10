@@ -110,6 +110,9 @@ def test_end_to_end_a_plain_question_gets_a_reworded_answer_with_the_same_figure
         return {"content": "These two columns tend to rise together.", "tool_calls": []}
 
     monkeypatch.setattr(plain, "complete", model)
+    # No rule reads the longer question, so a model picks the tool; stood in for, so no key is needed.
+    picked = {"name": plain_first["tool"], "arguments": {}}
+    monkeypatch.setattr(graph, "complete", lambda *_: {"content": "", "tool_calls": [picked]})
     asked = client.post(
         url, json={"message": "what columns are most correlated, in plain english?"}
     ).json()
