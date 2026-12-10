@@ -1,0 +1,19 @@
+{
+ "date": "2026-12-10",
+ "model": "openai/gpt-oss-120b",
+ "median_model_seconds": 0.78,
+ "questions": 92,
+ "tool_right": 92,
+ "answer_right": 91,
+ "tool_accuracy": 1.0,
+ "answer_accuracy": 0.989,
+ "wrong": [
+  {
+   "id": "tool-44",
+   "question": "do returned orders have significantly different units_sold",
+   "expected_tool": "run_hypothesis_test",
+   "tool": "run_hypothesis_test",
+   "answer_right": false
+  }
+ ]
+}

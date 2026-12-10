@@ -6,6 +6,7 @@ addopts = "-m 'not integration'"
 markers = [
     "integration: needs Docker (Kafka and Spark)",
     "spark: needs PySpark and Java 17 (local Spark)",
+    "answers: the known-answer set, replayed (benchmarks/); its own CI job",
 ]
 
 [tool.black]

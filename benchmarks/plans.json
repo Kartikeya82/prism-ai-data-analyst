@@ -1,0 +1,322 @@
+{
+ "are there any unusual values in revenue": {
+  "arguments": {
+   "columns": [
+    "revenue"
+   ]
+  },
+  "name": "detect_outliers"
+ },
+ "are there duplicate rows or gaps I should know about": {
+  "arguments": {},
+  "name": "detect_issues"
+ },
+ "average discount by customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", AVG(\"discount_pct\") AS avg_discount FROM data GROUP BY \"customer_segment\" ORDER BY avg_discount DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average discount by product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", AVG(\"discount_pct\") AS avg_discount FROM data GROUP BY \"product_category\" ORDER BY avg_discount DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average discount by region": {
+  "arguments": {
+   "query": "SELECT \"region\", AVG(\"discount_pct\") AS avg_discount FROM data GROUP BY \"region\" ORDER BY avg_discount DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average revenue by customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", AVG(\"revenue\") AS avg_revenue FROM data GROUP BY \"customer_segment\" ORDER BY avg_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average revenue by product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", AVG(\"revenue\") AS avg_revenue FROM data GROUP BY \"product_category\" ORDER BY avg_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average revenue by region": {
+  "arguments": {
+   "query": "SELECT \"region\", AVG(\"revenue\") AS avg_revenue FROM data GROUP BY \"region\" ORDER BY avg_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average revenue of returned orders": {
+  "arguments": {
+   "query": "SELECT AVG(\"revenue\") AS average_revenue FROM data WHERE \"returned\" = true"
+  },
+  "name": "run_sql_query"
+ },
+ "average unit price by customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", AVG(\"unit_price\") AS avg_unit_price FROM data GROUP BY \"customer_segment\" ORDER BY avg_unit_price DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average unit price by product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", AVG(\"unit_price\") AS avg_unit_price FROM data GROUP BY \"product_category\" ORDER BY avg_unit_price DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "average unit price by region": {
+  "arguments": {
+   "query": "SELECT \"region\", AVG(\"unit_price\") AS avg_unit_price FROM data GROUP BY \"region\" ORDER BY avg_unit_price DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "build me a model that tells which orders get returned": {
+  "arguments": {
+   "features": null,
+   "target": "returned",
+   "task": "classification"
+  },
+  "name": "compare_models"
+ },
+ "do returned orders have significantly different units_sold": {
+  "arguments": {
+   "a": "units_sold",
+   "group": "returned",
+   "value": "true"
+  },
+  "name": "run_hypothesis_test"
+ },
+ "do unit_price and revenue move together": {
+  "arguments": {
+   "x": "unit_price",
+   "y": "revenue"
+  },
+  "name": "compute_correlation"
+ },
+ "does unit_price have extreme values": {
+  "arguments": {
+   "columns": [
+    "unit_price"
+   ]
+  },
+  "name": "detect_outliers"
+ },
+ "give me an overview of every column's statistics": {
+  "arguments": {},
+  "name": "describe_dataset"
+ },
+ "group similar orders into segments": {
+  "arguments": {
+   "columns": null
+  },
+  "name": "cluster_data"
+ },
+ "how are units_sold and revenue related": {
+  "arguments": {
+   "x": "units_sold",
+   "y": "revenue"
+  },
+  "name": "compute_correlation"
+ },
+ "how is revenue spread out": {
+  "arguments": {
+   "column": "revenue"
+  },
+  "name": "analyse_distribution"
+ },
+ "how many different products are there": {
+  "arguments": {
+   "query": "SELECT COUNT(DISTINCT \"product_name\") AS distinct_product_count FROM data"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders are there": {
+  "arguments": {
+   "query": "SELECT COUNT(*) AS order_count FROM data"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders have more than 20 units sold": {
+  "arguments": {
+   "query": "SELECT COUNT(*) AS order_count FROM data WHERE \"units_sold\" > 20"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders per customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", COUNT(*) AS order_count FROM data GROUP BY \"customer_segment\" ORDER BY order_count DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders per product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", COUNT(*) AS order_count FROM data GROUP BY \"product_category\" ORDER BY order_count DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders per region": {
+  "arguments": {
+   "query": "SELECT \"region\", COUNT(*) AS order_count FROM data GROUP BY \"region\" ORDER BY order_count DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders were placed in 2024": {
+  "arguments": {
+   "query": "SELECT COUNT(*) AS order_count FROM data WHERE EXTRACT(year FROM \"order_date\") = 2024"
+  },
+  "name": "run_sql_query"
+ },
+ "how many orders were returned": {
+  "arguments": {
+   "query": "SELECT COUNT(*) AS returned_orders FROM data WHERE \"returned\" = true"
+  },
+  "name": "run_sql_query"
+ },
+ "how often does each region appear": {
+  "arguments": {
+   "column": "region"
+  },
+  "name": "analyse_categorical"
+ },
+ "is revenue significantly different from one region to another": {
+  "arguments": {
+   "group": "region",
+   "value": "revenue"
+  },
+  "name": "run_hypothesis_test"
+ },
+ "is there a relationship between customer_segment and being returned": {
+  "arguments": {
+   "a": "customer_segment",
+   "b": "returned"
+  },
+  "name": "run_hypothesis_test"
+ },
+ "is units_sold skewed": {
+  "arguments": {
+   "column": "units_sold"
+  },
+  "name": "analyse_distribution"
+ },
+ "top 3 regions by total revenue": {
+  "arguments": {
+   "query": "SELECT \"region\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"region\" ORDER BY total_revenue DESC LIMIT 3"
+  },
+  "name": "run_sql_query"
+ },
+ "top 5 product names by units sold": {
+  "arguments": {
+   "query": "SELECT \"product_name\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"product_name\" ORDER BY total_units_sold DESC LIMIT 5"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue by customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"customer_segment\" ORDER BY total_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue by product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"product_category\" ORDER BY total_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue by product name": {
+  "arguments": {
+   "query": "SELECT \"product_name\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"product_name\" ORDER BY total_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue by region": {
+  "arguments": {
+   "query": "SELECT \"region\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"region\" ORDER BY total_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue by sales rep": {
+  "arguments": {
+   "query": "SELECT \"sales_rep\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"sales_rep\" ORDER BY total_revenue DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue for the Corporate segment in the West region": {
+  "arguments": {
+   "query": "SELECT SUM(\"revenue\") AS total_revenue FROM data WHERE \"customer_segment\" = 'Corporate' AND \"region\" = 'West'"
+  },
+  "name": "run_sql_query"
+ },
+ "total revenue for the East region": {
+  "arguments": {
+   "query": "SELECT \"region\", SUM(\"revenue\") AS total_revenue FROM data WHERE \"region\" = 'East' GROUP BY \"region\""
+  },
+  "name": "run_sql_query"
+ },
+ "total units sold by customer segment": {
+  "arguments": {
+   "query": "SELECT \"customer_segment\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"customer_segment\" ORDER BY total_units_sold DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total units sold by product category": {
+  "arguments": {
+   "query": "SELECT \"product_category\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"product_category\" ORDER BY total_units_sold DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total units sold by product name": {
+  "arguments": {
+   "query": "SELECT \"product_name\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"product_name\" ORDER BY total_units_sold DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total units sold by region": {
+  "arguments": {
+   "query": "SELECT \"region\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"region\" ORDER BY total_units_sold DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "total units sold by sales rep": {
+  "arguments": {
+   "query": "SELECT \"sales_rep\", SUM(\"units_sold\") AS total_units_sold FROM data GROUP BY \"sales_rep\" ORDER BY total_units_sold DESC"
+  },
+  "name": "run_sql_query"
+ },
+ "what is the average unit price": {
+  "arguments": {
+   "query": "SELECT AVG(\"unit_price\") AS average_unit_price FROM data"
+  },
+  "name": "run_sql_query"
+ },
+ "what is the highest revenue of any order": {
+  "arguments": {
+   "query": "SELECT MAX(\"revenue\") AS max_revenue FROM data"
+  },
+  "name": "run_sql_query"
+ },
+ "what is the lowest unit price": {
+  "arguments": {
+   "query": "SELECT \"unit_price\" FROM data ORDER BY \"unit_price\" ASC LIMIT 1"
+  },
+  "name": "run_sql_query"
+ },
+ "what is the total revenue": {
+  "arguments": {
+   "query": "SELECT SUM(\"revenue\") AS total_revenue FROM data"
+  },
+  "name": "run_sql_query"
+ },
+ "which numeric columns move together": {
+  "arguments": {
+   "columns": null
+  },
+  "name": "compute_correlation_matrix"
+ },
+ "which sales rep has the highest total revenue": {
+  "arguments": {
+   "query": "SELECT \"sales_rep\", SUM(\"revenue\") AS total_revenue FROM data GROUP BY \"sales_rep\" ORDER BY total_revenue DESC LIMIT 1"
+  },
+  "name": "run_sql_query"
+ }
+}

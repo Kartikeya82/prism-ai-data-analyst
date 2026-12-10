@@ -48,3 +48,21 @@ def test_a_csv_is_refused_by_spark(tmp_path, monkeypatch):
     monkeypatch.setattr(spark_engine.registry, "get", lambda _id: {"path": str(csv)})
     with pytest.raises(ExecutionError, match="Parquet"):
         spark_engine.SparkEngine().execute_sql("SELECT * FROM data", {"dataset_id": "x"})
+
+
+def test_an_idle_session_is_closed_and_the_next_question_starts_another(dataset):
+    engine = spark_engine.SparkEngine()
+    first = engine.execute_sql(QUERY, dataset[0])
+    spark_engine.stop_if_idle()
+    assert spark_engine._session is None and spark_status.status()["state"] == "off"
+    assert engine.execute_sql(QUERY, dataset[0])["rows"] == first["rows"]
+
+
+def test_a_session_in_use_is_not_closed(monkeypatch):
+    class Busy:
+        def stop(self):
+            raise AssertionError("closed while a question was running on it")
+
+    monkeypatch.setattr(spark_engine, "_session", Busy())
+    monkeypatch.setattr(spark_engine, "_running", 1)
+    spark_engine.stop_if_idle()

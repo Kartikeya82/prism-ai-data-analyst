@@ -171,6 +171,31 @@ def test_the_same_query_on_an_unchanged_file_is_not_run_twice(tmp_path, monkeypa
     assert len(runs) == 4  # never kept
 
 
+def test_an_analysis_is_kept_per_tool_and_arguments(tmp_path, monkeypatch):
+    from backend.data import registry
+
+    path = tmp_path / "a.csv"
+    path.write_text("x\n1\n2\n")
+    monkeypatch.setattr(registry, "get", lambda _id: {"path": str(path)})
+    runs = []
+
+    class Counts:
+        label = "pandas"
+
+        def profile(self, dataset, options):
+            runs.append(options)
+            return {"n": len(runs)}
+
+    monkeypatch.setattr(strategy, "pick", lambda *a: strategy.Choice(Counts(), "profile", "test"))
+    source = {"dataset_id": "x"}
+    first, _ = strategy.run("analyse_distribution", {"column": "x"}, source)
+    again, said = strategy.run("analyse_distribution", {"column": "x"}, source)
+    assert again == first and len(runs) == 1 and "kept" in said.reason
+    strategy.run("analyse_distribution", {"column": "y"}, source)  # other arguments
+    strategy.run("analyse_categorical", {"column": "x"}, source)  # another tool
+    assert len(runs) == 3
+
+
 def test_big_parquet_sql_reads_its_own_file_and_nothing_else(tmp_path):
     import pandas as pd
 

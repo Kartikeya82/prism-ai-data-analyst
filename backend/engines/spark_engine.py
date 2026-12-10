@@ -5,6 +5,7 @@ The query sees the file as the table `data`. Results are cut to 1,000 rows like 
 Training on Spark (MLlib) is Week 6.
 """
 
+import functools
 import json
 import os
 import threading
@@ -22,9 +23,12 @@ from backend.execution.sandbox import ExecutionError
 load_dotenv()  # the limits below are read once, so .env must already be loaded
 MAX_ROWS = 1000
 SECONDS = int(os.environ.get("PRISM_SPARK_SECONDS", "60"))
+IDLE_SECONDS = int(os.environ.get("PRISM_SPARK_IDLE", "600"))  # 0 keeps the session until exit
 
 _session = None
 _lock = threading.Lock()
+_running = 0  # questions using the session now
+_idle: threading.Timer | None = None
 
 
 def _spark():
@@ -75,6 +79,50 @@ def _spark():
         return _session
 
 
+def stop_if_idle() -> None:
+    """Closes the local session and its Java process, so their memory is given back. The next Spark
+    question starts a new one. A cluster's session holds nothing here and is left alone."""
+    global _session
+    with _lock:
+        if _running or _session is None or remote():
+            return
+        from pyspark import SparkContext
+
+        _session.stop()
+        gateway = SparkContext._gateway
+        if gateway is not None:  # stop() alone leaves the Java process, and its memory, running
+            gateway.shutdown()
+            if getattr(gateway, "proc", None) is not None:
+                gateway.proc.stdin.close()
+                gateway.proc.wait(30)
+        SparkContext._gateway = SparkContext._jvm = None
+        _session = None
+        spark_status.set_state("off")
+
+
+def _kept(method):
+    """The session is not closed while a question runs on it; the idle clock starts afterwards."""
+
+    @functools.wraps(method)
+    def use(*args, **kwargs):
+        global _running, _idle
+        with _lock:
+            _running += 1
+            if _idle is not None:
+                _idle.cancel()
+        try:
+            return method(*args, **kwargs)
+        finally:
+            with _lock:
+                _running -= 1
+                if not _running and IDLE_SECONDS and _session is not None:
+                    _idle = threading.Timer(IDLE_SECONDS, stop_if_idle)
+                    _idle.daemon = True
+                    _idle.start()
+
+    return use
+
+
 def remote() -> str | None:
     """The Spark Connect address of the cluster (PRISM_SPARK_REMOTE), or None for local mode."""
     return os.environ.get("PRISM_SPARK_REMOTE") or None
@@ -114,6 +162,7 @@ class SparkEngine(ExecutionEngine):
     def profile(self, dataset: dict, options: dict) -> dict:
         raise ExecutionError("Profiling runs on the pandas engine.")
 
+    @_kept
     def execute_sql(self, query: str, dataset: dict) -> dict:
         check_select(query)
         path = _path(dataset)
@@ -175,6 +224,7 @@ class SparkEngine(ExecutionEngine):
     def transform(self, dataset: dict, operations: dict) -> dict:
         raise ExecutionError("Data preparation runs on the pandas engine.")
 
+    @_kept
     def train_model(self, dataset: dict, config: dict) -> dict:
         """train_classifier on MLlib: logistic regression and random forest, checked against
         scikit-learn on a sample (see spark_classifier.py)."""

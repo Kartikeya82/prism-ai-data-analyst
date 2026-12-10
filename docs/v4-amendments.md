@@ -188,3 +188,34 @@ answering in 16 s against Spark's 53-77 s with 8 cores):
   Parquet preview checks only its first row group against the size limit.
 - Local Spark limits are `.env` settings: `PRISM_SPARK_CORES`, `PRISM_SPARK_MEMORY`,
   `PRISM_SPARK_SECONDS`; `.env` is loaded before they are read.
+
+## Stage 3: speed and benchmarks (approved 10 Dec 2026, "complete stage 3 fully")
+
+Built:
+- `benchmarks/run.py`: each operation per engine on three Parquet sizes through `strategy.run`;
+  `benchmarks/baseline.json` and the MLflow experiment `prism-benchmarks`. The classifier on 230
+  million rows and up is not timed (Spark trains on every row: hours).
+- `benchmarks/answers.py` and `questions*.py`: 92 known-answer questions (the plan says about 100).
+  A live run records the model's choices (`plans.json`) and the score (`accuracy.json`); CI replays
+  them in its own job (`tests/test_known_answers.py`), with no key and no network.
+- `benchmarks/guard.py`: fails if an operation is over 1.5 times the baseline (and 0.3 s). Local only.
+- The result cache now covers every analysis tool, not only SQL.
+- An idle local Spark session is closed after `PRISM_SPARK_IDLE` seconds (600), Java process included.
+- Security fix first: on-disk DuckDB may read only the queried file.
+
+Speed items, decided by measurement on the demo file:
+| Item | Measured | Threshold | Decision |
+|---|---|---|---|
+| Convert uploads to Parquet once | reading the file 0.05 s of a 1.6 s answer | 30% | not built |
+| Analysis cache | model comparison 7.2 s, clustering 5.2 s, forecast 2.9 s | 1 s | built |
+| Stream the finding | model writes it in 2.5 s (median of 5) | 3 s | not built |
+| Persistent DuckDB file | same cost as the Parquet item | | not built |
+| More routing rules | model chooses in 0.8 s, 92 of 92 right | | not built |
+| Arrow hand-off, profile once, Spark adaptive settings | | | already in place |
+
+Found while measuring, not changed (each needs the user's word):
+- About 0.8 s of every answer is a new child process importing pandas and DuckDB (SQL on the demo
+  file: 0.17 s in-process, 0.97 s in a child). A warm spare process would remove it. Not in the plan,
+  and it touches the sandbox.
+- A single classifier on an over-memory Parquet file goes to Spark, which has no time limit for
+  training and took 818 s on 10 MB against pandas' 65 s.

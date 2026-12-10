@@ -29,13 +29,44 @@ statistical methods are chosen by rules.
   would happen and approve it.
 - **Future work:** real-cluster support and an enterprise-ready version are proposed in `docs/future-work.md`.
 - **Plain English:** ask "explain this simply" and the answer is reworded without new numbers (every figure is checked against the original). Reports carry a "What this means" note per section and an optional summary. Share and difference questions get their totals, shares and gaps worked out in code, and the model's wording is rejected if it states a number that is not in the result.
-- **Big files:** tick "Run on Spark" to answer SQL questions and train classifiers on a Parquet file with Spark, or let Prism choose it when the file would not fit in memory. Every answer says which engine ran and why, and queries Spark could answer differently from DuckDB are refused rather than translated. Parquet files too large to upload can be registered by path (`POST /datasets/register`). Needs `pip install -r requirements-spark.txt` and a 64-bit Java 17; an optional Docker cluster (`docker compose --profile spark up -d --build`) answers SQL from an S3-compatible store.
+- **Big files:** tick "Run on Spark" to answer SQL questions and train classifiers on a Parquet file with Spark, A Parquet file that would not fit in memory is queried by DuckDB straight from disk, and Spark trains its classifiers. Every answer says which engine ran and why, and queries Spark could answer differently from DuckDB are refused rather than translated. Parquet files too large to upload can be registered by path (`POST /datasets/register`). Needs `pip install -r requirements-spark.txt` and a 64-bit Java 17; an optional Docker cluster (`docker compose --profile spark up -d --build`) answers SQL from an S3-compatible store.
 - **Live data:** watched folders, API polling, and a Kafka to Spark to Delta stream.
 - **Keep the record:** every answer is an MLflow run and downloads as one offline HTML file.
 - **Say no:** cause and what-if questions are refused, and an answer that leaves out a
   column you named carries a warning.
 
 ![A full exploratory report with each section checked](docs/images/eda.png)
+
+## Measured
+
+**Answers** (10 Dec 2026, `openai/gpt-oss-120b` on Groq): on 92 questions with known answers, Prism
+reached the right tool for 92 and gave the right answer for 91. The miss was the model filling a
+test's arguments wrongly; Prism reported that it could not run it.
+
+Read that with its limits: the questions were written for this project, about its own demo file
+(5,000 rows). 6 are questions Prism must refuse, 52 reach the model and the rest are answered by rules.
+Expected figures are worked out again from the CSV with pandas and scipy; for model accuracy,
+forecasts and clusters the check is a weaker stated rule. It is a guard against regressions more
+than a measure of accuracy on your data. CI replays it on every push
+([benchmarks/](benchmarks/)).
+
+**Speed** (seconds; one Windows computer, 20 cores, 15.7 GB RAM, Spark with 8 cores and 6 GB;
+Parquet files; the model's time not included):
+
+| Operation | 10 MB, 2.3 million rows | 1 GB, 230 million | 15 GB, 3.5 billion |
+|---|---|---|---|
+| SQL group-by, DuckDB | 2.5 | 2.3 | 17.7 |
+| SQL group-by, Spark | 0.5 | 5.2 | 75.8 |
+| SQL filtered average, DuckDB | 2.3 | 2.3 | 18.2 |
+| SQL filtered average, Spark | 0.3 | 2.4 | 34.7 |
+| Describe every column, pandas | 4.2 | too big to load | not run |
+| Correlation matrix, pandas | 20.2 | too big to load | not run |
+| Random forest, pandas | 65 | not run | not run |
+| Random forest, Spark | 818 | not run | not run |
+
+Medians of three runs (one run for the 15 GB file and the random forests). Spark also takes 9 to 16 s
+to start, once. At 10 MB, DuckDB loads the whole file and recounts the result with pandas; Spark and
+the larger files do not. Asking the same thing about an unchanged file again returns the kept result.
 
 ## How it is built
 

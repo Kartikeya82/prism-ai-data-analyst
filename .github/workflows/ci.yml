@@ -35,9 +35,19 @@ jobs:
       - run: pre-commit run --all-files
         env:
           SKIP: eslint
-      - run: pytest tests/ -rxXs
+      - run: pytest tests/ -rxXs -m "not integration and not answers"
         env:
           PRISM_TEST_PG_DSN: postgresql://postgres@localhost:5432/postgres
+  answers:
+    # The known-answer set (benchmarks/), with the model's choices replayed: no key, no network.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: pytest tests/test_known_answers.py -rxXs -s
   stream:
     # Kafka, Spark and Delta in Docker. Run by hand from the Actions tab.
     if: github.event_name == 'workflow_dispatch'

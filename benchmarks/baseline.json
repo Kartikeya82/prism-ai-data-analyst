@@ -1,0 +1,296 @@
+{
+  "machine": {
+    "cpu_count": 20,
+    "ram_gb": 15.7,
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.0",
+    "spark_cores": "8",
+    "spark_memory": "6g",
+    "date": "2026-12-10"
+  },
+  "results": [
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "sql_group_by",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 4.73,
+      "median_seconds": 2.47,
+      "runs": [
+        4.73,
+        2.41,
+        2.47
+      ],
+      "error": null,
+      "reason": "the default engine for this kind of question"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "sql_group_by",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 1.77,
+      "median_seconds": 0.48,
+      "runs": [
+        1.77,
+        0.48,
+        0.45
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "sql_filtered_average",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 2.35,
+      "median_seconds": 2.32,
+      "runs": [
+        2.35,
+        2.31,
+        2.32
+      ],
+      "error": null,
+      "reason": "the default engine for this kind of question"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "sql_filtered_average",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 0.6,
+      "median_seconds": 0.31,
+      "runs": [
+        0.6,
+        0.28,
+        0.31
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "describe",
+      "asked": "default",
+      "engine": "pandas",
+      "first_seconds": 4.17,
+      "median_seconds": 4.17,
+      "runs": [
+        4.17,
+        4.49,
+        4.14
+      ],
+      "error": null,
+      "reason": "the default engine for this kind of question"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "correlation_matrix",
+      "asked": "default",
+      "engine": "pandas",
+      "first_seconds": 19.13,
+      "median_seconds": 20.24,
+      "runs": [
+        19.13,
+        20.83,
+        20.24
+      ],
+      "error": null,
+      "reason": "the default engine for this kind of question"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "classifier",
+      "asked": "default",
+      "engine": "pandas",
+      "first_seconds": 64.98,
+      "median_seconds": 64.98,
+      "runs": [
+        64.98
+      ],
+      "error": null,
+      "reason": "the default engine for this kind of question"
+    },
+    {
+      "size": "small",
+      "megabytes": 10,
+      "operation": "classifier",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 817.85,
+      "median_seconds": 817.85,
+      "runs": [
+        817.85
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "sql_group_by",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 2.24,
+      "median_seconds": 2.33,
+      "runs": [
+        2.24,
+        2.48,
+        2.33
+      ],
+      "error": null,
+      "reason": "DuckDB reads this Parquet file straight from disk, so it does not need to fit in memory. Tick Run on Spark to use Spark instead"
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "sql_group_by",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 5.94,
+      "median_seconds": 5.22,
+      "runs": [
+        5.94,
+        5.22,
+        4.98
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "sql_filtered_average",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 2.31,
+      "median_seconds": 2.34,
+      "runs": [
+        2.31,
+        2.34,
+        2.36
+      ],
+      "error": null,
+      "reason": "DuckDB reads this Parquet file straight from disk, so it does not need to fit in memory. Tick Run on Spark to use Spark instead"
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "sql_filtered_average",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 2.47,
+      "median_seconds": 2.38,
+      "runs": [
+        2.47,
+        2.29,
+        2.38
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "describe",
+      "asked": "default",
+      "engine": "pandas",
+      "first_seconds": 2.69,
+      "median_seconds": null,
+      "runs": [
+        2.69,
+        2.47,
+        2.47
+      ],
+      "error": "ValueError: The file expands to more than Prism can load.",
+      "reason": null
+    },
+    {
+      "size": "medium",
+      "megabytes": 997,
+      "operation": "correlation_matrix",
+      "asked": "default",
+      "engine": "pandas",
+      "first_seconds": 2.39,
+      "median_seconds": null,
+      "runs": [
+        2.39,
+        2.51,
+        2.44
+      ],
+      "error": "ValueError: The file expands to more than Prism can load.",
+      "reason": null
+    },
+    {
+      "size": "large",
+      "megabytes": 15165,
+      "operation": "sql_group_by",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 17.65,
+      "median_seconds": 17.65,
+      "runs": [
+        17.65
+      ],
+      "error": null,
+      "reason": "DuckDB reads this Parquet file straight from disk, so it does not need to fit in memory. Tick Run on Spark to use Spark instead"
+    },
+    {
+      "size": "large",
+      "megabytes": 15165,
+      "operation": "sql_group_by",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 75.83,
+      "median_seconds": 75.83,
+      "runs": [
+        75.83
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "size": "large",
+      "megabytes": 15165,
+      "operation": "sql_filtered_average",
+      "asked": "default",
+      "engine": "duckdb",
+      "first_seconds": 18.22,
+      "median_seconds": 18.22,
+      "runs": [
+        18.22
+      ],
+      "error": null,
+      "reason": "DuckDB reads this Parquet file straight from disk, so it does not need to fit in memory. Tick Run on Spark to use Spark instead"
+    },
+    {
+      "size": "large",
+      "megabytes": 15165,
+      "operation": "sql_filtered_average",
+      "asked": "spark",
+      "engine": "spark-local",
+      "first_seconds": 34.67,
+      "median_seconds": 34.67,
+      "runs": [
+        34.67
+      ],
+      "error": null,
+      "reason": "you asked for Spark"
+    },
+    {
+      "operation": "spark_session_start",
+      "start_seconds": 15.8,
+      "seconds": 15.8,
+      "engine": "spark-local",
+      "reason": "you asked for Spark"
+    }
+  ]
+}

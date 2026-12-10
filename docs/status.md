@@ -71,34 +71,25 @@ implementation recomputes the figures. Data stays local. See `README.md` and `do
 - **Future work written down** (not approved): `docs/future-work.md`.
 
 ### Today (10 Dec 2026)
-- Stage 3 was approved. The security fix came first: the on-disk DuckDB path now allows only the one
-  file and its spill folder and turns external access off. A test shows `read_csv`, `read_text`
-  and a different Parquet file are refused. Not yet committed; the full test suite is running.
+- Stage 3 was approved and built (below).
+
+## Stage 3: speed and benchmarks (built 10 Dec 2026)
+
+- Security fix: on-disk SQL can read only the queried file (committed, `fe85e20`).
+- Benchmarks on 10 MB, 1 GB and 15 GB files; baseline in `benchmarks/baseline.json` and MLflow.
+- 92 known-answer questions: tool choice 92 of 92, answers 91 of 92 (live, 10 Dec 2026); CI replays
+  them. Both numbers and the speed table are in the README.
+- A result cache for every analysis tool, idle shutdown of local Spark, a local slowdown guard.
+- Details and the speed items not built: `docs/v4-amendments.md`.
 
 ## Pending
 
-### Stage 3: speed and benchmarks (approved 10 Dec 2026, in progress)
-| Step | What | Verify by |
-|---|---|---|
-| 0 | Security fix (written) | Full suite passes, then commit |
-| 1 | Measure where a small question's time goes, and the 40 slowest tests | A written breakdown |
-| 2 | `benchmarks/` script and baseline: about 10 MB, about 1 GB, and the 15 GB file; each operation per engine; logged to MLflow | Baselines recorded |
-| 3 | About 100 known-answer questions; expected answers computed by pandas; tool-choice accuracy and answer accuracy | The set runs in CI |
-| 4 | Speed work only where measured: Spark start and idle shutdown, convert uploads to Parquet once, analysis cache, routing rules, streaming | Each kept only if it beats its threshold |
-| 5 | Local slowdown guard (not in CI, timings differ) | Fails on a real slowdown |
-| 6 | README and docs updated; the stale README line about Spark; tag `v1.3.0` | Both numbers in the README |
-
-Done when: baselines are recorded, the question set runs in CI, and both numbers (speed and answer
-accuracy) are in the README.
-
-Six decisions were put to the user. Only "approve Stage 3 and fix the security gap first" has been
-answered. Still open, with the planned defaults:
-1. Keep the 15 GB file as the "bigger than RAM" tier, or write a roughly 20 GB file.
-2. Slowdown guard margin: suggested 1.5 times, local only.
-3. Question set: recorded plans in CI, plus a dated live run for the headline number as its own CI job.
-4. Speed items and thresholds: suggested Parquet-once if reading is 30% or more of a small
-   question, analysis cache if tools take over 1 s, streaming if the model wait is over 3 s.
-5. Tag `v1.3.0` at the end (`v1.2.0` was never made).
+### Waiting for the user
+1. Push, and then check that CI passes on Linux (the new `answers` job has not run there).
+2. Tag `v1.3.0` (`v1.2.0` was never made).
+3. A warm spare process, to remove about 0.8 s from every answer (touches the sandbox; not in the plan).
+4. A classifier on an over-memory Parquet file goes to Spark with no time limit, and took 818 s on
+   10 MB against pandas' 65 s. Send such files to pandas on a sample instead?
 
 ### Not approved
 - **Stage 4, packaging:** a hosted app would hold other people's data and break "data stays local".
@@ -110,8 +101,6 @@ answered. Still open, with the planned defaults:
 ### Open issues
 - "5-fold stratified cross-validation" does not apply to regression targets.
 - The plan's "Section 11" demo flows and "4 test categories" are not defined in the plan.
-- The README line that says Prism picks Spark "when the file would not fit in memory" is out of
-  date; DuckDB on disk now does that. Fix in Stage 3 Step 6.
 - The walkthrough video predates Plan v3 and later work.
 - Manual test of Plan v3 priorities by the user is pending.
 - The gap in the pandas recount: on-disk answers are marked "Not recounted".
