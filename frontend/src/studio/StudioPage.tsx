@@ -5,6 +5,7 @@ import Canvas from './Canvas'
 import ExportDialog from './ExportDialog'
 import ChipRow from './ChipRow'
 import FilterBar from './FilterBar'
+import StudioIntro from './StudioIntro'
 import GrainSwitch from './GrainSwitch'
 import { type Action, apply } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
@@ -187,6 +188,7 @@ export default function StudioPage() {
 
   return (
     <main className="mx-auto grid max-w-6xl gap-3 p-6">
+      <StudioIntro ready={!!dashboard || !!error} />
       <h1 className="text-xl font-semibold">Prism Studio</h1>
       {error && !(onSpark && /Spark/.test(error)) && <p role="alert">{error}</p>}
       {onSpark && (failedTiles > 0 || /Spark/.test(error)) && (
@@ -198,7 +200,6 @@ export default function StudioPage() {
           Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}{run?.queries !== undefined && run.status !== 'running' ? ` · ${run.queries} queries` : ''}
         </p>
       )}
-      {!dashboard && !error && <OpeningSkeleton />}
       {newer && <NewerNotice deleted={newer === 'deleted'} onUpdate={useNewer} />}
       {readOnly && <LockNotice onTakeOver={() => hold(true)} />}
       {broken && dashboard && <RemapPanel dashboard={dashboard} disabled={readOnly} onApply={(mapping) => void edit('/remap', { mapping })} />}
@@ -228,45 +229,5 @@ export default function StudioPage() {
         </>
       )}
     </main>
-  )
-}
-
-// Shown until the dashboard arrives: the outline of what is coming, so the page is never blank.
-function OpeningSkeleton() {
-  return (
-    <div role="status" aria-live="polite" className="grid gap-3">
-      <div className="flex items-center gap-4 text-sm text-[var(--muted)]">
-        <Helix />
-        <p>Opening your dashboard</p>
-      </div>
-      <div aria-hidden className="grid gap-3">
-        <div className="skeleton h-9 w-2/3 rounded-full" />
-        <div className="grid grid-cols-3 gap-3">
-          {[0, 1, 2].map((n) => (
-            <div key={n} className="skeleton h-28 rounded-xl" style={{ animationDelay: `${n * 120}ms` }} />
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {[0, 1].map((n) => (
-            <div key={n} className="skeleton h-72 rounded-xl" style={{ animationDelay: `${360 + n * 120}ms` }} />
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Two strands that twist around each other, with a rung between them where they cross the middle.
-function Helix() {
-  return (
-    <span aria-hidden className="helix">
-      {Array.from({ length: 14 }, (_, i) => (
-        <span key={i} className="helix-col" style={{ '--i': i } as React.CSSProperties}>
-          <i className="helix-rung" />
-          <i className="helix-dot helix-a" />
-          <i className="helix-dot helix-b" />
-        </span>
-      ))}
-    </span>
   )
 }
