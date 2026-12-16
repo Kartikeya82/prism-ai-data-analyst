@@ -97,3 +97,54 @@ def test_an_unreadable_graph_request_asks_for_the_columns():
     asked = graph_question("generate a graph", schema)
     assert "revenue" in asked and "order_date" in asked and asked.startswith("Which columns")
     assert graph_question("what is the total revenue", schema) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "generate a bar graph",
+        "make a pie chart",
+        "show me a line graph",
+        "plot",
+        "bar chart?",
+        "a chart",
+    ],
+)
+def test_a_request_to_draw_with_nothing_named_is_a_bare_graph(question):
+    from orchestration.suggest import is_bare_graph
+
+    assert is_bare_graph(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "bar chart of revenue by region",
+        "plot revenue against units",
+        "show total revenue by region",
+        "what is the chart type",
+    ],
+)
+def test_a_graph_request_that_names_something_is_not_bare(question):
+    from orchestration.suggest import is_bare_graph
+
+    assert not is_bare_graph(question)
+
+
+def test_a_bare_graph_request_is_asked_about_and_the_model_is_never_called(store, monkeypatch):
+    from orchestration import graph
+
+    def model(*_):
+        raise AssertionError("the model must not be asked to guess a column")
+
+    monkeypatch.setattr(graph, "run", model)
+    made = client.post(
+        "/datasets/upload", files={"file": ("d.csv", b"revenue,region\n1,a\n2,b\n3,a\n")}
+    )
+    session = client.post("/sessions", json={"dataset_id": made.json()["dataset_id"]}).json()[
+        "session_id"
+    ]
+    got = client.post(f"/sessions/{session}/message", json={"message": "generate a bar graph"})
+    assert got.status_code == 422
+    assert got.json()["suggestion"] == "show total revenue by region"
+    assert got.json()["detail"].startswith("Which columns should the graph use?")

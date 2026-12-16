@@ -53,6 +53,17 @@ def candidates(schema: dict) -> list[str]:
 
 
 GRAPH_WORDS = re.compile(r"\b(graph|chart|plot|visuali[sz]e|visuali[sz]ation)\b")
+BARE_GRAPH = re.compile(
+    r"(?:please )?(?:(?:generate|make|draw|create|show|plot|give|build)(?: me)? )?(?:a |an |the |some )?"
+    r"(?:(?:bar|line|pie|column|area|scatter|box) ?)?(?:graph|chart|plot|diagram|visuali[sz]ation)s?"
+)
+
+
+def is_bare_graph(question: str) -> bool:
+    """The whole question is a request to draw a chart, naming nothing to draw."""
+    return bool(BARE_GRAPH.fullmatch(re.sub(r"\s+", " ", question.strip().lower()).rstrip("?.! ")))
+
+
 AMOUNT_WORDS = ("revenue", "sales", "amount", "profit", "total", "cost", "price")  # in this order
 
 

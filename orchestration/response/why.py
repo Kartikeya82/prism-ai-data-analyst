@@ -9,7 +9,7 @@ ASKS_WHY = re.compile(
 )
 NAMES_METHOD = re.compile(
     r"\b(pearson|spearman|iqr|z[- ]?scores?|method|normality|normal|welch|student|mann|whitney|kruskal|anova|chi[- ]?squared|levene|t-test|ols|vif|regression|logistic|random forest|xgboost|cross[- ]validation)\b"
-    r"|\byou\b.*\b(appl(y|ied)|use[d]?|chose|choose|pick(ed)?|run|ran)\b",
+    r"|\b(you|u)\b.*\b(appl(y|ied)|use[d]?|chose|choose|pick(ed)?|run|ran)\b",
     re.IGNORECASE,
 )
 

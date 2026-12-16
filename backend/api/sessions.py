@@ -19,7 +19,7 @@ from orchestration.llm.provider import MissingApiKey
 from orchestration.refusal import refusal
 from orchestration.response import plain, views, why
 from orchestration.routing import time_series
-from orchestration.suggest import examples, graph_question, suggest
+from orchestration.suggest import examples, graph_question, is_bare_graph, suggest
 from orchestration.tools import cleaning_tools, combine_tools, transform_tools
 from orchestration.tracking import mlflow_logger
 
@@ -54,6 +54,23 @@ class CombineRequest(BaseModel):
 class CombineChoice(BaseModel):
     mode: Literal["inner", "left", "outer"] | None = None  # for a join
     on_mismatch: Literal["drop", "fill_null"] | None = None  # for a stack
+
+
+def _could_not(question: str, schema: dict):
+    """The reply when no query or analysis can be made of a question: what to name, and the nearest
+    question Prism does understand, offered as a button."""
+    said = "Prism could not turn that question into a query or analysis of this data."
+    if ask := graph_question(question, schema):
+        said = ask
+    if nearest := suggest(question, schema):
+        # The browser shows the suggestion as a button; nothing is run until it is clicked.
+        return JSONResponse(
+            {"detail": f"{said} Did you mean the question below?", "suggestion": nearest},
+            status_code=422,
+        )
+    raise HTTPException(
+        422, f"{said} Try naming the columns to use, for example {examples(schema)}."
+    )
 
 
 @router.post("", status_code=201)
@@ -102,6 +119,8 @@ def message(session_id: str, request: MessageRequest):
         return {**reworded, "answer_id": uuid4().hex}
     if said := refusal(request.message, names):
         return JSONResponse({"detail": said, "declined": True}, status_code=422)
+    if is_bare_graph(request.message):  # nothing to draw is named: ask, do not guess a column
+        return _could_not(request.message, schema)
     over_time = time_series(request.message, schema)
     if isinstance(over_time, str):
         raise HTTPException(422, over_time)
@@ -133,18 +152,7 @@ def message(session_id: str, request: MessageRequest):
             }
         )
     except graph.NoQuery:
-        said = "Prism could not turn that question into a query or analysis of this data."
-        if ask := graph_question(request.message, schema):
-            said = ask
-        if nearest := suggest(request.message, schema):
-            # The browser shows the suggestion as a button; nothing is run until it is clicked.
-            return JSONResponse(
-                {"detail": f"{said} Did you mean the question below?", "suggestion": nearest},
-                status_code=422,
-            )
-        raise HTTPException(
-            422, f"{said} Try naming the columns to use, for example {examples(schema)}."
-        ) from None
+        return _could_not(request.message, schema)
     except MissingApiKey as error:
         raise HTTPException(503, str(error)) from None
     # Provider messages are not passed on: some repeat part of the key.
