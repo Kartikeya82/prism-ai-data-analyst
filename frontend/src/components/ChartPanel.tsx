@@ -80,3 +80,14 @@ export default function ChartPanel({ charts }: { charts: Chart[] }) {
     </div>
   )
 }
+
+// One figure with no card around it, for a Studio tile. Clicking a point reports its label.
+export function PlotFigure({ chart, onPick }: { chart: Chart; onPick?: (label: string) => void }) {
+  useTheme()
+  const { data, layout } = styled(chart)
+  const pick = onPick && ((event: { points: { x?: unknown }[] }) => {
+    const x = event.points[0]?.x
+    if (x !== undefined) onPick(String(x))
+  })
+  return <Plot data={data} layout={layout} config={CONFIG} onClick={pick} useResizeHandler style={{ width: '100%', height: '100%' }} />
+}

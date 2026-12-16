@@ -211,3 +211,31 @@ def test_compatibility_is_compatible_changed_or_broken():
     assert compat.check(spec, retyped) == {
         "state": "Broken", "missing": [], "added": [], "retyped": ["region"],
     }  # fmt: skip
+
+
+# --- formats ------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value, fmt, shown",
+    [
+        (1234.5, {"kind": "currency", "currency": "USD"}, "$1,234.50"),
+        (-1234.5, {"kind": "currency", "currency": "EUR"}, "-€1,234.50"),
+        (99, {"kind": "currency", "currency": "CHF", "places": 0}, "CHF 99"),
+        (0.153, {"kind": "percent"}, "15.3%"),
+        (-0.5, {"kind": "percent", "places": 0}, "-50%"),
+        (1234.56, {"kind": "integer"}, "1,235"),
+        (3.14159, {"kind": "decimals", "places": 3}, "3.142"),
+        (12, {"kind": "units", "unit": "kg"}, "12 kg"),
+        (5.0, {"kind": "number"}, "5"),
+        (1234567.891, {"kind": "number"}, "1,234,567.89"),
+        (None, {"kind": "currency", "currency": "USD"}, "n/a"),
+        (float("inf"), {"kind": "number"}, "n/a"),
+        (float("nan"), {"kind": "percent"}, "n/a"),
+    ],
+)
+def test_the_shared_formatter(value, fmt, shown):
+    from backend.studio.formats import format_value
+    from backend.studio.spec import Format
+
+    assert format_value(value, Format(**fmt)) == shown

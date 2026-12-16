@@ -10,7 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from backend.studio.spec import Spec
+from backend.studio.spec import Grain, Spec
 
 UNKNOWN = "Unknown"  # how a missing value is shown, and how it is selected
 
@@ -25,6 +25,7 @@ class DashboardState(BaseModel):
     model_config = ConfigDict(extra="forbid")
     filters: dict[str, list[str] | DateRange] = {}  # by filter id
     selections: dict[str, list[str]] = {}  # by tile id: the clicked values of a bar
+    grain: Grain | None = None  # overrides the grain of every date dimension
 
 
 class StateError(ValueError):
@@ -41,6 +42,7 @@ class Condition:
     values: tuple[str, ...] = ()
     start: str | None = None
     end: str | None = None
+    grain: Grain | None = None  # values are then date groups such as "2026-02", not raw values
 
 
 def click(state: DashboardState, tile_id: str, value: str) -> DashboardState:
@@ -89,8 +91,8 @@ def parse(spec: Spec, raw: dict) -> DashboardState:
     for name in given.selections:
         if name not in tiles:
             reasons.append(f"There is no tile called '{name}'.")
-        elif tiles[name].kind != "bar":
-            reasons.append(f"'{name}' is not a bar, so nothing on it can be selected.")
+        elif tiles[name].kind not in ("bar", "line"):
+            reasons.append(f"'{name}' is not a bar or a line, so nothing on it can be selected.")
     if reasons:
         raise StateError(reasons)
     return given
@@ -105,9 +107,11 @@ def conditions(spec: Spec, state: DashboardState, tile_id: str) -> list[Conditio
             found.append(Condition(f.field, start=value.start, end=value.end))
         elif isinstance(value, list) and value:
             found.append(Condition(f.field, values=tuple(value)))
-    dimensions = {d.id: d.field for d in spec.dimensions}
+    dimensions = {d.id: d for d in spec.dimensions}
     for tile in spec.tiles:
         picked = state.selections.get(tile.id)
         if tile.id != tile_id and picked and tile.dimension:
-            found.append(Condition(dimensions[tile.dimension], values=tuple(picked)))
+            d = dimensions[tile.dimension]
+            grain = (state.grain or d.grain) if d.grain else None
+            found.append(Condition(d.field, values=tuple(picked), grain=grain))
     return found

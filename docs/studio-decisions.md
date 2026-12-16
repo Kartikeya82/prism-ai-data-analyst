@@ -54,3 +54,45 @@ out): each fails, the second on the hard dataset only.
 files are committed (315 KB and 757 KB). Hard: 31,000 rows, 1,000 exact duplicates, 4,888 nulls,
 1,759 refunds, two currencies, 5,187 products, three date columns, null and misspelt regions
 (`north`, `Nrth`, ` West`, `Wst`, `Estt`, `SOUTH`). Duplicates are counted like any other rows.
+
+## Week 2: tile computation and four tile types (approved 16 Dec 2026, with Weeks 3 to 8)
+
+### Built
+
+All v1 measures (sum, average, count, distinct count, min, max, ratio of two measures, growth vs the
+previous period), formats (currency, percent, integer, decimals, units) through one formatter, time grain
+(year, quarter, month) with a time zone, dimension sort and top-N, KPI, bar, line and table tiles, and
+refusals with a reason. Tests: `tests/studio/test_studio_tiles.py` (each measure against pandas on both
+datasets, including nulls and refunds) and `src/studio/studio.test.tsx` (render snapshots).
+
+### Choices the plan did not settle
+
+- **Growth.** On a bar, line or table it compares each date group with the one before it on the main
+  date, so the dimension must group the main date by year, quarter or month, in date order, with no
+  top-N. On a number tile it needs a date range on the main date and compares it with the range of equal
+  length just before it. A group with no previous group, a previous value of zero, or no value is "n/a"
+  with that reason. Growth shows as a percent unless the spec sets another format.
+- **Ratio** is the first measure over the second, each worked out over the same rows (not an average of
+  row ratios). A zero or missing denominator is "n/a". A ratio of a ratio, or of a growth, is refused.
+- **Time zone.** Dates in the data are read as UTC. The spec's time zone decides which day, month or year
+  a row falls in and which day a date filter means. Default UTC.
+- **Date groups** are named `2026`, `2026-Q1`, `2026-02`; rows with no date are group "Unknown".
+- **Selecting on a line** filters the other tiles to that group in the grain being shown.
+- **Table.** At most 500 rows, in the dimension's sort order, with a note giving the real count. A table
+  takes a list of measures; other tiles take one.
+- **Checks.** The breakdown check runs only for sum and count (a breakdown of averages or distinct counts
+  does not add up) and is skipped when the rows were cut by top-N, the 500-row table limit or the
+  1,000-row result limit. The "filtering does not add" check runs for sum, count and distinct count.
+- **A fault in one tile** (including a bug) fails that tile with its reason; the others still show.
+- **Currencies are not converted.** The hard dataset has USD and EUR rows; a sum of `amount` adds them as
+  they are. Nothing refuses it yet; Week 9's Power BI comparison covers "both currencies".
+- **Not built from the plan's examples:** a pie-style share of a non-additive measure is not refused
+  because there is no pie or share yet (Weeks 10 and 11).
+
+### Tooling added
+
+`vitest` (dev dependency, exact version) for the plan's snapshot tests; `npm test` now runs in CI's
+frontend job. Plotly needs a browser, so the bar and line tiles are snapshotted as the figure handed to
+Plotly, and the chart component is replaced in those tests. `ChartPanel.tsx` gained one exported
+component, `PlotFigure`, so Studio draws with the same chart library and theme as the workspace.
+The page opens a saved dashboard with `?dashboard=<id>`.

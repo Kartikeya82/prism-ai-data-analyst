@@ -50,3 +50,42 @@ def run(dashboard: dict, state: dict | None = None) -> dict:
             return got
         time.sleep(0.2)
     raise AssertionError("the run did not finish")
+
+
+def make_dashboard(studio: dict, tiles: list, measures: list, dimensions=(), **spec) -> dict:
+    """A saved dashboard with exactly these parts. `spec` adds top-level settings (main_date...)."""
+    client = studio["client"]
+    created = client.post(f"{BASE}/dashboards", json={"dataset_id": studio["dataset_id"]})
+    assert created.status_code == 201, created.text
+    body = {
+        "spec_version": 1,
+        "dataset": created.json()["spec"]["dataset"],
+        "measures": measures,
+        "dimensions": list(dimensions),
+        "filters": [{"id": "when", "field": "order_date", "kind": "date"}],
+        "tiles": tiles,
+        "layout": [],
+        **spec,
+    }
+    saved = client.put(f"{BASE}/dashboards/{created.json()['id']}", json=body)
+    assert saved.status_code == 200, saved.text
+    return {**studio, "id": created.json()["id"], "spec": body}
+
+
+def try_save(studio: dict, tiles: list, measures: list, dimensions=(), **spec):
+    """Save a spec and return the response, for the refusals."""
+    client = studio["client"]
+    created = client.post(f"{BASE}/dashboards", json={"dataset_id": studio["dataset_id"]})
+    body = {
+        "spec_version": 1,
+        "dataset": created.json()["spec"]["dataset"],
+        "measures": measures,
+        "dimensions": list(dimensions),
+        "tiles": tiles,
+        **spec,
+    }
+    return client.put(f"{BASE}/dashboards/{created.json()['id']}", json=body)
+
+
+def kpi(tile_id: str, measure: str) -> dict:
+    return {"id": tile_id, "kind": "kpi", "measure": measure, "title": tile_id}

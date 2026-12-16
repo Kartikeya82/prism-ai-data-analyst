@@ -13,7 +13,7 @@ from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
 from backend.studio import invariants, semantics
 from backend.studio import state as states
-from backend.studio.spec import Spec, Tile
+from backend.studio.spec import ADDITIVE, NEVER_RISES, Spec, Tile
 
 RUNS: OrderedDict[str, dict] = OrderedDict()
 KEPT = 50
@@ -26,36 +26,50 @@ def _ask(sql: str, source: dict) -> dict:
 
 def run_tile(spec: Spec, tile: Tile, state: states.DashboardState, source: dict) -> dict:
     conditions = states.conditions(spec, state, tile.id)
-    sql = semantics.tile_sql(spec, tile, conditions)
-    shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title, "sql": sql}
+    shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title}
     try:
+        sql = semantics.tile_sql(spec, tile, conditions, state)
+        shown["sql"] = sql
         output = _ask(sql, source)
-        checks = []
-        if tile.kind == "kpi":
-            value = output["rows"][0][0]
-            shown["value"] = value
-            if conditions:  # the same measure with nothing filtered: filtering cannot add to it
-                everything = _ask(semantics.total_sql(spec, tile.measure, []), source)
-                whole, lowest = everything["rows"][0]
-                checks.append(invariants.filtered_within_unfiltered(value, whole, lowest))
-        else:
-            shown["rows"] = output["rows"]
+        shown.update(semantics.shape(spec, tile, output, state))
+        if tile.kind != "kpi":
             shown["highlight"] = states.highlighted(state, tile.id)
-            total = _ask(semantics.total_sql(spec, tile.measure, conditions), source)
-            checks.append(
-                invariants.breakdown_matches_total(
-                    output["rows"], total["rows"][0][0], output["row_count"] > len(output["rows"])
-                )
-            )
-        checks = [c for c in checks if c is not None]
+        checks = _checks(spec, tile, conditions, shown, source)
         shown.update(
-            status="done",
-            checks=[vars(c) for c in checks],
-            level=invariants.level(checks),
+            status="done", checks=[vars(c) for c in checks], level=invariants.level(checks)
+        )
+    except semantics.NotAvailable as why:
+        shown.update(
+            status="done", value=None, display="n/a", note=str(why), checks=[], level="Spec checked"
         )
     except (UnsafeQuery, ExecutionError, LookupError) as error:
         shown.update(status="failed", error=str(error), checks=[], level="Spec checked")
+    except Exception as error:  # a fault in one tile must not take the others down with it
+        shown.update(
+            status="failed",
+            error=f"This tile could not be worked out ({type(error).__name__}: {error}).",
+            checks=[],
+            level="Spec checked",
+        )
+    shown.pop("cut_off", None)
     return shown
+
+
+def _checks(spec: Spec, tile: Tile, conditions: list, shown: dict, source: dict) -> list:
+    """The checks that apply to this tile. Each costs one more query, so only applicable ones run."""
+    measure = next(m for m in spec.measures if m.id == tile.measure_ids[0])
+    if tile.kind == "kpi":
+        if not conditions or measure.op not in NEVER_RISES or shown["value"] is None:
+            return []
+        whole, lowest = _ask(semantics.total_sql(spec, measure.id, []), source)["rows"][0]
+        check = invariants.filtered_within_unfiltered(shown["value"], whole, lowest)
+        return [check] if check else []
+    pairs = [[row[0], row[1]] for row in shown["rows"]]  # a table's first measure column
+    if measure.op not in ADDITIVE or any(value is None for _, value in pairs):
+        return []
+    total = _ask(semantics.total_sql(spec, measure.id, conditions), source)["rows"][0][0]
+    check = invariants.breakdown_matches_total(pairs, total, shown["cut_off"])
+    return [check] if check else []
 
 
 def _work(run_id: str, spec: Spec, state: states.DashboardState, source: dict) -> None:

@@ -1,0 +1,110 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tile renders > bar figure 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text+x",
+        "hovertext": [
+          "120",
+          "80",
+          "The denominator is zero or missing.",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            0.35,
+            0.35,
+          ],
+        },
+        "text": [
+          "120",
+          "80",
+          "n/a",
+        ],
+        "textposition": "auto",
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+          "Unknown",
+        ],
+        "y": [
+          120,
+          80,
+          null,
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.25,
+      "xaxis": {
+        "type": "category",
+      },
+    },
+  },
+  "kind": "bar",
+  "title": "Revenue by region",
+}
+`;
+
+exports[`tile renders > kpi 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">Revenue</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><p class="text-4xl font-semibold tabular-nums">$1,234.50</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p></section>"`;
+
+exports[`tile renders > kpi that is n/a says why 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">Growth</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><p class="text-4xl font-semibold tabular-nums">n/a</p><p class="mt-1 text-xs text-[var(--muted)]">Growth compares two periods of equal length: pick a date range.</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p></section>"`;
+
+exports[`tile renders > line figure 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "connectgaps": false,
+        "hoverinfo": "text+x",
+        "hovertext": [
+          "10",
+          "14",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            1,
+          ],
+          "size": [
+            8,
+            8,
+          ],
+        },
+        "mode": "lines+markers",
+        "text": [
+          "10",
+          "14",
+        ],
+        "type": "scatter",
+        "x": [
+          "2026-01",
+          "2026-02",
+        ],
+        "y": [
+          10,
+          14,
+        ],
+      },
+    ],
+    "layout": {
+      "xaxis": {
+        "type": "category",
+      },
+    },
+  },
+  "kind": "line",
+  "title": "Orders by month",
+}
+`;
+
+exports[`tile renders > loading, failed and updating > failed 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="failed"><h2 class="text-sm font-semibold break-words">Revenue</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><p role="alert" class="text-sm">The engine stopped.</p></div></section>"`;
+
+exports[`tile renders > loading, failed and updating > loading 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" aria-busy="true" data-state="loading"><h2 class="text-sm font-semibold break-words">Revenue</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><p class="text-sm text-[var(--muted)]">Loading…</p></div></section>"`;
+
+exports[`tile renders > loading, failed and updating > updating 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" aria-busy="true" data-state="updating"><h2 class="text-sm font-semibold break-words">Revenue</h2><div class="mt-2 min-h-0 flex-1" style="opacity:0.5"><p class="text-4xl font-semibold tabular-nums">$1,234.50</p></div><p class="mt-2 text-xs text-[var(--muted)]">Updating…</p></section>"`;
+
+exports[`tile renders > table with its note 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">By product</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><div class="max-h-full overflow-auto"><table class="w-full text-left text-sm tabular-nums"><thead><tr><th class="sticky top-0 bg-[var(--card)] py-1 font-medium ">product</th><th class="sticky top-0 bg-[var(--card)] py-1 font-medium text-right">total</th></tr></thead><tbody><tr class="border-t border-[var(--line)]"><td class="py-1 ">P1</td><td class="py-1 text-right">5</td></tr></tbody></table></div><p class="mt-1 text-xs text-[var(--muted)]">Showing the first 500 of 5,187 rows, in the order of the dimension&#x27;s sort rule.</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p></section>"`;

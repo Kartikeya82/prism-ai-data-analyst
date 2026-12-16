@@ -5,11 +5,21 @@ and the tiles with their layout. A spec is plain data; nothing in it is code.
 """
 
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 SPEC_VERSION = 1
 ColumnType = Literal["numeric", "categorical", "datetime", "boolean"]
+Grain = Literal["year", "quarter", "month"]
+Sort = Literal["value_desc", "value_asc", "label_asc", "label_desc"]
+BASE_OPS = ("sum", "average", "count", "distinct_count", "min", "max")
+ADDITIVE = ("sum", "count")  # the groups of a breakdown add up to the whole
+NEVER_RISES = (
+    "sum",
+    "count",
+    "distinct_count",
+)  # with rows that are never negative, a filter cannot raise it
 
 
 class _Part(BaseModel):
@@ -27,15 +37,29 @@ class DatasetRef(_Part):
     columns: list[Column]  # the schema at that version, for the compatibility check
 
 
+class Format(_Part):
+    kind: Literal["number", "currency", "percent", "integer", "decimals", "units"] = "number"
+    currency: str | None = None  # a three-letter code, for kind "currency"
+    places: int | None = Field(None, ge=0, le=6)
+    unit: str | None = None  # for kind "units"
+
+
 class Measure(_Part):
     id: str
-    op: Literal["sum", "count"]
+    op: Literal["sum", "average", "count", "distinct_count", "min", "max", "ratio", "growth"]
     field: str | None = None  # a count with no field counts rows
+    numerator: str | None = None  # ratio: two other measures, each worked out over the same rows
+    denominator: str | None = None
+    of: str | None = None  # growth: the measure whose change from the previous period is shown
+    format: Format = Format()
 
 
 class Dimension(_Part):
     id: str
     field: str
+    grain: Grain | None = None  # set on a date column: group by year, quarter or month
+    sort: Sort | None = None  # default: value_desc for categories, label_asc for dates
+    top: int | None = Field(None, ge=1)  # keep only the first N groups after sorting
 
 
 class Filter(_Part):
@@ -46,10 +70,15 @@ class Filter(_Part):
 
 class Tile(_Part):
     id: str
-    kind: Literal["kpi", "bar"]
-    measure: str
+    kind: Literal["kpi", "bar", "line", "table"]
+    measure: str | None = None  # kpi, bar, line
+    measures: list[str] = []  # table: one column each
     dimension: str | None = None
     title: str = ""
+
+    @property
+    def measure_ids(self) -> list[str]:
+        return self.measures or ([self.measure] if self.measure else [])
 
 
 class Place(_Part):
@@ -63,6 +92,8 @@ class Place(_Part):
 class Spec(_Part):
     spec_version: int = SPEC_VERSION
     dataset: DatasetRef
+    main_date: str | None = None  # the date column that time comparisons and the grain use
+    timezone: str = "UTC"  # dates in the data are UTC; they are grouped and filtered in this zone
     measures: list[Measure] = []
     dimensions: list[Dimension] = []
     filters: list[Filter] = []
@@ -96,6 +127,99 @@ def _duplicates(kind: str, ids: list[str]) -> list[str]:
     return [f"Two {kind} are called '{i}'." for i in sorted({i for i in ids if ids.count(i) > 1})]
 
 
+def _measure_problems(m: Measure, kinds: dict, measures: dict, spec: Spec) -> list[str]:
+    found = []
+    if m.op in ("sum", "average", "min", "max", "distinct_count") and m.field is None:
+        return [f"Measure '{m.id}' works on a column but names none."]
+    if m.field is not None and m.field not in kinds:
+        return [f"Measure '{m.id}' uses the column '{m.field}', which the dataset does not have."]
+    if m.op in ("sum", "average", "min", "max") and kinds[m.field] != "numeric":
+        verb = {
+            "sum": "adds up",
+            "average": "averages",
+            "min": "takes the smallest of",
+            "max": "takes the largest of",
+        }[m.op]
+        found.append(f"Measure '{m.id}' {verb} '{m.field}', which is not a number column.")
+    if m.op == "ratio":
+        for role, ref in (("numerator", m.numerator), ("denominator", m.denominator)):
+            if ref is None:
+                found.append(f"Measure '{m.id}' is a ratio but names no {role}.")
+            elif ref not in measures:
+                found.append(
+                    f"Measure '{m.id}' uses the measure '{ref}' as its {role}, which is not defined."
+                )
+            elif measures[ref].op not in BASE_OPS:
+                found.append(
+                    f"Measure '{m.id}' divides by or into '{ref}', which is not a plain measure; a ratio of a ratio or a growth is not supported."
+                )
+    if m.op == "growth":
+        if m.of is None or m.of not in measures:
+            found.append(f"Measure '{m.id}' is a growth but names no defined measure to compare.")
+        elif measures[m.of].op == "growth":
+            found.append(f"Measure '{m.id}' is the growth of a growth, which is not supported.")
+        if spec.main_date is None:
+            found.append(
+                f"Measure '{m.id}' compares with the previous period, so the spec needs a main date."
+            )
+    f = m.format
+    if f.kind == "currency" and not (f.currency and len(f.currency) == 3 and f.currency.isalpha()):
+        found.append(f"Measure '{m.id}' is a currency but gives no three-letter code such as USD.")
+    if f.kind == "units" and not f.unit:
+        found.append(f"Measure '{m.id}' is in units but names no unit.")
+    return found
+
+
+def _shows_growth(spec: Spec, dimension_id: str, measures: dict) -> bool:
+    return any(
+        measures[i].op == "growth"
+        for tile in spec.tiles
+        if tile.dimension == dimension_id
+        for i in tile.measure_ids
+        if i in measures
+    )
+
+
+def _tile_problems(t: Tile, measures: dict, dimensions: dict, spec: Spec) -> list[str]:
+    found = []
+    ids = t.measure_ids
+    if t.kind == "table":
+        if not ids:
+            found.append(f"Tile '{t.id}' is a table, so it needs at least one measure.")
+    elif t.measures:
+        found.append(f"Tile '{t.id}' is not a table, so it takes one measure, not a list.")
+    elif not t.measure:
+        found.append(f"Tile '{t.id}' needs a measure.")
+    for i in ids:
+        if i not in measures:
+            found.append(f"Tile '{t.id}' uses the measure '{i}', which is not defined.")
+    if t.dimension is not None and t.dimension not in dimensions:
+        found.append(f"Tile '{t.id}' uses the dimension '{t.dimension}', which is not defined.")
+    dimension = dimensions.get(t.dimension)
+    if t.kind in ("bar", "table") and t.dimension is None:
+        found.append(f"Tile '{t.id}' is a {t.kind}, so it needs a dimension.")
+    if t.kind == "kpi" and t.dimension is not None:
+        found.append(f"Tile '{t.id}' is a number, so it cannot have a dimension.")
+    if t.kind == "line":
+        if dimension is None:
+            found.append(f"Tile '{t.id}' is a line, so it needs a date dimension.")
+        elif dimension.grain is None:
+            found.append(
+                f"Tile '{t.id}' is a line, but dimension '{dimension.id}' is not grouped by year, quarter or month."
+            )
+    for i in ids:
+        if i in measures and measures[i].op == "growth" and t.kind != "kpi":
+            if dimension is None or dimension.grain is None or dimension.field != spec.main_date:
+                found.append(
+                    f"Tile '{t.id}' shows growth, so its dimension must group the main date by year, quarter or month."
+                )
+            elif dimension.top is not None:
+                found.append(
+                    f"Tile '{t.id}' shows growth, which needs every period, so the dimension cannot keep only the top {dimension.top}."
+                )
+    return found
+
+
 def problems(spec: Spec) -> list[str]:
     """Everything wrong with how the parts refer to one another and to the data."""
     found = []
@@ -106,26 +230,32 @@ def problems(spec: Spec) -> list[str]:
         )
     kinds = {c.name: c.type for c in spec.dataset.columns}
     measures = {m.id: m for m in spec.measures}
-    dimensions = {d.id for d in spec.dimensions}
     tiles = {t.id for t in spec.tiles}
     found += _duplicates("measures", [m.id for m in spec.measures])
     found += _duplicates("dimensions", [d.id for d in spec.dimensions])
     found += _duplicates("filters", [f.id for f in spec.filters])
     found += _duplicates("tiles", [t.id for t in spec.tiles])
 
+    try:
+        ZoneInfo(spec.timezone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        found.append(f"'{spec.timezone}' is not a time zone name such as 'Asia/Kolkata' or 'UTC'.")
+    if spec.main_date is not None and kinds.get(spec.main_date) != "datetime":
+        found.append(f"The main date '{spec.main_date}' is not a date column of the dataset.")
     for m in spec.measures:
-        if m.field is not None and m.field not in kinds:
-            found.append(
-                f"Measure '{m.id}' uses the column '{m.field}', which the dataset does not have."
-            )
-        elif m.op == "sum" and m.field is None:
-            found.append(f"Measure '{m.id}' adds up a column but names none.")
-        elif m.op == "sum" and kinds[m.field] != "numeric":
-            found.append(f"Measure '{m.id}' adds up '{m.field}', which is not a number column.")
+        found += _measure_problems(m, kinds, measures, spec)
     for d in spec.dimensions:
         if d.field not in kinds:
             found.append(
                 f"Dimension '{d.id}' uses the column '{d.field}', which the dataset does not have."
+            )
+        elif d.grain and kinds[d.field] != "datetime":
+            found.append(
+                f"Dimension '{d.id}' groups by {d.grain}, but '{d.field}' is not a date column."
+            )
+        elif d.sort and d.sort.startswith("value") and _shows_growth(spec, d.id, measures):
+            found.append(
+                f"Dimension '{d.id}' is sorted by value, but growth can only follow the dates."
             )
     for f in spec.filters:
         if f.field not in kinds:
@@ -139,14 +269,7 @@ def problems(spec: Spec) -> list[str]:
                 f"Filter '{f.id}' lists categories, but '{f.field}' is not a category column."
             )
     for t in spec.tiles:
-        if t.measure not in measures:
-            found.append(f"Tile '{t.id}' uses the measure '{t.measure}', which is not defined.")
-        if t.dimension is not None and t.dimension not in dimensions:
-            found.append(f"Tile '{t.id}' uses the dimension '{t.dimension}', which is not defined.")
-        if t.kind == "bar" and t.dimension is None:
-            found.append(f"Tile '{t.id}' is a bar, so it needs a dimension.")
-        if t.kind == "kpi" and t.dimension is not None:
-            found.append(f"Tile '{t.id}' is a number, so it cannot have a dimension.")
+        found += _tile_problems(t, measures, {d.id: d for d in spec.dimensions}, spec)
     for place in spec.layout:
         if place.tile not in tiles:
             found.append(f"The layout places a tile '{place.tile}' that does not exist.")
