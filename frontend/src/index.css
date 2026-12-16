@@ -970,7 +970,7 @@
   }
 
   .intro-mark {
-    animation: intro-mark 650ms cubic-bezier(0.22, 1, 0.36, 1) 1050ms forwards;
+    animation: intro-mark 900ms cubic-bezier(0.22, 1, 0.36, 1) 1000ms forwards;
   }
 
   .studio-intro[data-phase='open'] .intro-mark {
@@ -1011,15 +1011,18 @@
   }
 }
 
+/* The same turn as the home screen's prism (prism-in): it comes in tilted and settles upright. */
 @keyframes intro-mark {
   from {
     opacity: 0;
-    scale: 0.6;
+    scale: 0.7;
+    rotate: -14deg;
   }
 
   to {
     opacity: 1;
     scale: 1;
+    rotate: 0deg;
   }
 }
 
