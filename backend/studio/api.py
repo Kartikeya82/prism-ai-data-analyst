@@ -6,7 +6,18 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from backend.data import registry
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import compat, events, migrations, remap, runner, semantics, starter
+from backend.studio import ask as asking
+from backend.studio import (
+    compat,
+    events,
+    migrations,
+    patches,
+    profile,
+    remap,
+    runner,
+    semantics,
+    starter,
+)
 from backend.studio import state as states
 from backend.studio import store
 from backend.studio.spec import SpecError, parse
@@ -79,7 +90,7 @@ def create(body: dict):
         "version": registry.version_id(record),
         "columns": [{"name": c["name"], "type": c["type"]} for c in record["schema"]["columns"]],
     }
-    spec = starter.minimal(dataset)
+    spec = starter.build(dataset, profile.build(record["id"]))
     return _view(_dashboard(store.create(record["id"], spec)))
 
 
@@ -109,11 +120,34 @@ def save(dashboard_id: str, body: dict, x_studio_window: str | None = Header(Non
 
 @router.post("/dashboards/{dashboard_id}/patch")
 def patch(dashboard_id: str, body: dict, x_studio_window: str | None = Header(None)):
-    """body: {"spec", "summary"}: a confirmed change, recorded in the history. (Week 5 adds the patch
-    format that produces `spec`; until then the page sends the whole new spec.)"""
+    """body: {"patch": {"ops": [...]}, "summary"?}: a confirmed change, applied to the saved spec,
+    checked, and recorded in the history. (A body with "spec" instead saves that whole spec.)"""
+    found = _dashboard(dashboard_id)
+    if "patch" not in body:
+        return _replace(
+            dashboard_id, body.get("spec", {}), body.get("summary") or "Changed", x_studio_window
+        )
+    try:
+        change = patches.parse_patch(body["patch"])
+        new = patches.apply(found["spec"], change)
+    except patches.PatchError as error:
+        return _refuse(422, error.reasons)
     return _replace(
-        dashboard_id, body.get("spec", {}), body.get("summary") or "Changed", x_studio_window
+        dashboard_id, new, body.get("summary") or patches.summary(change), x_studio_window
     )
+
+
+@router.post("/dashboards/{dashboard_id}/ask")
+def ask(dashboard_id: str, body: dict):
+    """body: {"request"}. A proposed change, a question with choices, or a sentence saying why not.
+    Nothing is changed; a proposed change is confirmed with POST /patch."""
+    found = _dashboard(dashboard_id)
+    request = str(body.get("request", "")).strip()
+    if not request:
+        return _refuse(422, ["Say what to change."])
+    if len(request) > 500:
+        return _refuse(422, ["Keep the request under 500 characters."])
+    return asking.respond(request, found["spec"], found["dataset_id"])
 
 
 def _step(dashboard_id: str, direction: int, window: str | None):

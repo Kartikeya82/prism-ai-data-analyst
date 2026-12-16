@@ -59,3 +59,9 @@ export type DateRange = { start?: string; end?: string }
 export type FilterValue = string[] | DateRange
 export type StudioState = { filters: Record<string, FilterValue>; selections: Record<string, string[]>; grain?: string }
 export type Choices = { values?: string[]; truncated?: boolean; min?: string; max?: string }
+
+// What POST /dashboards/{id}/ask answers. Nothing is changed until a proposal is applied.
+export type Proposal = { kind: 'patch'; patch: unknown[]; summary: string; lines: string[]; state: { filters: Record<string, FilterValue> } | null; source: 'rules' | 'model' }
+export type Question = { kind: 'ask'; question: string; choices: { label: string; request: string }[] }
+export type Nothing = { kind: 'none'; message: string }
+export type Answer = Proposal | Question | Nothing

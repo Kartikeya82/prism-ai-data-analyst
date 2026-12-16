@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { postJson, request } from '../api'
+import AskPanel from './AskPanel'
 import Canvas from './Canvas'
 import ChipRow from './ChipRow'
 import FilterBar from './FilterBar'
@@ -8,7 +9,7 @@ import { type Action, apply } from './interactions'
 import { LockNotice, NewerNotice, RemapPanel } from './Notices'
 import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
-import type { Choices, Dashboard, Place, Run, StudioState } from './types'
+import type { Choices, Dashboard, Place, Proposal, Run, StudioState } from './types'
 
 // Prism Studio. Week 4: runs wait 300 ms and replace each other, undo and redo, one editing window
 // at a time, a notice when the data has a newer version, and field mapping when it changed.
@@ -127,10 +128,10 @@ export default function StudioPage() {
       const got: Dashboard = await request(`${BASE}/dashboards/${id}${path}`, { method, headers: { 'Content-Type': 'application/json', ...asWindow }, body: body === undefined ? undefined : JSON.stringify(body) })
       setDashboard(got)
       setError('')
-      return true
+      return got
     } catch (e) {
       setError((e as Error).message)
-      return false
+      return null
     }
   }
 
@@ -145,6 +146,17 @@ export default function StudioPage() {
   const refreshChoices = async (body: Dashboard) => {
     const entries = await Promise.all(body.spec.filters.map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
     setChoices(Object.fromEntries(entries))
+  }
+  // A confirmed proposal: its patch is saved (and recorded for undo), its filter values are set.
+  const applyProposal = async (p: Proposal) => {
+    if (p.patch.length) {
+      const got = await edit('/patch', { patch: { ops: p.patch }, summary: p.summary })
+      if (!got) return false
+      void refreshChoices(got)
+    }
+    const set = p.state?.filters
+    if (set) setState((now) => ({ ...now, filters: { ...now.filters, ...set } }))
+    return true
   }
   const useNewer = async () => {
     if (await edit('/remap', { mapping: {} })) { setNewer(''); if (dashboard) void refreshChoices(dashboard) }
@@ -187,6 +199,7 @@ export default function StudioPage() {
             <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} />
             <GrainSwitch spec={dashboard.spec} state={state} onAction={act} />
           </div>
+          <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
           <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={updating} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={readOnly ? undefined : saveLayout} />
         </>

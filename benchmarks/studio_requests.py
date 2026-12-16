@@ -1,0 +1,209 @@
+"""The known-answer requests for Studio's plain-English edits (Studio plan, Week 5).
+
+Each is a request made on the starter dashboard of one or both benchmark datasets, with what must
+come back: a patch (and any filter values to set), a question with choices, or a sentence saying why
+not. A request a rule can answer must make no model call. Where the model is the one to answer, `model`
+is the reply it is stood in for: hand-written tool calls in the form the model returns them, so that the
+tests are the same offline and in CI; a live smoke test is in docs/studio-decisions.md.
+
+`{this_year}` and `{last_year}` are filled in when the test runs.
+"""
+
+
+def patch(*ops, state=None, model=None, on="both"):
+    return {"expect": {"patch": list(ops), "state": state}, "model": model, "on": on}
+
+
+def ask(question: str, *choices: str, on="both", model=None):
+    return {"expect": {"ask": question, "choices": list(choices)}, "model": model, "on": on}
+
+
+def none(message: str, on="both", model=None):
+    return {"expect": {"none": message}, "model": model, "on": on}
+
+
+def change(part: str, id: str, /, **value):
+    return {"op": "change", "kind": part, "id": id, "value": value}
+
+
+def add(part: str, id: str, /, **value):
+    return {"op": "add", "kind": part, "id": id, "value": value}
+
+
+def remove(part: str, id: str, /):
+    return {"op": "remove", "kind": part, "id": id}
+
+
+def calls(*ops):
+    """The model's reply: one propose_patch call carrying these operations."""
+    return {"tool_calls": [{"name": "propose_patch", "arguments": {"ops": list(ops)}}]}
+
+
+YEAR = {"start": "{this_year}-01-01", "end": "{this_year}-12-31"}
+LAST = {"start": "{last_year}-01-01", "end": "{last_year}-12-31"}
+STATUS_KEEP = {"filters": {"status": ["completed"]}}
+
+REQUESTS = {
+    # chart type
+    'change "Total amount by month" to a bar chart': patch(change("tile", "trend", kind="bar")),
+    "make the line chart a table": patch(
+        change("tile", "trend", kind="table", measure=None, measures=["total"])
+    ),
+    "turn the table into a bar chart": patch(
+        change("tile", "ranking", kind="bar", measure="total", measures=[])
+    ),
+    "turn the bar chart into a line chart": none("not grouped by year, quarter or month"),
+    "make the number tile a bar chart": ask(
+        "Which tile?", "Total amount", "Rows", "Average amount"
+    ),
+    # names
+    'rename "Rows" to "Order count"': patch(change("tile", "kpi_rows", title="Order count")),
+    'rename the bar chart to "Sales by status"': patch(
+        change("tile", "breakdown", title="Sales by status")
+    ),
+    'rename the line chart as "Monthly trend"': patch(
+        change("tile", "trend", title="Monthly trend")
+    ),
+    # filters
+    "add a filter on product": patch(add("filter", "product", field="product", kind="category")),
+    "add a filter for shipment_date": patch(
+        add("filter", "shipment_date", field="shipment_date", kind="date")
+    ),
+    "add a filter on date": ask(
+        "Which column do you mean by 'date'?", "order_date", "shipment_date", "delivery_date"
+    ),
+    "add a filter on order_date": none("already a filter on 'order_date'"),
+    "add a filter on colour": none("no column that matches"),
+    "remove the order_date filter": patch(remove("filter", "when")),
+    "remove the filter on order_date": patch(remove("filter", "when")),
+    "remove the shipment_date filter": none("no filter on 'shipment_date'"),
+    # tiles
+    "remove the rows tile": patch(remove("tile", "kpi_rows")),
+    "delete the table": patch(remove("tile", "ranking")),
+    "remove the pie chart": none(
+        "no pie chart", model={"content": "There is no pie chart on this dashboard."}
+    ),
+    # grain
+    "change the grain to quarter": patch(change("dimension", "by_month", grain="quarter")),
+    "group dates by year": patch(change("dimension", "by_month", grain="year")),
+    "change the grain to month": none("already grouped by month"),
+    # top N
+    "show top 5 products": patch(change("dimension", "top_many", top=5, sort="value_desc")),
+    "show the top 3 products": patch(change("dimension", "top_many", top=3, sort="value_desc")),
+    "show top products": ask("How many?", "Top 5", "Top 10", "Top 20"),
+    "show the most popular products": ask("How many?", "Top 5", "Top 10", "Top 20"),
+    # values
+    "show only this year": ask(
+        "Which date do you mean?", "order_date (the main date)", "shipment_date", "delivery_date"
+    ),
+    "only last year using shipment_date": patch(
+        add("filter", "shipment_date", field="shipment_date", kind="date"),
+        state={"filters": {"shipment_date": LAST}},
+    ),
+    "only this year using order_date": patch(state={"filters": {"when": YEAR}}),
+    "profit this year excluding cancelled orders": ask(
+        "Which date do you mean?", "order_date (the main date)", "shipment_date", "delivery_date"
+    ),
+    "exclude negative amount": none("negative amounts cannot be left out"),
+    # model-answered
+    "add a KPI for the average order quantity": (lambda ops: patch(*ops, model=calls(*ops)))(
+        [
+            add("measure", "avg_qty", op="average", field="quantity"),
+            add("tile", "kpi_avg_qty", kind="kpi", title="Average quantity", measure="avg_qty"),
+        ]
+    ),
+    "show quantity by status as a bar chart": (lambda ops: patch(*ops, model=calls(*ops)))(
+        [
+            add("measure", "sum_qty", op="sum", field="quantity"),
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "qty_by_status",
+                kind="bar",
+                title="Quantity by status",
+                measure="sum_qty",
+                dimension="by_status",
+            ),
+        ]
+    ),
+    "add a table of orders by region": (lambda ops: patch(*ops, model=calls(*ops)))(
+        [
+            add("dimension", "by_region", field="region"),
+            add(
+                "tile",
+                "orders_by_region",
+                kind="table",
+                title="Orders by region",
+                measures=["rows"],
+                dimension="by_region",
+            ),
+        ]
+    ),
+    "how many distinct products are there?": none(
+        "40 or 5,187", model={"content": "There are 40 or 5,187 products, depending on the data."}
+    ),
+    "profit this year using order_date": none(
+        "no profit column", model={"content": "This data has no profit column."}, on="clean"
+    ),
+    # model output that must be refused
+    "add a tile for profit": none(
+        "would not work",
+        model=calls(
+            add("measure", "profit", op="sum", field="profit"),
+            add("tile", "profit_kpi", kind="kpi", title="Profit", measure="profit"),
+        ),
+    ),
+    "add a pie chart of revenue by region": none(
+        "would not work", model=calls(add("tile", "pie", kind="pie", title="Pie", measure="total"))
+    ),
+    "add a measure nobody sees": none(
+        "no tile would show it", model=calls(add("measure", "spare", op="count"))
+    ),
+    "delete everything": none(
+        "cannot do", model={"tool_calls": [{"name": "drop_all", "arguments": {"id": "all"}}]}
+    ),
+    "make it better": none(
+        "cannot do",
+        model={"tool_calls": [{"name": "propose_patch", "arguments": {"ops": "everything"}}]},
+    ),
+}
+
+# Dataset-specific answers (the hard data has misspelled regions and a negative amount).
+ONLY = {
+    "clean": {
+        "only North": patch(state={"filters": {"pick": ["North"]}}),
+        "only north": ask("'north' is not a value in the data exactly", "region: North"),
+        "only Nort": ask("'Nort' is not a value in the data exactly", "region: North"),
+        "exclude cancelled": patch(
+            add("filter", "status", field="status", kind="category"), state=STATUS_KEEP
+        ),
+        'exclude status "cancelled"': patch(
+            add("filter", "status", field="status", kind="category"), state=STATUS_KEEP
+        ),
+    },
+    "hard": {
+        "only North": patch(
+            add("filter", "region", field="region", kind="category"),
+            state={"filters": {"region": ["North"]}},
+        ),
+        "only north": patch(
+            add("filter", "region", field="region", kind="category"),
+            state={"filters": {"region": ["north"]}},
+        ),
+        "only Nort": ask(
+            "'Nort' is not a value in the data exactly",
+            "region: North",
+            "region: Nrth",
+            "region: north",
+        ),
+        "exclude cancelled": ask(
+            "How is a cancelled order marked in this data?",
+            'status = "cancelled"',
+            "a negative amount",
+        ),
+        'exclude status "cancelled"': patch(
+            add("filter", "status", field="status", kind="category"),
+            state={"filters": {"status": ["completed", "Unknown"]}},
+        ),
+    },
+}

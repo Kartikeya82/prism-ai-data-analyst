@@ -88,9 +88,10 @@ Stages 4 and 5 are on hold; the user moved to the Studio plan (15 weeks, `v1.5.0
 - **Week 1, the prototype gate: built.** Spec, semantic layer, filter state, checks, compatibility,
   five endpoints, a bare `/studio` page, two benchmark datasets. The five gate tests pass on both
   datasets. Decisions and differences from the plan: `docs/studio-decisions.md`.
-- **Weeks 2 to 4: built** (approved with Weeks 5 to 8, 16 Dec 2026): all measures and four tile types, filters and
+- **Weeks 2 to 5: built** (approved with Weeks 5 to 8, 16 Dec 2026): all measures and four tile types, filters and
   cross-filtering, then checks with an independent recount, a query planner, run limits and cancel, undo
-  history, the edit lock, dataset events and field remapping. Weeks 5 to 8 are approved; the full suite runs once at
+  history, the edit lock, dataset events and field remapping, then plain-English edits (rules first, the model
+  second, questions when a request is ambiguous). Weeks 6 to 8 are approved; the full suite runs once at
   the end of Week 8. Weeks 9 to 15: not approved.
 
 ## Pending

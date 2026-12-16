@@ -175,8 +175,8 @@ Week 1 (the prototype gate, approved 16 Dec 2026) is built and its five gate tes
 The user approved building Weeks 2-8 together (16 Dec 2026); Weeks 9-15 are not approved. Studio testing rule (user's choice, 16 Dec 2026,
 replacing an earlier "once a week"): do not run the full suite while building Studio. Run `tests/studio/` and the existing tests next to what was
 touched, and run the full suite once at the end of Week 8 (the user confirmed this, 16 Dec 2026, when I asked about "week 9").
-CI runs the full suite on push. Weeks 2 (973 passed) and 1 (915) were each checked in full before their commits. Weeks 3 (filters, cross-filtering, layout)
-and 4 (checks with a pandas recount, query planner, run limits and cancel, history and undo, edit lock, dataset events, field remapping) are built and
+CI runs the full suite on push. Weeks 2 (973 passed) and 1 (915) were each checked in full before their commits. Weeks 3 (filters, cross-filtering, layout),
+5 (plain-English edits: patches, rules, one model tool `propose_patch`, ambiguity questions, 46 known requests) and 4 (checks with a pandas recount, query planner, run limits and cancel, history and undo, edit lock, dataset events, field remapping) are built and
 committed without the full suite; `tests/studio/` passes.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`

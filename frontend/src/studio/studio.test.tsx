@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { Reply } from './AskPanel'
 import Canvas, { placements } from './Canvas'
 import { barFigure, lineFigure } from './figures'
 import KpiTile from './tiles/KpiTile'
@@ -55,5 +56,31 @@ describe('canvas', () => {
   it('shows a loading frame for every tile before any result arrives', () => {
     const html = renderToStaticMarkup(<Canvas spec={{ ...spec, tiles: [{ id: 'k', kind: 'kpi' }, { id: 't', kind: 'table' }] }} results={{}} updating={() => false} onPick={() => {}} />)
     expect(html.match(/data-state="loading"/g)).toHaveLength(2)
+  })
+})
+
+describe('ask panel replies', () => {
+  const noop = () => {}
+  it('a proposal lists what it would do and offers apply and cancel', () => {
+    const html = renderToStaticMarkup(<Reply answer={{ kind: 'patch', patch: [{}], summary: 'Changes 1 dimension.', lines: ["Change dimension 'by_month' (grain: month → quarter)."], state: null, source: 'rules' }} busy={false} onChoose={noop} onApply={noop} onCancel={noop} />)
+    expect(html).toContain('Changes 1 dimension.')
+    expect(html).toContain('grain: month')
+    expect(html).toContain('>Apply<')
+    expect(html).toContain('>Cancel<')
+    expect(html).not.toContain('proposed by the model')
+  })
+  it('says when the model proposed it', () => {
+    const html = renderToStaticMarkup(<Reply answer={{ kind: 'patch', patch: [{}], summary: 'Adds 1 tile.', lines: [], state: null, source: 'model' }} busy={false} onChoose={noop} onApply={noop} onCancel={noop} />)
+    expect(html).toContain('proposed by the model')
+  })
+  it('a question shows each choice as a button', () => {
+    const html = renderToStaticMarkup(<Reply answer={{ kind: 'ask', question: 'How many?', choices: [{ label: 'Top 5', request: 'show top 5 product' }, { label: 'Top 10', request: 'show top 10 product' }] }} busy={false} onChoose={noop} onApply={noop} onCancel={noop} />)
+    expect(html).toContain('How many?')
+    expect(html.match(/<button/g)).toHaveLength(2)
+  })
+  it('a refusal is a sentence with no buttons', () => {
+    const html = renderToStaticMarkup(<Reply answer={{ kind: 'none', message: 'No tile groups by date.' }} busy={false} onChoose={noop} onApply={noop} onCancel={noop} />)
+    expect(html).toContain('No tile groups by date.')
+    expect(html).not.toContain('<button')
   })
 })

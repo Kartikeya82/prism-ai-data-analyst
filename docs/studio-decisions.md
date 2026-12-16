@@ -161,3 +161,49 @@ The page opens a saved dashboard with `?dashboard=<id>`.
   data version.
 - **Not built:** the plan's "field remapping" for a column that changed type is offered like a missing
   one; a rename is not detected automatically, the person picks the new field.
+
+## Week 5: plain-English edits
+
+- **A patch is the only way a request changes a dashboard.** `patches.py`: `add`, `change` or `remove`
+  on a tile, measure, dimension or filter, by id (at most 12 per patch). It is applied to a copy of the
+  spec, and the copy is checked with the same rules as a saved spec; a patch that fails is refused whole.
+  A new tile is placed under the others. `POST /dashboards/{id}/patch` now takes `{"patch": {"ops"}}` and
+  applies it itself to the saved spec (the Week 4 form with a whole `spec` still works).
+- **Three kinds of answer from `POST /dashboards/{id}/ask`:** a patch to confirm (with a plain summary such
+  as "Adds 1 tile, 1 measure.", one sentence per operation, and any filter values to set), a question with
+  choices, or a sentence saying why not. Asking never changes anything.
+- **Rules first, the model second.** `rules.py` answers without a model call: chart type, add or remove a
+  filter, rename or remove a tile, date grain, top N, "only X" / "exclude X" for a value that is in the data,
+  and "this year" / "last year" on a named date. Everything else goes to the model through `complete()`
+  (tier "light"), with the spec and the data's fields (types, example values or range) in the prompt.
+- **One model tool, `propose_patch`.** The first design had one tool per kind of change; the model
+  (gpt-oss-120b on Groq) made only the first call of several, so "add a KPI" added a measure and no tile.
+  One tool whose argument is the list of operations fixed it. A patch that adds a measure or dimension no
+  tile would show is refused with a sentence. A reply the provider rejects ("tool call validation failed")
+  is shown as "The model's answer could not be used". Answers are cached in memory by spec and request.
+- **Values that are filter state, not spec.** "Only North" and "this year" are dashboard state, so a proposal
+  can carry `state.filters` as well as a patch (adding the filter if there is none). "Exclude X" sets the
+  filter to every other value, plus Unknown when the column has gaps. Only for text columns whose values
+  are all known (60 or fewer different values).
+- **Questions, not guesses** (`ambiguity.py`, `rules._ask_first`): a word that is more than one column
+  ("date" with three date columns), a value that is not in the data exactly ("only north": did you mean
+  North?), "top" or "most" with no number (5, 10 or 20), "this year" with several date columns (which one;
+  the main date is marked), and "excluding cancelled" when cancelled orders are marked in more than one way
+  (on the hard data: a status value, or a negative amount). Each choice sends the whole request again with
+  the word made exact, so the page keeps no conversation. Limit: a choice made for a part of a longer
+  request (the cancellation question) sends only that part; the rest has to be asked again.
+- **Negative amounts cannot be filtered out** (a filter keeps or drops values of a text column, not rows by
+  sign), so that choice is answered with a sentence saying so.
+- **The starter** (`starter.build`) is now 4 to 6 tiles from the profile: three totals (sum, rows, average of
+  the most money-like number column), a monthly line on the main date, a bar by the category whose number
+  of values is closest to four, and a top-10 table of a column with many values; a date filter and a
+  category filter. `profile.py` supplies types, distinct counts, values and ranges with two small queries,
+  kept per data version.
+- **The known-answer set** is `benchmarks/studio_requests.py`: 46 different requests across both datasets (rules,
+  questions, refusals and model-answered requests). The model's replies in it are hand-written tool calls,
+  so the tests run the same offline and in CI; they check that rule-handled requests make no model call
+  and that malformed or out-of-spec model output is refused and never applied.
+- **Live smoke test** (16 Dec 2026, Groq, demo dataset): "add a KPI for the average discount" and "show
+  units sold by product category as a bar chart" gave a measure and a tile each; "how profitable are we?"
+  was answered with a sentence and no tool; "a table of revenue by region and product category" was refused
+  because the model invented a setting a tile does not have.
