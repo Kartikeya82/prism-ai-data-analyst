@@ -13,6 +13,18 @@ export function LockNotice({ onTakeOver }: { onTakeOver: () => void }) {
   )
 }
 
+// Spark did not answer (or the dashboard has a tile Spark cannot run): the person chooses, nothing
+// switches by itself.
+export function EngineNotice({ failed, message, onRetry, onSwitch }: { failed: number; message: string; onRetry: () => void; onSwitch: () => void }) {
+  return (
+    <p role="alert" className="card flex flex-wrap items-center gap-3 p-3 text-sm">
+      {message || `Spark did not answer for ${failed} ${failed === 1 ? 'tile' : 'tiles'}.`}
+      <button type="button" className="card px-3 py-1" onClick={onRetry}>Retry</button>
+      <button type="button" className="card px-3 py-1" onClick={onSwitch}>Switch dashboard to DuckDB</button>
+    </p>
+  )
+}
+
 export function NewerNotice({ deleted, onUpdate }: { deleted: boolean; onUpdate: () => void }) {
   if (deleted) return <p role="alert" className="card p-3 text-sm">This dataset has been deleted. The dashboard stays as it is, but it cannot be run.</p>
   return (

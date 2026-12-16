@@ -4,7 +4,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from backend.data import registry
-from backend.engines import strategy
+from backend.engines import metadata, strategy
 from backend.execution.sandbox import ExecutionError
 from backend.studio import ask as asking
 from backend.studio import (
@@ -38,11 +38,26 @@ def _dataset(dataset_id: str) -> dict:
     return record
 
 
-def _engine(dataset_id: str) -> str:
+def _engine(dataset_id: str, prefer: str = "auto") -> str:
     try:
-        return strategy.pick("run_sql_query", {"dataset_id": dataset_id}).label
+        return strategy.pick("run_sql_query", {"dataset_id": dataset_id}, prefer).label
     except ExecutionError as error:
         raise HTTPException(409, str(error)) from None
+
+
+def _prefer(body: dict | None) -> str:
+    """The engine the page asks for: "auto" (Prism's rule), "spark" or "duckdb"."""
+    asked = (body or {}).get("engine", "auto")
+    if asked not in ("auto", "spark", "duckdb"):
+        raise HTTPException(422, "The engine must be auto, spark or duckdb.")
+    return asked
+
+
+def _nullable(record: dict) -> set[str] | None:
+    try:
+        return metadata.read(record["path"])["nullable"]
+    except (OSError, ValueError, KeyError):
+        return None  # unknown: every column may hold nulls
 
 
 def _dashboard(dashboard_id: str) -> dict:
@@ -216,9 +231,22 @@ def run(dashboard_id: str, body: dict | None = None):
         state = states.parse(spec, (body or {}).get("state", {}))
     except states.StateError as error:
         return _refuse(422, error.reasons)
-    version, engine = registry.version_id(record), _engine(found["dataset_id"])
-    run_id = runner.start(spec, state, {"dataset_id": found["dataset_id"]}, version, engine)
-    return {"run_id": run_id, "dataset_version": version, "engine": engine}
+    prefer = _prefer(body)
+    version, engine = registry.version_id(record), _engine(found["dataset_id"], prefer)
+    if engine.startswith("spark"):
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        if reasons:
+            return _refuse(409, [*reasons, "Switch this dashboard to DuckDB to run it."])
+    note = None
+    if (body or {}).get("switched_from"):
+        note = (
+            f"Results now come from {engine}, not {str(body['switched_from'])[:40]}: the dashboard "
+            "was switched to a different engine."
+        )
+    run_id = runner.start(
+        spec, state, {"dataset_id": found["dataset_id"]}, version, engine, prefer, note
+    )
+    return {"run_id": run_id, "dataset_version": version, "engine": engine, "note": note}
 
 
 @router.get("/runs/{run_id}")
@@ -289,11 +317,16 @@ def export(dashboard_id: str, body: dict):
         state = states.parse(spec, body.get("state", {}))
     except states.StateError as error:
         return _refuse(422, error.reasons)
+    prefer = _prefer(body)
     source, version, engine = (
         {"dataset_id": found["dataset_id"]},
         registry.version_id(record),
-        _engine(found["dataset_id"]),
+        _engine(found["dataset_id"], prefer),
     )
+    if engine.startswith("spark"):
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        if reasons:
+            return _refuse(409, [*reasons, "Switch this dashboard to DuckDB to export it."])
     try:
         choices = {
             f.id: export_html._options(spec, f, source, _ask_engine)
@@ -317,7 +350,7 @@ def export(dashboard_id: str, body: dict):
                 "Narrow the filters, or export without the rows."
             ],
         )
-    runs = export_html.collect(spec, state, source, version, engine, views)
+    runs = export_html.collect(spec, state, source, version, engine, views, prefer)
     page = export_html.render(
         f"{record['name']}: Prism Studio dashboard",
         spec,

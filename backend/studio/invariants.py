@@ -104,7 +104,7 @@ def load_frame(record: dict, version: str) -> pd.DataFrame | None:
     from backend.data.schema import typed_table
 
     path = Path(record.get("path") or "")
-    if not path.is_file() or path.stat().st_size > RECOUNT_MB * 1024 * 1024:
+    if path.suffix == ".s3" or not path.is_file() or path.stat().st_size > RECOUNT_MB * 1024 * 1024:
         return None
     key = (record["id"], version)
     with _frame_lock:

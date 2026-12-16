@@ -34,6 +34,7 @@ export type Run = {
   engine: string
   dataset_version: string
   error?: string
+  note?: string // set when the dashboard was switched to a different engine
 }
 
 export type SpecTile = { id: string; kind: TileResult['kind']; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string }

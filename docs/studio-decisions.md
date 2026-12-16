@@ -225,3 +225,36 @@ The page opens a saved dashboard with `?dashboard=<id>`.
   first run 5.1 s, repeat 0 s (cache), one category filter about 9.9 s median. Above `PRISM_STUDIO_RECOUNT_MB`
   (200) the pandas recount is skipped, so tiles read `Query checked` or `Spec checked`, not `Verified`.
   The 10 MB file gives `Verified` on every tile.
+
+## Week 7: Studio on Spark
+
+- **One query text for both engines.** Queries are never translated, so Studio's SQL is written once in
+  the part both engines read the same way. Changes to the SQL, all result-identical on DuckDB: `FILTER (WHERE ..)`
+  became `CASE WHEN .. THEN .. END` inside the aggregate; `strftime` and `CAST(.. AS VARCHAR)` became
+  `year()`/`month()`/`quarter()` pieces and `CAST(.. AS STRING)` (Spark 4 refuses `VARCHAR` without a length;
+  DuckDB accepts `STRING`); text ordering says `NULLS LAST`. `year`, `quarter` and `month` were added to
+  `backend/engines/sql_subset.py` (the one change to the Stage 2 list); the tests below are the evidence they agree.
+- **The profile's value lists** are one small query per column (four at a time) instead of one `UNION ALL`,
+  which Spark may not run.
+- **Choosing the engine.** A run request carries `engine`: `auto` (Prism's rule), `spark` or `duckdb`. `duckdb` is
+  new in `strategy.pick` and exists for the switch; a file that only the cluster can read refuses it. The page
+  has an Engine menu in its toolbar, held for this view only (not saved in the spec).
+- **Whole dashboard, one engine.** Before a Spark run starts, every query it could send (each tile's, and its
+  check queries) is parsed against the supported set. If any tile needs something outside it (a time zone other
+  than UTC is the one in v1), the run is refused with the tile and the reason, and nothing runs: engines are
+  never mixed. One snapshot: every tile carries the data version the run started with. Job limit is 2
+  (`PRISM_STUDIO_CONCURRENCY_SPARK`).
+- **Failure.** A Spark error or timeout is a Failed tile with the engine's reason. The page then offers Retry
+  (the same run again) and "Switch dashboard to DuckDB", which reruns on DuckDB and shows "Results now come
+  from duckdb, not spark-local: the dashboard was switched to a different engine". Nothing switches by itself.
+- **Export** takes the same `engine` and the same refusal.
+- **Remote path.** A dataset registered from the S3 store is routed to the Docker cluster by the existing
+  strategy rule; Studio now passes the engine through, its profile and filter-list queries are inside the
+  supported set, and the pandas recount skips `.s3` files (they have no local rows). Not run against the real
+  cluster in this session (Docker was not running); the equivalence and refusal tests ran on local Spark.
+- **Failure test.** "Killing the cluster mid-run" is simulated by making the engine raise; the real kill needs
+  Docker.
+- **Measured** (local Spark, 20 000-row and 30 000-row files): the equivalence run covers 5 states
+  (plain, quarter, year, filtered, selected) of 17 tiles on both datasets, values and rows equal (floats to 1e-9,
+  text, nulls and dates exactly).
+- A Spark query's time limit is 120 s (`PRISM_STUDIO_SPARK_QUERY_SECONDS`), DuckDB's stays 30 s: the first Spark query of a session starts the JVM, which took over 30 s in the full run.

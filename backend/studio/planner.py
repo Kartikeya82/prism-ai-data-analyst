@@ -69,7 +69,7 @@ def plan(
             grain,
             [measures[m] for m in columns],
             conditions,
-            "label ASC",
+            "label ASC NULLS LAST",
         )
         jobs.append(
             Job(sql, [t for t, _, _ in members], "groups", columns, dimension, grain, alone)

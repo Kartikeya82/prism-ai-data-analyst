@@ -148,11 +148,11 @@ def test_a_quote_in_a_value_cannot_end_the_text():
 def test_nulls_are_shown_as_unknown_and_unknown_selects_the_nulls():
     spec = parse(spec_dict())
     bar = semantics.tile_sql(spec, spec.tiles[1], [])
-    assert "COALESCE(CAST(\"region\" AS VARCHAR), 'Unknown')" in bar and "GROUP BY 1" in bar
+    assert "COALESCE(CAST(\"region\" AS STRING), 'Unknown')" in bar and "GROUP BY 1" in bar
     where = semantics.tile_sql(
         spec, spec.tiles[0], [state.Condition("region", values=("Unknown", "West"))]
     )
-    assert '"region" IS NULL OR CAST("region" AS VARCHAR) IN (\'West\')' in where
+    assert '"region" IS NULL OR CAST("region" AS STRING) IN (\'West\')' in where
 
 
 def test_a_date_range_compares_days():

@@ -4,7 +4,7 @@ a few at a time, and each tile comes back with its checks.
 A run is a background thread that fills in tiles as they finish; the page polls GET /runs/{id}.
 One engine serves the whole dashboard (the one chosen when the run starts). At most four queries run
 at once on DuckDB and two on Spark (PRISM_STUDIO_CONCURRENCY_DUCKDB / _SPARK); a query that takes
-longer than PRISM_STUDIO_QUERY_SECONDS (30) fails its tiles. Cancelling a run stops queries that
+longer than PRISM_STUDIO_QUERY_SECONDS (30; 120 on Spark, PRISM_STUDIO_SPARK_QUERY_SECONDS) fails its tiles. Cancelling a run stops queries that
 have not started; one already inside the engine finishes (the engine cannot be interrupted) and its
 result is kept for the next run.
 """
@@ -46,7 +46,10 @@ SLOTS = {
 }
 
 
-def _seconds() -> float:
+def _seconds(engine: str = "duckdb") -> float:
+    """A query's time limit. Spark gets longer: the first query of a session starts the JVM."""
+    if engine.startswith("spark"):
+        return float(os.environ.get("PRISM_STUDIO_SPARK_QUERY_SECONDS", "120"))
     return float(os.environ.get("PRISM_STUDIO_QUERY_SECONDS", "30"))
 
 
@@ -63,6 +66,7 @@ class Context:
     engine: str
     run: dict
     cancel: threading.Event
+    prefer: str = "auto"  # "auto", "spark" or "duckdb": what strategy.run is told for every query
     queries: int = 0
     counting: threading.Lock = field(default_factory=threading.Lock)
 
@@ -78,13 +82,13 @@ def _execute(sql: str, ctx: Context) -> dict:
     if ctx.cancel.is_set():  # waited for a slot while the run was cancelled
         slots.release()
         raise Cancelled()
-    started = _io.submit(strategy.run, "run_sql_query", {"query": sql}, ctx.source)
+    started = _io.submit(strategy.run, "run_sql_query", {"query": sql}, ctx.source, ctx.prefer)
     started.add_done_callback(lambda _: slots.release())  # freed when the engine is done, not early
     try:
-        return started.result(timeout=_seconds())[0]
+        return started.result(timeout=_seconds(ctx.engine))[0]
     except FutureTimeout:
         raise ExecutionError(
-            f"This query took longer than {_seconds():g} seconds and was given up on."
+            f"This query took longer than {_seconds(ctx.engine):g} seconds and was given up on."
         ) from None
 
 
@@ -315,6 +319,34 @@ def _work(run_id: str, spec: Spec, state: states.DashboardState, ctx: Context) -
             _CANCELLED.pop(run_id, None)
 
 
+def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set[str]) -> list[str]:
+    """What stops this dashboard from running on Spark, one sentence per tile; [] when it can.
+
+    Queries are never translated, so a tile whose query uses anything Spark may read differently
+    refuses the whole dashboard rather than leaving it half on each engine. This parses every
+    query a run could send (the tile's own and its check queries); nothing is executed.
+    """
+    from backend.engines import sql_subset
+
+    reasons = []
+    for tile in spec.tiles:
+        conditions = states.conditions(spec, state, tile.id)
+        try:
+            queries = [semantics.tile_sql(spec, tile, conditions, state)]
+        except semantics.NotAvailable:
+            continue  # explains itself without a query
+        for measure_id in tile.measure_ids:
+            queries.append(semantics.total_sql(spec, measure_id, conditions))
+            queries.append(semantics.total_sql(spec, measure_id, []))
+        for sql in queries:
+            try:
+                sql_subset.check(sql, nullable)
+            except sql_subset.Unsupported as why:
+                reasons.append(f"'{tile.title}' cannot run on Spark: {why}.")
+                break
+    return reasons
+
+
 def _new_run(version: str, engine: str) -> dict:
     return {
         "status": "running",
@@ -326,26 +358,41 @@ def _new_run(version: str, engine: str) -> dict:
     }
 
 
-def start(spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str) -> str:
+def start(
+    spec: Spec,
+    state: states.DashboardState,
+    source: dict,
+    version: str,
+    engine: str,
+    prefer: str = "auto",
+    note: str | None = None,
+) -> str:
     run_id = uuid4().hex
     cancel = threading.Event()
     run = _new_run(version, engine)
+    if note:
+        run["note"] = note
     with _lock:
         RUNS[run_id] = run
         _CANCELLED[run_id] = cancel
         while len(RUNS) > KEPT:
             RUNS.popitem(last=False)
-    ctx = Context(source, version, engine, run, cancel)
+    ctx = Context(source, version, engine, run, cancel, prefer)
     threading.Thread(target=_work, args=(run_id, spec, state, ctx), daemon=True).start()
     return run_id
 
 
 def execute(
-    spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str
+    spec: Spec,
+    state: states.DashboardState,
+    source: dict,
+    version: str,
+    engine: str,
+    prefer: str = "auto",
 ) -> dict:
     """Run to the end in this thread and return the finished run (for an export; not kept in RUNS)."""
     run = _new_run(version, engine)
-    _work("", spec, state, Context(source, version, engine, run, threading.Event()))
+    _work("", spec, state, Context(source, version, engine, run, threading.Event(), prefer))
     return run
 
 

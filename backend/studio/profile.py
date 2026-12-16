@@ -6,6 +6,7 @@ Two small queries on the engine the dashboard already uses; the result is kept f
 """
 
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 from backend.data import registry
 from backend.engines import strategy
@@ -23,25 +24,22 @@ def _stats_sql(columns: list[dict]) -> str:
         name = _name(c["name"])
         if c["type"] == "categorical":
             parts.append(
-                f"COUNT(DISTINCT {name}) AS a{n}, COUNT(*) FILTER (WHERE {name} IS NULL) AS b{n}"
+                f"COUNT(DISTINCT {name}) AS a{n}, COUNT(CASE WHEN {name} IS NULL THEN 1 END) AS b{n}"
             )
         elif c["type"] == "numeric":
             parts.append(f"MIN({name}) AS a{n}, MAX({name}) AS b{n}")
         elif c["type"] == "datetime":
             day = f"CAST({name} AS DATE)"
-            parts.append(
-                f"strftime(MIN({day}), '%Y-%m-%d') AS a{n}, strftime(MAX({day}), '%Y-%m-%d') AS b{n}"
-            )
+            parts.append(f"CAST(MIN({day}) AS STRING) AS a{n}, CAST(MAX({day}) AS STRING) AS b{n}")
         else:
             parts.append(f"0 AS a{n}, 0 AS b{n}")
     return f"SELECT {', '.join(parts)} FROM data"
 
 
-def _values_sql(names: list[str]) -> str:
-    return " UNION ALL ".join(
-        f"SELECT {_text(n)} AS col, v FROM (SELECT DISTINCT CAST({_name(n)} AS VARCHAR) AS v "
-        f"FROM data WHERE {_name(n)} IS NOT NULL ORDER BY 1 LIMIT {VALUES_KEPT})"
-        for n in names
+def _values_sql(name: str) -> str:
+    return (
+        f"SELECT DISTINCT CAST({_name(name)} AS STRING) AS v FROM data "
+        f"WHERE {_name(name)} IS NOT NULL ORDER BY v NULLS LAST LIMIT {VALUES_KEPT}"
     )
 
 
@@ -70,10 +68,19 @@ def build(dataset_id: str) -> dict:
             if c["type"] == "categorical" and 0 < c["distinct"] <= VALUES_KEPT
         ]
         if text:
-            found = strategy.run("run_sql_query", {"query": _values_sql(text)}, source)[0]["rows"]
-            for c in columns:
-                if c["name"] in text:
-                    c["values"] = [v for col, v in found if col == c["name"]]
+            # one small query per column, a few at a time: a UNION of them is not something Spark
+            # is allowed to run (see backend/engines/sql_subset.py)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                found = list(
+                    pool.map(
+                        lambda n: strategy.run("run_sql_query", {"query": _values_sql(n)}, source),
+                        text,
+                    )
+                )
+            for name, (output, _) in zip(text, found):
+                next(c for c in columns if c["name"] == name)["values"] = [
+                    row[0] for row in output["rows"]
+                ]
     except ExecutionError:
         pass
     _CACHE[key] = profile

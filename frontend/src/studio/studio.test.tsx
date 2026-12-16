@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Reply } from './AskPanel'
+import { EngineNotice } from './Notices'
 import { Summary } from './ExportDialog'
 import { openStudio } from './openStudio'
 import Canvas, { placements } from './Canvas'
@@ -117,5 +118,18 @@ describe('advanced analytics link', () => {
     const open = vi.fn(() => null), assign = vi.fn()
     openStudio('abc', open, assign)
     expect(assign).toHaveBeenCalledWith('/studio?dataset=abc')
+  })
+})
+
+describe('the Spark failure notice', () => {
+  it('offers Retry and the switch to DuckDB, and says how many tiles failed', () => {
+    const html = renderToStaticMarkup(<EngineNotice failed={3} message="" onRetry={() => {}} onSwitch={() => {}} />)
+    expect(html).toContain('Spark did not answer for 3 tiles.')
+    expect(html).toContain('Retry')
+    expect(html).toContain('Switch dashboard to DuckDB')
+  })
+  it('shows the refusal in place of the count when the server gave one', () => {
+    const html = renderToStaticMarkup(<EngineNotice failed={0} message="'Rows' cannot run on Spark: the function timezone." onRetry={() => {}} onSwitch={() => {}} />)
+    expect(html).toContain('cannot run on Spark')
   })
 })

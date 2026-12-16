@@ -155,17 +155,25 @@ def contents(mode: str, views: int, off: list[dict], rows: dict | None, spec: Sp
     }
 
 
-def collect(spec: Spec, state, source: dict, version: str, engine: str, views: list[tuple]) -> dict:
+def collect(
+    spec: Spec,
+    state,
+    source: dict,
+    version: str,
+    engine: str,
+    views: list[tuple],
+    prefer: str = "auto",
+) -> dict:
     """The run for the state as exported, the unfiltered run, and one run per ready-made view."""
-    out = {"exported": _compact(runner.execute(spec, state, source, version, engine))}
+    out = {"exported": _compact(runner.execute(spec, state, source, version, engine, prefer))}
     if state != states.DashboardState():
         out["all"] = _compact(
-            runner.execute(spec, states.DashboardState(), source, version, engine)
+            runner.execute(spec, states.DashboardState(), source, version, engine, prefer)
         )
     for filter_id, value in views:
         shown = states.DashboardState(filters={filter_id: [value]})
         out[f"{filter_id}\u0000{value}"] = _compact(
-            runner.execute(spec, shown, source, version, engine)
+            runner.execute(spec, shown, source, version, engine, prefer)
         )
     return out
 

@@ -44,13 +44,20 @@ def _local(spec: Spec, column: str) -> str:
 
 
 def _group(spec: Spec, field: str, grain: Grain) -> str:
-    """The name of the year, quarter or month a date falls in: 2026, 2026-Q1, 2026-02."""
+    """The name of the year, quarter or month a date falls in: 2026, 2026-Q1, 2026-02.
+
+    Written with year(), quarter() and month() only, which DuckDB and Spark both read the same way.
+    """
     local = _local(spec, field)
     if grain == "year":
-        return f"CAST(year({local}) AS VARCHAR)"
+        return f"CAST(year({local}) AS STRING)"
     if grain == "quarter":
-        return f"(CAST(year({local}) AS VARCHAR) || '-Q' || CAST(quarter({local}) AS VARCHAR))"
-    return f"strftime({local}, '%Y-%m')"
+        return f"(CAST(year({local}) AS STRING) || '-Q' || CAST(quarter({local}) AS STRING))"
+    month = f"month({local})"
+    return (
+        f"(CAST(year({local}) AS STRING) || '-' || "
+        f"CASE WHEN {month} < 10 THEN '0' ELSE '' END || CAST({month} AS STRING))"
+    )
 
 
 def _where(spec: Spec, conditions: list[Condition]) -> str:
@@ -64,7 +71,7 @@ def _where(spec: Spec, conditions: list[Condition]) -> str:
                 parts.append(f"{day} <= {_day(c.end)}")
             continue
         column = _name(c.field)
-        shown = _group(spec, c.field, c.grain) if c.grain else f"CAST({column} AS VARCHAR)"
+        shown = _group(spec, c.field, c.grain) if c.grain else f"CAST({column} AS STRING)"
         listed = ", ".join(_text(v) for v in c.values if v != UNKNOWN)
         options = []
         if UNKNOWN in c.values:
@@ -82,7 +89,11 @@ def _measures(spec: Spec) -> dict[str, Measure]:
 def _raw(measure: Measure, where: str | None = None) -> str:
     """The aggregate with no default for an empty set (so that "no rows" stays distinguishable)."""
     field = _name(measure.field) if measure.field else "*"
-    call = {
+    if (
+        where
+    ):  # CASE inside the aggregate: the same result as FILTER, and Spark runs it the same way
+        field = f"CASE WHEN {where} THEN {_name(measure.field) if measure.field else '1'} END"
+    return {
         "sum": f"SUM({field})",
         "average": f"AVG({field})",
         "count": f"COUNT({field})",
@@ -90,7 +101,6 @@ def _raw(measure: Measure, where: str | None = None) -> str:
         "min": f"MIN({field})",
         "max": f"MAX({field})",
     }[measure.op]
-    return f"{call} FILTER (WHERE {where})" if where else call
 
 
 def _aggregate(spec: Spec, measure: Measure, where: str | None = None) -> str:
@@ -142,10 +152,10 @@ def sort_name(dimension: Dimension, grain: Grain | None, has_value: bool) -> str
 def _order(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
     sort = sort_name(dimension, grain, has_value)
     return {
-        "value_desc": "v0 DESC NULLS LAST, label",
-        "value_asc": "v0 ASC NULLS LAST, label",
-        "label_asc": "label ASC",
-        "label_desc": "label DESC",
+        "value_desc": "v0 DESC NULLS LAST, label NULLS LAST",
+        "value_asc": "v0 ASC NULLS LAST, label NULLS LAST",
+        "label_asc": "label ASC NULLS LAST",
+        "label_desc": "label DESC NULLS LAST",
     }[sort]
 
 
@@ -211,7 +221,7 @@ def grouped_sql(
     shown = (
         _group(spec, dimension.field, grain)
         if grain
-        else f"CAST({_name(dimension.field)} AS VARCHAR)"
+        else f"CAST({_name(dimension.field)} AS STRING)"
     )
     columns = ", ".join(f"{_aggregate(spec, m)} AS v{n}" for n, m in enumerate(measures))
     limit = f" LIMIT {top}" if top else ""
@@ -357,12 +367,9 @@ def options_sql(spec: Spec, filter_) -> str:
     first and last day of a date filter."""
     if filter_.kind == "date":
         day = f"CAST({_local(spec, filter_.field)} AS DATE)"
-        return (
-            f"SELECT strftime(MIN({day}), '%Y-%m-%d') AS first, "
-            f"strftime(MAX({day}), '%Y-%m-%d') AS last FROM data"
-        )
+        return f"SELECT CAST(MIN({day}) AS STRING) AS first, CAST(MAX({day}) AS STRING) AS last FROM data"
     column = _name(filter_.field)
     return (
-        f"SELECT DISTINCT COALESCE(CAST({column} AS VARCHAR), {_text(UNKNOWN)}) AS value "
-        f"FROM data ORDER BY 1 LIMIT {OPTIONS_LIMIT + 1}"
+        f"SELECT DISTINCT COALESCE(CAST({column} AS STRING), {_text(UNKNOWN)}) AS value "
+        f"FROM data ORDER BY value NULLS LAST LIMIT {OPTIONS_LIMIT + 1}"
     )

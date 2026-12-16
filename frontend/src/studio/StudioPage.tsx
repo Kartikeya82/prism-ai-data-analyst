@@ -7,7 +7,7 @@ import ChipRow from './ChipRow'
 import FilterBar from './FilterBar'
 import GrainSwitch from './GrainSwitch'
 import { type Action, apply } from './interactions'
-import { LockNotice, NewerNotice, RemapPanel } from './Notices'
+import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
 import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
 import type { Choices, Dashboard, Place, Proposal, Run, StudioState } from './types'
@@ -42,6 +42,9 @@ export default function StudioPage() {
   const [newer, setNewer] = useState<'' | 'version' | 'deleted'>('')
   const [readOnly, setReadOnly] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [engine, setEngine] = useState<'auto' | 'spark' | 'duckdb'>('auto')  // asked for, in this view only
+  const [switchedFrom, setSwitchedFrom] = useState('')  // the engine a switch to DuckDB left
+  const [again, setAgain] = useState(0)  // Retry runs the same state again
 
   useEffect(() => {
     if (datasetId) return
@@ -77,7 +80,7 @@ export default function StudioPage() {
     if (!id || broken) return
     const q = createRunQueue(
       {
-        start: (st) => postJson(`${BASE}/dashboards/${id}/run`, { state: st }),
+        start: (st) => postJson(`${BASE}/dashboards/${id}/run`, { state: st, engine, ...(switchedFrom ? { switched_from: switchedFrom } : {}) }),
         get: (run) => request(`${BASE}/runs/${run}`),
         cancel: (run) => request(`${BASE}/runs/${run}`, { method: 'DELETE' }),
       },
@@ -94,8 +97,8 @@ export default function StudioPage() {
     )
     queue.current = q
     return () => { q.stop(); queue.current = undefined }
-  }, [id, broken, version])
-  useEffect(() => { queue.current?.schedule(state) }, [state, id, broken, version])
+  }, [id, broken, version, engine, switchedFrom])
+  useEffect(() => { queue.current?.schedule(state) }, [state, id, broken, version, engine, switchedFrom, again])
 
   // One window edits at a time: this one asks for the lock when it opens and every ten seconds.
   const hold = useCallback((takeOver = false) => {
@@ -163,6 +166,9 @@ export default function StudioPage() {
   const useNewer = async () => {
     if (await edit('/remap', { mapping: {} })) { setNewer(''); if (dashboard) void refreshChoices(dashboard) }
   }
+  const failedTiles = run && run.status !== 'running' ? Object.values(run.tiles).filter((t) => t.status === 'failed').length : 0
+  const onSpark = engine === 'spark' || (engine === 'auto' && (run?.engine ?? dashboard?.engine ?? '').startsWith('spark'))
+  const switchToDuckdb = () => { setSwitchedFrom(run?.engine ?? dashboard?.engine ?? ''); setEngine('duckdb'); setError('') }
   const updating = useMemo(() => (tile: string) => waiting && !fresh.has(tile), [waiting, fresh])
 
   if (!datasetId) {
@@ -182,7 +188,11 @@ export default function StudioPage() {
   return (
     <main className="mx-auto grid max-w-6xl gap-3 p-6">
       <h1 className="text-xl font-semibold">Prism Studio</h1>
-      {error && <p role="alert">{error}</p>}
+      {error && !(onSpark && /Spark/.test(error)) && <p role="alert">{error}</p>}
+      {onSpark && (failedTiles > 0 || /Spark/.test(error)) && (
+        <EngineNotice failed={failedTiles} message={error} onRetry={() => { setError(''); setAgain((n) => n + 1) }} onSwitch={switchToDuckdb} />
+      )}
+      {run?.note && <p role="status" className="card p-3 text-sm">{run.note}</p>}
       {dashboard && (
         <p className="text-sm text-[var(--muted)]">
           Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}{run?.queries !== undefined && run.status !== 'running' ? ` · ${run.queries} queries` : ''}
@@ -196,7 +206,15 @@ export default function StudioPage() {
           <div className="flex gap-2 text-sm">
             <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_undo} onClick={() => void edit('/undo')}>Undo</button>
             <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_redo} onClick={() => void edit('/redo')}>Redo</button>
-            <button type="button" className="card ml-auto px-3 py-1" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>Export…</button>
+            <label className="ml-auto flex items-center gap-1">
+              Engine
+              <select value={engine} onChange={(e) => { setSwitchedFrom(''); setError(''); setEngine(e.target.value as 'auto' | 'spark' | 'duckdb') }}>
+                <option value="auto">Automatic</option>
+                <option value="spark">Spark</option>
+                <option value="duckdb">DuckDB</option>
+              </select>
+            </label>
+            <button type="button" className="card px-3 py-1" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>Export…</button>
           </div>
           {exporting && <ExportDialog dashboardId={dashboard.id} state={state} onClose={() => setExporting(false)} />}
           <div className="flex flex-wrap items-start gap-3">

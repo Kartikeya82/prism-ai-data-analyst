@@ -78,12 +78,19 @@ def _over_budget(facts: dict) -> bool:
 def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice:
     """The engine that will run `tool` on `dataset`, the interface method, and the reason.
 
-    prefer is "auto" or "spark" (the person asked for Spark).
+    prefer is "auto", "spark" (the person asked for Spark) or "duckdb" (the person switched a
+    Spark dashboard back; a file only the cluster can read still goes to the cluster, which is
+    an error here).
     """
     engine, operation = _default(tool)
     facts = _file_facts(dataset)
     spark_operation = _spark_operation(tool)
     if facts.get("location") == "s3":  # in the S3 store: only the cluster can read it
+        if prefer == "duckdb":
+            raise ExecutionError(
+                "This file is in the S3 store, which only the Spark cluster reads, so it cannot "
+                "be run on DuckDB."
+            )
         if spark_operation is None:
             raise ExecutionError(
                 "This file is in the S3 store, which only the Spark cluster reads, and the cluster "
@@ -97,6 +104,14 @@ def pick(tool: str, dataset: dict | None = None, prefer: str = "auto") -> Choice
             spark_operation,
             "the file is in the S3 store, which only the Spark cluster reads",
             facts,
+        )
+    if prefer == "duckdb":
+        return Choice(
+            engine,
+            operation,
+            "you switched to DuckDB",
+            facts,
+            on_disk=(operation == "execute_sql" and _over_budget(facts)),
         )
     if prefer == "spark":
         if spark_operation is None:
