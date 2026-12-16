@@ -1,7 +1,8 @@
+import DateRangePicker from './DateRangePicker'
 import type { Action } from './interactions'
 import type { Choices, DateRange, Spec, StudioState } from './types'
 
-// One control per filter: a list of choices to tick for a category, a start and an end day for a date.
+// One control per filter: a list of choices to tick for a category, a calendar that drops down for a date range.
 export default function FilterBar({ spec, state, choices, onAction }: { spec: Spec; state: StudioState; choices: Record<string, Choices>; onAction: (a: Action) => void }) {
   if (!spec.filters.length) return null
   return (
@@ -12,13 +13,7 @@ export default function FilterBar({ spec, state, choices, onAction }: { spec: Sp
           const range = (state.filters[f.id] as DateRange | undefined) ?? {}
           const set = (next: DateRange) => onAction({ type: 'set_filter', filter: f.id, value: next })
           return (
-            <fieldset key={f.id} className="card flex items-center gap-2 px-3 py-2 text-sm">
-              <legend className="sr-only">{f.field}</legend>
-              <span>{f.field}</span>
-              <input type="date" aria-label={`${f.field} from`} value={range.start ?? ''} min={here?.min} max={range.end ?? here?.max} onChange={(e) => set({ ...range, start: e.target.value || undefined })} />
-              <span aria-hidden>to</span>
-              <input type="date" aria-label={`${f.field} to`} value={range.end ?? ''} min={range.start ?? here?.min} max={here?.max} onChange={(e) => set({ ...range, end: e.target.value || undefined })} />
-            </fieldset>
+            <DateRangePicker key={f.id} field={f.field} value={range} min={here?.min} max={here?.max} onApply={set} />
           )
         }
         const picked = (state.filters[f.id] as string[] | undefined) ?? []
