@@ -92,7 +92,7 @@ Stages 4 and 5 are on hold; the user moved to the Studio plan (15 weeks, `v1.5.0
   cross-filtering, then checks with an independent recount, a query planner, run limits and cancel, undo
   history, the edit lock, dataset events and field remapping, then plain-English edits (rules first, the model
   second, questions when a request is ambiguous). Weeks 6 to 8 are approved; the full suite runs once at
-  the end of Week 8. Weeks 9 to 15: not approved.
+  the end of Week 8. Week 9 (Power BI check in Desktop: 0 mismatches, see tests/studio/powerbi_results.md) is built. Weeks 10 to 15: not approved.
 
 ## Pending
 

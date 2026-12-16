@@ -123,8 +123,12 @@ def _escape(text: str) -> str:
     return "".join("\\" + ch for ch in text)  # every character literal: letters can be format codes
 
 
-def format_string(measure: Measure) -> str:
-    """A DAX/Excel format string for the measure's Studio format (the rules of formats.format_value)."""
+def format_string(measure: Measure, integral: frozenset = frozenset()) -> str:
+    """A DAX/Excel format string for the measure's Studio format (the rules of formats.format_value).
+
+    `integral` names the columns whose values are all whole numbers: Studio shows a plain total, lowest or
+    highest of such a column with no decimals, which a format string can only do if it is told so.
+    """
     fmt = measure.format
     if measure.op == "growth" and fmt == Format():
         fmt = Format(kind="percent")
@@ -143,7 +147,10 @@ def format_string(measure: Measure) -> str:
         return "#," + zeros(0 if fmt.places is None else fmt.places) + " " + _escape(fmt.unit or "")
     if fmt.places is not None:
         return "#," + zeros(fmt.places)
-    return "#,0" if measure.op in ("count", "distinct_count") else "#,0.00"
+    whole = measure.op in ("count", "distinct_count") or (
+        measure.op in ("sum", "min", "max") and measure.field in integral
+    )
+    return "#,0" if whole else "#,0.00"
 
 
 def dax(spec: Spec, measure: Measure) -> str:

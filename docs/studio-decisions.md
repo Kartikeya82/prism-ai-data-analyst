@@ -294,6 +294,25 @@ The page opens a saved dashboard with `?dashboard=<id>`.
 - **Not carried over (README in the zip):** a total over no rows is blank (Prism shows 0); a missing category is blank
   ("Unknown" in Prism); the grain switch and the filters chosen in the browser; the table tile's 500-row cut.
 - **What is verified, and what is not.** The files pass Microsoft's schemas; the TMDL is checked for structure
-  only; the DAX is not run. A first try at opening the project in Power BI Desktop started it and named the window
-  after the report, but the window could not be inspected here, so nothing is claimed. Opening it and comparing the numbers is
-  Week 9.
+  only; the DAX is not run. (Week 9 below ran both.)
+
+## Week 9: checking the export in Power BI Desktop
+
+- **Method.** `python -m tests.studio.powerbi.compare` (Windows, Desktop 2.161.732.0, refuses to start if Desktop is
+  already open). For each of five dashboards (every measure, missing values, two currencies, refunds, top-N and
+  sorting; clean and hard benchmark data) it exports through the API, sets `DataFolder`, opens the `.pbip`, finds
+  Desktop's local engine port, refreshes through TOM, runs each tile's DAX through ADOMD under each state, compares
+  with Studio's own query on DuckDB, takes a window screenshot, and closes Desktop. Results: `tests/studio/powerbi_results.md`.
+  Result: 212 tile-state comparisons, 0 mismatches, 6 known differences (blank against 0 or "Unknown").
+- **Found and fixed.**
+  - Power BI compares text without regard to capitals ('North' = 'north'); Studio keeps them apart, so groups, filters
+    and distinct counts differed on the hard data. The export is now **blocked** with a reason naming the field when a
+    text field in use has values that differ only by capitals (`package.case_collisions`). Not converted silently.
+  - A total of whole numbers showed `89,848.00` in Power BI against `89,848` in Studio: the format string now
+    depends on whether the column is whole-number (`dax_map.format_string(..., integral)`).
+  - A byte-order mark in `expressions.tmdl` makes Desktop report "Issues were found"; the files are written without one.
+- **Not fixed (cosmetic, listed in the README):** cards abbreviate large numbers (1.31M); visual titles are small.
+- **Limit of the check.** The numbers come from DAX that mirrors each state, not from clicking slicers in Desktop, and
+  one Desktop version was used. Sorting, top-N and layout were read from screenshots.
+- **Needs the user's yes:** the `DataFolder` parameter in place of the plan's "relative path"; `DISTINCTCOUNTNOBLANK`
+  in place of `DISTINCTCOUNT`; the `jsonschema` dependency. `v1.7.0` is not tagged.

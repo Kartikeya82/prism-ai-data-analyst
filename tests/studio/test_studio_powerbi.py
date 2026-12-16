@@ -28,7 +28,10 @@ MEASURES = [
     {"id": "change", "op": "growth", "of": "total", "format": {"kind": "percent"}},
 ]
 DIMENSIONS = [
-    {"id": "by_region", "field": "region"},
+    {
+        "id": "by_region",
+        "field": "currency",
+    },  # not region: the hard data has capitals-only spellings
     {"id": "top_products", "field": "product", "top": 5},
     {"id": "by_month", "field": "order_date", "grain": "month"},
 ]
@@ -47,7 +50,7 @@ TILES = [
 ]
 FILTERS = [
     {"id": "when", "field": "order_date", "kind": "date"},
-    {"id": "region", "field": "region", "kind": "category"},
+    {"id": "region", "field": "currency", "kind": "category"},
 ]
 
 
@@ -317,3 +320,44 @@ def test_a_file_over_the_limit_or_not_local_is_refused(exported, monkeypatch):
         package.build(exported["spec_obj"], exported["record"], "x")
     with pytest.raises(package.ExportRefused, match="not a local file"):
         package.preflight(exported["spec_obj"], {"path": "x.s3"})
+
+
+def test_text_that_differs_only_by_capitals_blocks_the_export_where_power_bi_would_disagree(studio):
+    """Power BI treats 'North' and 'north' as one value; Studio keeps them apart. The hard data has
+    both; the clean data has neither."""
+    dashboard = make_dashboard(
+        studio,
+        [{"id": "b", "kind": "bar", "measure": "rows", "dimension": "r", "title": "b"}],
+        [{"id": "rows", "op": "count"}],
+        [{"id": "r", "field": "region"}],
+    )
+    spec, record = parse(dashboard["spec"]), registry.get(studio["dataset_id"])
+    if studio["kind"] == "clean":
+        assert package.build(spec, record, "x")
+        return
+    with pytest.raises(package.ExportRefused) as refused:
+        package.build(spec, record, "x")
+    assert "'region' has values that differ only by capital letters" in refused.value.reasons[0]
+    assert "'North' / 'north'" in refused.value.reasons[0]
+    over_status = make_dashboard(
+        studio,
+        [{"id": "b", "kind": "bar", "measure": "rows", "dimension": "s", "title": "b"}],
+        [{"id": "rows", "op": "count"}],
+        [{"id": "s", "field": "status"}],
+    )
+    assert package.build(
+        parse(over_status["spec"]), record, "x"
+    )  # a column without that problem is fine
+
+
+def test_a_total_of_whole_numbers_is_shown_without_decimals_like_studio(exported):
+    spec = exported["spec_obj"]
+    units = next(m for m in spec.measures if m.id == "units")
+    assert dax_map.format_string(units) == "#,0.00"
+    assert dax_map.format_string(units, frozenset({"quantity"})) == "#,0"
+    assert (
+        dax_map.format_string(
+            Measure(id="a", op="average", field="quantity"), frozenset({"quantity"})
+        )
+        == "#,0.00"
+    )

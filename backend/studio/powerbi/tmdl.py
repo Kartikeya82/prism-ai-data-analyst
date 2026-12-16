@@ -33,14 +33,14 @@ def _m_text(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
 
-def data_table(spec: Spec) -> str:
+def data_table(spec: Spec, integral: frozenset = frozenset()) -> str:
     day = dax_map.day_column(spec) if spec.main_date and dax_map.needs_date_table(spec) else None
     lines = [f"table {name(dax_map.TABLE)}", f"\tlineageTag: {tag('table', dax_map.TABLE)}", ""]
     for measure in dax_map.used_measures(spec):
         label = dax_map.measure_names(spec)[measure.id]
         lines += [
             f"\tmeasure {name(label)} = {dax_map.dax(spec, measure)}",
-            f"\t\tformatString: {dax_map.format_string(measure)}",
+            f"\t\tformatString: {dax_map.format_string(measure, integral)}",
             f"\t\tlineageTag: {tag('measure', measure.id)}",
             "",
         ]
@@ -168,13 +168,13 @@ def model(spec: Spec) -> str:
     return "\n".join(lines)
 
 
-def files(spec: Spec) -> dict[str, str]:
+def files(spec: Spec, integral: frozenset = frozenset()) -> dict[str, str]:
     """Path (inside the SemanticModel folder) -> TMDL text."""
     out = {
         "definition/database.tmdl": "database\n\tcompatibilityLevel: 1601\n",
         "definition/model.tmdl": model(spec),
         "definition/expressions.tmdl": expressions(),
-        f"definition/tables/{dax_map.TABLE}.tmdl": data_table(spec),
+        f"definition/tables/{dax_map.TABLE}.tmdl": data_table(spec, integral),
     }
     if dax_map.needs_date_table(spec):
         out[f"definition/tables/{dax_map.DATE_TABLE}.tmdl"] = date_table(spec)

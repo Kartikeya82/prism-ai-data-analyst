@@ -94,7 +94,10 @@ file by rule, lets you change it in plain English, and checks every tile: a read
 independent pandas recount where the file is small enough (`Verified`; otherwise `Query checked`).
 "Export…" writes one HTML file that opens offline. It holds the totals and breakdowns, not your rows,
 unless you choose "Include data" (limit `PRISM_STUDIO_EXPORT_MB`, 50). "Download Power BI project" writes a `.pbip` project (a semantic model in TMDL, a one-page report in PBIR,
-the rows as Parquet) that opens in Power BI Desktop; a dashboard it cannot reproduce is blocked with the reason.
+the rows as Parquet) that opens in Power BI Desktop; a dashboard it cannot reproduce is blocked with the reason (including text that differs only
+by capitals, which Power BI would merge). Open the `.pbip`, set the `DataFolder` parameter to the folder holding `data/` when Power BI
+asks, and refresh. Checked against Power BI Desktop 2.161.732.0: every tile's numbers match Studio's in the five test dashboards
+(`tests/studio/powerbi_results.md`, with the known differences: blank where Studio shows 0 or "Unknown", abbreviated card values).
 Timings on the 1 GB benchmark
 file are in `benchmarks/studio_timings.json`. Decisions: [docs/studio-decisions.md](docs/studio-decisions.md).
 

@@ -83,6 +83,44 @@ def validate(files: dict[str, str]) -> list[str]:
     return problems
 
 
+@lru_cache(maxsize=1)
+def _frame(path: str, modified: int):
+    from backend.data.schema import typed_table
+
+    return typed_table(Path(path))
+
+
+def case_collisions(spec: Spec, frame: pd.DataFrame) -> list[str]:
+    """Power BI compares text without regard to capital letters: 'North' and 'north' are one group,
+    one filter value and one distinct value there, two in Studio. Say which used columns have that.
+    """
+    parts = {m.id: m for m in dax_map.used_measures(spec)}
+    used = {
+        d.field
+        for d in spec.dimensions
+        if not d.grain and any(t.dimension == d.id for t in spec.tiles)
+    }
+    used |= {f.field for f in spec.filters if f.kind == "category"}
+    used |= {m.field for m in parts.values() if m.op == "distinct_count" and m.field}
+    kinds = {c.name: c.type for c in spec.dataset.columns}
+    reasons = []
+    for field in sorted(used):
+        if kinds.get(field) != "categorical" or field not in frame:
+            continue
+        seen: dict[str, set] = {}
+        for value in frame[field].dropna().unique():
+            seen.setdefault(str(value).casefold(), set()).add(str(value))
+        clashes = sorted(sorted(v) for v in seen.values() if len(v) > 1)
+        if clashes:
+            shown = "; ".join(" / ".join(f"'{x}'" for x in c) for c in clashes[:3])
+            reasons.append(
+                f"'{field}' has values that differ only by capital letters ({shown}). Power BI treats "
+                "them as one value, so its groups, filters and distinct counts would not match Studio's. "
+                "Make the capitals consistent in the data first."
+            )
+    return reasons
+
+
 def preflight(spec: Spec, record: dict) -> float:
     """Raise ExportRefused if the dashboard cannot be exported; else the size of the file's rows in MB
     (before they are written as Parquet). Writes nothing."""
@@ -104,22 +142,28 @@ def preflight(spec: Spec, record: dict) -> float:
                 "Power BI export (PRISM_STUDIO_POWERBI_MB)."
             ]
         )
+    clashes = case_collisions(spec, _frame(str(path), path.stat().st_mtime_ns))
+    if clashes:
+        raise ExportRefused(clashes)
     return path.stat().st_size / 2**20
 
 
-def parquet_bytes(spec: Spec, record: dict) -> bytes:
-    """The rows Prism reads the file as, with the columns the dashboard knows, typed for Power Query."""
-    from backend.data.schema import typed_table
-
+def rows(spec: Spec, record: dict) -> tuple[bytes, frozenset]:
+    """The rows Prism reads the file as, with the columns the dashboard knows, typed for Power Query,
+    as Parquet; and the numeric columns that hold only whole numbers."""
     preflight(spec, record)
-    frame = typed_table(Path(record["path"]))
+    path = Path(record["path"])
+    frame = _frame(str(path), path.stat().st_mtime_ns)
     out = pd.DataFrame(index=frame.index)
+    whole = set()
     for c in spec.dataset.columns:
         column = frame[c.name]
         if c.type == "categorical":
             out[c.name] = column.astype("string")
         elif c.type == "numeric":
             out[c.name] = pd.to_numeric(column, errors="coerce").astype("float64")
+            if (out[c.name].dropna() % 1 == 0).all():
+                whole.add(c.name)
         elif c.type == "datetime":
             out[c.name] = pd.to_datetime(column)
         else:
@@ -131,7 +175,7 @@ def parquet_bytes(spec: Spec, record: dict) -> bytes:
         coerce_timestamps="ms",
         allow_truncated_timestamps=True,
     )
-    return buffer.getvalue()
+    return buffer.getvalue(), frozenset(whole)
 
 
 def _readme(title: str, spec: Spec) -> str:
@@ -159,6 +203,9 @@ Known limits
   one saved in the dashboard.
 - The export is blocked, with the reason, for a time zone other than UTC, a change-over-time shown
   by group, a date other than the main date, and a first-N-by-label list.
+- Power BI compares text without regard to capitals; the export is blocked when a field has values that
+  differ only by capitals, so groups and counts agree with Prism.
+- Cards abbreviate large numbers (1.31M); the measure holds the exact value.
 - Prism's checks (Verified, Query checked) do not travel: the numbers are Power BI's own.
 
 Written against Power BI Desktop {PINNED_DESKTOP} and the schemas in backend/studio/powerbi/schemas.
@@ -195,7 +242,8 @@ def build(spec: Spec, record: dict, title: str) -> bytes:
             indent=2,
         ),
     }
-    files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec).items()}
+    data, integral = rows(spec, record)
+    files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec, integral).items()}
     files |= {f"{safe}.Report/{p}": t for p, t in pbir.files(spec, title).items()}
     problems = validate(files)
     if problems:
@@ -208,5 +256,5 @@ def build(spec: Spec, record: dict, title: str) -> bytes:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path, text in files.items():
             z.writestr(path, text)
-        z.writestr("data/data.parquet", parquet_bytes(spec, record))
+        z.writestr("data/data.parquet", data)
     return out.getvalue()
