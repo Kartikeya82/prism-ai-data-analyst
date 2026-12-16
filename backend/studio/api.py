@@ -21,6 +21,7 @@ from backend.studio import (
 )
 from backend.studio import state as states
 from backend.studio import store
+from backend.studio.powerbi import package as powerbi
 from backend.studio.spec import SpecError, parse
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
@@ -366,4 +367,33 @@ def export(dashboard_id: str, body: dict):
         page,
         media_type="text/html; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}-dashboard.html"'},
+    )
+
+
+@router.post("/dashboards/{dashboard_id}/export/powerbi")
+def export_powerbi(dashboard_id: str, body: dict | None = None):
+    """The dashboard as a Power BI project (a zip, with the rows inside). With {"dry_run": true} the
+    answer says whether it can be exported, and if not, why."""
+    found = _dashboard(dashboard_id)
+    record = _dataset(found["dataset_id"])
+    spec = parse(found["spec"])
+    if compat.check(spec, record["schema"]["columns"])["state"] == "Broken":
+        return _refuse(409, ["Map the dashboard's missing fields before exporting it."])
+    title = record["name"].rsplit(".", 1)[0] + " dashboard"
+    try:
+        source_mb = powerbi.preflight(spec, record)
+        if (body or {}).get("dry_run"):
+            return {
+                "allowed": True,
+                "source_megabytes": round(source_mb, 2),
+                "limit_megabytes": powerbi.LIMIT_MB,
+            }
+        data = powerbi.build(spec, record, title)
+    except powerbi.ExportRefused as why:
+        return _refuse(409, why.reasons)
+    name = "".join(c if c.isalnum() else "-" for c in title).strip("-") or "dashboard"
+    return Response(
+        data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}-powerbi.zip"'},
     )

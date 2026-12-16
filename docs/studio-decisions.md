@@ -258,3 +258,42 @@ The page opens a saved dashboard with `?dashboard=<id>`.
   (plain, quarter, year, filtered, selected) of 17 tiles on both datasets, values and rows equal (floats to 1e-9,
   text, nulls and dates exactly).
 - A Spark query's time limit is 120 s (`PRISM_STUDIO_SPARK_QUERY_SECONDS`), DuckDB's stays 30 s: the first Spark query of a session starts the JVM, which took over 30 s in the full run.
+
+## Week 8: the Power BI export (model and report)
+
+- **Pinned.** Power BI Desktop 2.161.732.0 (Microsoft Store, the version on this computer). Microsoft's schemas are
+  copied into `backend/studio/powerbi/schemas/` (commit and versions in its README); they are the May 2026 set,
+  older than the newest, so a newer Desktop still reads them. `jsonschema` is a new dependency (to check them).
+- **`dax_map.py`.** A fixed table: sum, average, min, max, count (with a field: `COUNT`; rows: `COUNTROWS`),
+  ratio `DIVIDE`, growth over a generated `Date` table. Differences from the plan's wording: distinct count is
+  `DISTINCTCOUNTNOBLANK` (Studio does not count missing values; `DISTINCTCOUNT` does).
+  Growth = the change against the previous period of the same length (`DATEADD` by the number of days selected), blank when
+  either period is blank or the earlier is zero, like Studio's n/a.
+- **Blocked, with every reason listed:** a time zone other than UTC; growth shown by group (only the single-number
+  tile is exported); a date other than the main date (the model has one Date table); a first-N list in label order
+  (top-N is a "top N by value" filter). Measures no tile shows are left out and cannot block.
+- **`tmdl.py`.** `data` table (typed columns, measures with format strings, a Power Query partition over the Parquet
+  file, a hidden "main date (day)" column), `Date` table (calendar of whole years; Year, Quarter and Month text
+  columns named as Prism names them), one relationship, a `DataFolder` parameter. Lineage tags come from names, so the
+  same dashboard writes the same files.
+- **Deviation from the plan, needs the user's yes:** the plan says the Power Query step reads the Parquet file "by
+  relative path". Power Query has no relative paths, so the project has a `DataFolder` parameter that the person sets
+  once when Power BI asks (the README in the zip says how). Embedding the file in the query would remove the step but
+  cannot hold a large file.
+- **`pbir.py`.** One page 1280 wide; card, clustered bar, line and table visuals; slicers (dropdown for a category,
+  between for the date) in a band above the tiles; positions scale the 12-column grid. Sorting is written into each
+  visual (value then label, as Studio). Top-N is a visual filter whose values come from a ranked subquery.
+  Cross-filtering is written for every pair of visuals: bars and lines filter every other tile (the clicked one only
+  highlights, Power BI's own rule for the visual clicked), totals and tables filter nothing, a slicer filters the
+  tiles its filter applies to, nothing filters a slicer. The schema's value for filtering is `DataFilter`
+  (the first draft said `Filter`; the schema check caught it).
+- **`package.py`.** Writes the zip, then checks every JSON file against its published schema and the TMDL files
+  for structure before returning; a failure stops the export. The rows are Prism's typed reading of the file as
+  Parquet (text as text, numbers as double, dates to the millisecond), at most `PRISM_STUDIO_POWERBI_MB` (200).
+  S3-registered datasets are refused (the rows are not on this computer).
+- **Not carried over (README in the zip):** a total over no rows is blank (Prism shows 0); a missing category is blank
+  ("Unknown" in Prism); the grain switch and the filters chosen in the browser; the table tile's 500-row cut.
+- **What is verified, and what is not.** The files pass Microsoft's schemas; the TMDL is checked for structure
+  only; the DAX is not run. A first try at opening the project in Power BI Desktop started it and named the window
+  after the report, but the window could not be inspected here, so nothing is claimed. Opening it and comparing the numbers is
+  Week 9.

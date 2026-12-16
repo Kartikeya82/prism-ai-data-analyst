@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Reply } from './AskPanel'
 import { EngineNotice } from './Notices'
-import { Summary } from './ExportDialog'
+import { PowerBiPart, Summary } from './ExportDialog'
 import { openStudio } from './openStudio'
 import Canvas, { placements } from './Canvas'
 import { barFigure, lineFigure } from './figures'
@@ -131,5 +131,13 @@ describe('the Spark failure notice', () => {
   it('shows the refusal in place of the count when the server gave one', () => {
     const html = renderToStaticMarkup(<EngineNotice failed={0} message="'Rows' cannot run on Spark: the function timezone." onRetry={() => {}} onSwitch={() => {}} />)
     expect(html).toContain('cannot run on Spark')
+  })
+})
+
+describe('the Power BI part of the export dialog', () => {
+  it('names the project and keeps the download off until the server says it can be made', () => {
+    const html = renderToStaticMarkup(<PowerBiPart dashboardId="d1" />)
+    expect(html).toContain('Power BI project')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Download Power BI project/)
   })
 })

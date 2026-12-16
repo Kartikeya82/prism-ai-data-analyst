@@ -35,6 +35,43 @@ export function Summary({ info }: { info: Contents }) {
   )
 }
 
+// The Power BI project: can it be made, and if not, why (the reasons come from the server).
+export function PowerBiPart({ dashboardId }: { dashboardId: string }) {
+  const url = `/api/studio/dashboards/${dashboardId}/export/powerbi`
+  const [info, setInfo] = useState<{ source_megabytes: number; limit_megabytes: number } | null>(null)
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    postJson(url, { dry_run: true }).then((got) => live && (setInfo(got), setWhy(''))).catch((e: Error) => live && (setInfo(null), setWhy(e.message)))
+    return () => { live = false }
+  }, [url])
+  const download = async () => {
+    setBusy(true)
+    try {
+      const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail ?? 'The export failed.')
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(await response.blob())
+      link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'dashboard-powerbi.zip'
+      link.click()
+      URL.revokeObjectURL(link.href)
+    } catch (e) {
+      setWhy((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="grid gap-2 border-t pt-3 text-sm" aria-label="Power BI project">
+      <p className="font-medium">Power BI project (a zip with the rows inside)</p>
+      {info && <p>The file's rows are about {info.source_megabytes} MB (limit {info.limit_megabytes} MB). Opens in Power BI Desktop as a .pbip project; the README in the zip says how.</p>}
+      {why && <p role="alert">{why}</p>}
+      <div><button type="button" className="card px-3 py-1" disabled={busy || !info} onClick={() => void download()}>{busy ? 'Making the project…' : 'Download Power BI project'}</button></div>
+    </div>
+  )
+}
+
 export default function ExportDialog({ dashboardId, state, onClose }: { dashboardId: string; state: StudioState; onClose: () => void }) {
   const [mode, setMode] = useState<Contents['mode']>('aggregated')
   const [info, setInfo] = useState<Contents | null>(null)
@@ -69,7 +106,7 @@ export default function ExportDialog({ dashboardId, state, onClose }: { dashboar
   }
 
   return (
-    <section role="dialog" aria-label="Export as HTML" className="card grid gap-3 p-4">
+    <section role="dialog" aria-label="Export" className="card grid gap-3 p-4">
       <fieldset className="grid gap-1 text-sm">
         <legend className="font-medium">Export as one HTML file</legend>
         <label><input type="radio" name="mode" checked={mode === 'aggregated'} onChange={() => setMode('aggregated')} /> Summary (no rows of the data)</label>
@@ -77,6 +114,7 @@ export default function ExportDialog({ dashboardId, state, onClose }: { dashboar
       </fieldset>
       {info ? <Summary info={info} /> : !error && <p className="text-sm">Working out what the file would hold…</p>}
       {error && <p role="alert" className="text-sm">{error}</p>}
+      <PowerBiPart dashboardId={dashboardId} />
       <div className="flex gap-2 text-sm">
         <button type="button" className="card px-3 py-1" disabled={busy || !info?.allowed} onClick={() => void download()}>{busy ? 'Making the file…' : 'Export'}</button>
         <button type="button" className="card px-3 py-1" onClick={onClose}>Close</button>

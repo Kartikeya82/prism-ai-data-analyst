@@ -1,0 +1,212 @@
+"""The Power BI project as a zip: a .pbip file, the SemanticModel (TMDL) and Report (PBIR) folders,
+the data as one Parquet file, and a README. Every JSON file is checked against Microsoft's published
+schema (pinned in schemas/) before the zip is returned; a file that fails stops the export.
+"""
+
+import io
+import json
+import os
+import re
+import zipfile
+from functools import lru_cache
+from pathlib import Path
+
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+from jsonschema import validators
+from referencing import Registry, Resource
+
+from backend.studio.powerbi import dax_map, pbir, tmdl
+from backend.studio.spec import Spec
+
+SCHEMAS = Path(__file__).parent / "schemas"
+PREFIX = "https://developer.microsoft.com/json-schemas/fabric/"
+PINNED_DESKTOP = (
+    "2.161.732.0"  # Power BI Desktop (Microsoft Store build) this export was written against
+)
+LIMIT_MB = int(os.environ.get("PRISM_STUDIO_POWERBI_MB", "200"))
+PBIR_VERSION = "4.0"  # definition.pbir (definitionProperties 2.0.0)
+PBISM_VERSION = "4.2"  # definition.pbism
+
+
+class ExportRefused(Exception):
+    """The dashboard cannot be exported as it is; `reasons` are sentences for the person."""
+
+    def __init__(self, reasons: list[str]):
+        super().__init__(" ".join(reasons))
+        self.reasons = reasons
+
+
+@lru_cache(maxsize=1)
+def _registry() -> Registry:
+    def retrieve(uri: str):
+        path = SCHEMAS / uri.removeprefix(PREFIX).replace("/", os.sep)
+        return Resource.from_contents(json.loads(path.read_text(encoding="utf-8")))
+
+    return Registry(retrieve=retrieve)
+
+
+def _problems(path: str, text: str) -> list[str]:
+    body = json.loads(text)
+    uri = body["$schema"]
+    schema = _registry().get_or_retrieve(uri).value.contents
+    checker = validators.validator_for(schema)(schema, registry=_registry())
+    return [
+        f"{path}: {'/'.join(map(str, e.absolute_path)) or 'the file'}: {e.message[:200]}"
+        for e in checker.iter_errors(body)
+    ]
+
+
+def validate(files: dict[str, str]) -> list[str]:
+    """Every problem found: JSON files against their published schema, TMDL files for structure."""
+    problems = []
+    for path, text in files.items():
+        if path.endswith((".json", ".pbir", ".pbism", ".pbip")):
+            problems += _problems(path, text)
+    model = {p: t for p, t in files.items() if p.endswith(".tmdl")}
+    tables = {p.rsplit("/", 1)[-1][:-5] for p in model if "/tables/" in p}
+    declared = {
+        m.group(1).strip("'")
+        for text in model.values()
+        for m in re.finditer(r"^ref table (.+)$", text, re.MULTILINE)
+    }
+    if tables != declared:
+        problems.append(
+            f"model.tmdl lists tables {sorted(declared)} but the files are {sorted(tables)}"
+        )
+    for path, text in model.items():
+        if "\t" not in text and path.endswith(("model.tmdl",)) and "model Model" not in text:
+            problems.append(f"{path}: no model declaration")
+        if text.count("\n\n\n"):
+            problems.append(f"{path}: blank lines in a row")
+    return problems
+
+
+def preflight(spec: Spec, record: dict) -> float:
+    """Raise ExportRefused if the dashboard cannot be exported; else the size of the file's rows in MB
+    (before they are written as Parquet). Writes nothing."""
+    try:
+        dax_map.check(spec)
+    except dax_map.Unmapped as why:
+        raise ExportRefused(why.reasons) from None
+    path = Path(record.get("path") or "")
+    if path.suffix == ".s3" or not path.is_file():
+        raise ExportRefused(
+            [
+                "The Power BI export needs the rows on this computer; this dataset is not a local file."
+            ]
+        )
+    if path.stat().st_size > LIMIT_MB * 1024 * 1024:
+        raise ExportRefused(
+            [
+                f"The file is {path.stat().st_size / 2**20:,.0f} MB, over the {LIMIT_MB} MB limit for a "
+                "Power BI export (PRISM_STUDIO_POWERBI_MB)."
+            ]
+        )
+    return path.stat().st_size / 2**20
+
+
+def parquet_bytes(spec: Spec, record: dict) -> bytes:
+    """The rows Prism reads the file as, with the columns the dashboard knows, typed for Power Query."""
+    from backend.data.schema import typed_table
+
+    preflight(spec, record)
+    frame = typed_table(Path(record["path"]))
+    out = pd.DataFrame(index=frame.index)
+    for c in spec.dataset.columns:
+        column = frame[c.name]
+        if c.type == "categorical":
+            out[c.name] = column.astype("string")
+        elif c.type == "numeric":
+            out[c.name] = pd.to_numeric(column, errors="coerce").astype("float64")
+        elif c.type == "datetime":
+            out[c.name] = pd.to_datetime(column)
+        else:
+            out[c.name] = column.astype("boolean")
+    buffer = io.BytesIO()
+    pq.write_table(
+        pa.Table.from_pandas(out, preserve_index=False),
+        buffer,
+        coerce_timestamps="ms",
+        allow_truncated_timestamps=True,
+    )
+    return buffer.getvalue()
+
+
+def _readme(title: str, spec: Spec) -> str:
+    return f"""{title}: a Power BI project made by Prism Studio
+
+Open it
+1. Unzip this folder anywhere. Keep the folders together.
+2. Open {PINNED_DESKTOP}-or-later Power BI Desktop, then File > Open > the .pbip file.
+   (Developer mode for Power BI projects must be on: Options > Preview features.)
+3. Power BI asks for the parameter DataFolder: the full path of this folder's data folder, ending
+   in a backslash, for example  C:\\Users\\you\\Downloads\\{title}\\data\\   (Power Query has no
+   relative paths, so this one value is yours to give.)
+4. Refresh. The data is the file Prism read, in data/data.parquet.
+
+What is in it
+- A 'data' table with the columns Prism detected, a measure for each number the dashboard shows,
+  and a generated 'Date' table (year, quarter and month names as Prism writes them) joined to
+  '{spec.main_date or 'no date'}'.
+- One page with a card for each total, bar, line and table visuals, and a slicer for each filter.
+  Clicking a bar or a line filters the other visuals; the clicked one highlights.
+
+Known limits
+- A total over no rows shows blank here, 0 in Prism. A missing category is blank here, 'Unknown' in Prism.
+- The grain switch and the filter values chosen in the browser are not carried over; the grain is the
+  one saved in the dashboard.
+- The export is blocked, with the reason, for a time zone other than UTC, a change-over-time shown
+  by group, a date other than the main date, and a first-N-by-label list.
+- Prism's checks (Verified, Query checked) do not travel: the numbers are Power BI's own.
+
+Written against Power BI Desktop {PINNED_DESKTOP} and the schemas in backend/studio/powerbi/schemas.
+"""
+
+
+def build(spec: Spec, record: dict, title: str) -> bytes:
+    """The zip file. Raises ExportRefused (cannot be exported) with the reasons."""
+    preflight(spec, record)
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_")[:40] or "dashboard"
+    files: dict[str, str] = {
+        f"{safe}.pbip": json.dumps(
+            {
+                "$schema": PREFIX + "pbip/pbipProperties/1.0.0/schema.json",
+                "version": "1.0",
+                "artifacts": [{"report": {"path": f"{safe}.Report"}}],
+                "settings": {"enableAutoRecovery": True},
+            },
+            indent=2,
+        ),
+        f"{safe}.Report/definition.pbir": json.dumps(
+            {
+                "$schema": PREFIX + "item/report/definitionProperties/2.0.0/schema.json",
+                "version": PBIR_VERSION,
+                "datasetReference": {"byPath": {"path": f"../{safe}.SemanticModel"}},
+            },
+            indent=2,
+        ),
+        f"{safe}.SemanticModel/definition.pbism": json.dumps(
+            {
+                "$schema": PREFIX + "item/semanticModel/definitionProperties/1.0.0/schema.json",
+                "version": PBISM_VERSION,
+            },
+            indent=2,
+        ),
+    }
+    files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec).items()}
+    files |= {f"{safe}.Report/{p}": t for p, t in pbir.files(spec, title).items()}
+    problems = validate(files)
+    if problems:
+        raise ExportRefused(
+            ["The Power BI files did not pass the schema check, so nothing was exported."]
+            + problems[:5]
+        )
+    files["README.txt"] = _readme(safe, spec)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for path, text in files.items():
+            z.writestr(path, text)
+        z.writestr("data/data.parquet", parquet_bytes(spec, record))
+    return out.getvalue()
