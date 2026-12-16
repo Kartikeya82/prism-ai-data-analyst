@@ -1,8 +1,9 @@
+import ChoicePicker from './ChoicePicker'
 import DateRangePicker from './DateRangePicker'
 import type { Action } from './interactions'
 import type { Choices, DateRange, Spec, StudioState } from './types'
 
-// One control per filter: a list of choices to tick for a category, a calendar that drops down for a date range.
+// One control per filter: a drop-down list to tick for a category, a calendar that drops down for a date range.
 export default function FilterBar({ spec, state, choices, onAction }: { spec: Spec; state: StudioState; choices: Record<string, Choices>; onAction: (a: Action) => void }) {
   if (!spec.filters.length) return null
   return (
@@ -17,25 +18,7 @@ export default function FilterBar({ spec, state, choices, onAction }: { spec: Sp
           )
         }
         const picked = (state.filters[f.id] as string[] | undefined) ?? []
-        const toggle = (value: string) => onAction({ type: 'set_filter', filter: f.id, value: picked.includes(value) ? picked.filter((v) => v !== value) : [...picked, value] })
-        return (
-          <details key={f.id} className="card relative px-3 py-2 text-sm">
-            <summary className="cursor-pointer select-none">
-              {f.field}
-              {picked.length > 0 && <span className="ml-2 text-[var(--muted)]">{picked.length} chosen</span>}
-            </summary>
-            <div className="absolute z-10 mt-2 max-h-64 min-w-48 overflow-auto rounded border border-[var(--line)] bg-[var(--card)] p-2 shadow">
-              {(here?.values ?? []).map((value) => (
-                <label key={value} className="flex items-center gap-2 py-0.5">
-                  <input type="checkbox" checked={picked.includes(value)} onChange={() => toggle(value)} />
-                  {value}
-                </label>
-              ))}
-              {here?.truncated && <p className="pt-1 text-xs text-[var(--muted)]">Only the first 500 choices are listed.</p>}
-              {!here && <p className="text-xs text-[var(--muted)]">Loading…</p>}
-            </div>
-          </details>
-        )
+        return <ChoicePicker key={f.id} field={f.field} picked={picked} choices={here} onApply={(next) => onAction({ type: 'set_filter', filter: f.id, value: next })} />
       })}
     </div>
   )

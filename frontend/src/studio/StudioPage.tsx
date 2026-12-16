@@ -224,7 +224,7 @@ export default function StudioPage() {
           </div>
           <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
-          <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={updating} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={readOnly ? undefined : saveLayout} />
+          <Canvas spec={dashboard.spec} grain={state.grain} results={run?.tiles ?? {}} updating={updating} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={readOnly ? undefined : saveLayout} />
         </>
       )}
     </main>
