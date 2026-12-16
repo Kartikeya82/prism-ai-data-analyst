@@ -4,6 +4,7 @@ import AskPanel from './AskPanel'
 import Canvas from './Canvas'
 import ExportDialog from './ExportDialog'
 import ChipRow from './ChipRow'
+import { Logo } from '../components/Logo'
 import FilterBar from './FilterBar'
 import StudioIntro from './StudioIntro'
 import GrainSwitch from './GrainSwitch'
@@ -189,7 +190,10 @@ export default function StudioPage() {
   return (
     <main className="mx-auto grid max-w-6xl gap-3 p-6">
       <StudioIntro ready={!!dashboard || !!error} />
-      <h1 className="text-xl font-semibold">Prism Studio</h1>
+      <h1 className="flex items-center gap-3">
+        <Logo />
+        <span className="text-xl font-semibold text-[var(--muted)]">Studio</span>
+      </h1>
       {error && !(onSpark && /Spark/.test(error)) && <p role="alert">{error}</p>}
       {onSpark && (failedTiles > 0 || /Spark/.test(error)) && (
         <EngineNotice failed={failedTiles} message={error} onRetry={() => { setError(''); setAgain((n) => n + 1) }} onSwitch={switchToDuckdb} />
