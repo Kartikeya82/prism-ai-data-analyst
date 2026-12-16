@@ -315,10 +315,8 @@ def _work(run_id: str, spec: Spec, state: states.DashboardState, ctx: Context) -
             _CANCELLED.pop(run_id, None)
 
 
-def start(spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str) -> str:
-    run_id = uuid4().hex
-    cancel = threading.Event()
-    run = {
+def _new_run(version: str, engine: str) -> dict:
+    return {
         "status": "running",
         "tiles": {},
         "dataset_version": version,
@@ -326,6 +324,12 @@ def start(spec: Spec, state: states.DashboardState, source: dict, version: str, 
         "planned": 0,
         "queries": 0,
     }
+
+
+def start(spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str) -> str:
+    run_id = uuid4().hex
+    cancel = threading.Event()
+    run = _new_run(version, engine)
     with _lock:
         RUNS[run_id] = run
         _CANCELLED[run_id] = cancel
@@ -334,6 +338,15 @@ def start(spec: Spec, state: states.DashboardState, source: dict, version: str, 
     ctx = Context(source, version, engine, run, cancel)
     threading.Thread(target=_work, args=(run_id, spec, state, ctx), daemon=True).start()
     return run_id
+
+
+def execute(
+    spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str
+) -> dict:
+    """Run to the end in this thread and return the finished run (for an export; not kept in RUNS)."""
+    run = _new_run(version, engine)
+    _work("", spec, state, Context(source, version, engine, run, threading.Event()))
+    return run
 
 
 def cancel(run_id: str) -> bool:

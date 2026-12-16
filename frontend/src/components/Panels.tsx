@@ -15,7 +15,7 @@ import { StreamPanel } from './StreamPanel'
 
 // `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
-export function Panels({ live = false, wanted = null }: { live?: boolean; wanted?: { answer: string } | null }) {
+export function Panels({ live = false, wanted = null, onDataset }: { live?: boolean; wanted?: { answer: string } | null; onDataset?: (id: string | null) => void }) {
   const [opened, setOpened] = useState<Record<string, Chat>>({}) // the chats worked on or opened in this visit
   const [summaries, setSummaries] = useState<Summary[]>([])
   const [query, setQuery] = useState('')
@@ -24,6 +24,9 @@ export function Panels({ live = false, wanted = null }: { live?: boolean; wanted
   const active = activeId ? opened[activeId] : undefined
   const [pinned, setPinned] = useState<string | null>(null) // an earlier answer opened from the Runs panel
   const answer = active?.turns.find((turn) => pinned && turn.answer?.answer_id === pinned)?.answer ?? lastAnswer(active)
+
+  const datasetId = active?.dataset.dataset_id ?? null
+  useEffect(() => onDataset?.(datasetId), [datasetId, onDataset])
 
   const refresh = useCallback((text: string) => listChats(text).then(setSummaries, () => {}), [])
 

@@ -1,0 +1,355 @@
+"""A dashboard as one HTML file that opens offline (Studio plan, Week 6). Its script, styles and the
+chart library are inside it; it asks nothing of the network.
+
+Aggregated: the tiles as they show now (numbers, charts, tables, checks and how each is calculated),
+plus a ready-made view for each value of every filter that has 20 or fewer values. Views are made one
+filter at a time from the unfiltered dashboard; a combination of filters is not in the file, and date
+ranges and the date grain are not offered (the file says so). No rows of the data are in it.
+
+Include data: the same, with the rows that pass the filter bar and selections as a table, so that
+anyone with the file can read every value in them. Refused above PRISM_STUDIO_EXPORT_MB (50).
+"""
+
+import os
+from datetime import date
+
+from plotly.offline import get_plotlyjs
+
+from backend.reporting.html_report import _escape, _json
+from backend.studio import invariants, runner, semantics
+from backend.studio import state as states
+from backend.studio.spec import Spec
+
+LIMIT_MB = float(os.environ.get("PRISM_STUDIO_EXPORT_MB", "50"))
+MAX_VALUES = 20  # a filter with more values than this gets no ready-made views
+MAX_VIEWS = 60  # in all, so that making a file stays a matter of a minute or two
+KEEP = (
+    "tile_id",
+    "kind",
+    "title",
+    "status",
+    "level",
+    "checks",
+    "error",
+    "method",
+    "note",
+    "notes",
+    "value",
+    "rows",
+    "display",
+    "reasons",
+    "empty",
+    "columns",
+    "highlight",
+)
+READABLE = "Anyone who has this file can read every value in these rows. Share it only with people who may see them."
+
+
+class ExportRefused(ValueError):
+    pass
+
+
+def _row_conditions(spec: Spec, state: states.DashboardState) -> list:
+    """What the filter bar and the selections leave in: every filter (whatever tiles it is bound to)."""
+    found = []
+    for f in spec.filters:
+        value = state.filters.get(f.id)
+        if isinstance(value, states.DateRange) and (value.start or value.end):
+            found.append(states.Condition(f.field, start=value.start, end=value.end))
+        elif isinstance(value, list) and value:
+            found.append(states.Condition(f.field, values=tuple(value)))
+    dimensions = {d.id: d for d in spec.dimensions}
+    for tile in spec.tiles:
+        picked = state.selections.get(tile.id)
+        if picked and tile.dimension:
+            d = dimensions[tile.dimension]
+            grain = (state.grain or d.grain) if d.grain else None
+            found.append(states.Condition(d.field, values=tuple(picked), grain=grain))
+    return found
+
+
+def rows_for(record: dict, version: str, spec: Spec, state: states.DashboardState) -> dict:
+    """{"columns", "rows", "bytes"} for the rows that pass, or ExportRefused with a sentence."""
+    frame = invariants.load_frame(record, version)
+    if frame is None:
+        raise ExportRefused(
+            "The data cannot be read here to embed its rows (it is not a local file, or it is larger than "
+            f"{invariants.RECOUNT_MB:g} MB)."
+        )
+    kept = frame[invariants.mask(frame, spec, _row_conditions(spec, state))]
+    sample = kept.head(200).to_json(orient="values", date_format="iso", date_unit="s")
+    estimate = len(sample) / max(1, min(200, len(kept))) * len(kept) if len(kept) else 0
+    if estimate > LIMIT_MB * 1024 * 1024 * 1.5:  # not worth building: far over the limit
+        return {
+            "columns": list(kept.columns),
+            "rows": len(kept),
+            "bytes": int(estimate),
+            "data": None,
+        }
+    text = kept.to_json(orient="values", date_format="iso", date_unit="s")
+    return {"columns": list(kept.columns), "rows": len(kept), "bytes": len(text), "data": text}
+
+
+def _compact(run: dict) -> dict:
+    return {tid: {k: v for k, v in tile.items() if k in KEEP} for tid, tile in run["tiles"].items()}
+
+
+def _options(spec: Spec, filter_, source: dict, engine_run) -> list[str] | None:
+    """The values of a category filter, or None when there are more than MAX_VALUES."""
+    got = engine_run(semantics.options_sql(spec, filter_), source)["rows"]
+    values = [row[0] for row in got]
+    return values if 0 < len(values) <= MAX_VALUES else None
+
+
+def plan_views(spec: Spec, choices: dict[str, list[str] | None]) -> tuple[list[tuple], list[dict]]:
+    """Which ready-made views to make, and the filters that get none, with the reason shown for each."""
+    views, off = [], []
+    for f in spec.filters:
+        if f.kind == "date":
+            off.append({"filter": f.id, "reason": "Date ranges need the live dashboard."})
+        elif choices.get(f.id) is None:
+            off.append(
+                {
+                    "filter": f.id,
+                    "reason": f"More than {MAX_VALUES} values: use the live dashboard.",
+                }
+            )
+        elif len(views) + len(choices[f.id]) > MAX_VIEWS:
+            off.append(
+                {"filter": f.id, "reason": "Too many views for one file: use the live dashboard."}
+            )
+        else:
+            views += [(f.id, v) for v in choices[f.id]]
+    return views, off
+
+
+def contents(mode: str, views: int, off: list[dict], rows: dict | None, spec: Spec) -> dict:
+    """What the export dialog states: the mode, what is inside, and the warning for rows."""
+    inside = [
+        "Every tile as it shows now: numbers, charts and tables, with the checks and how each is calculated.",
+        (
+            f"{views} ready-made views, one for each value of the filters that have {MAX_VALUES} or fewer values."
+            if views
+            else "No ready-made filter views."
+        ),
+        "The names of the columns the dashboard uses, and the values that appear in its groups (such as region names).",
+    ]
+    if rows is None:
+        inside.append("No rows of the data.")
+    else:
+        inside.append(f"{rows['rows']:,} rows of the data, as filtered now, as a table.")
+    return {
+        "mode": mode,
+        "contains": inside,
+        "views": views,
+        "unavailable": [
+            {**o, "field": next(f.field for f in spec.filters if f.id == o["filter"])} for o in off
+        ],
+        "rows": None if rows is None else rows["rows"],
+        "megabytes": None if rows is None else round(rows["bytes"] / 1024 / 1024, 2),
+        "limit_megabytes": LIMIT_MB,
+        "warning": None if rows is None else READABLE,
+        "allowed": rows is None
+        or rows["data"] is not None
+        and rows["bytes"] <= LIMIT_MB * 1024 * 1024,
+    }
+
+
+def collect(spec: Spec, state, source: dict, version: str, engine: str, views: list[tuple]) -> dict:
+    """The run for the state as exported, the unfiltered run, and one run per ready-made view."""
+    out = {"exported": _compact(runner.execute(spec, state, source, version, engine))}
+    if state != states.DashboardState():
+        out["all"] = _compact(
+            runner.execute(spec, states.DashboardState(), source, version, engine)
+        )
+    for filter_id, value in views:
+        shown = states.DashboardState(filters={filter_id: [value]})
+        out[f"{filter_id}\u0000{value}"] = _compact(
+            runner.execute(spec, shown, source, version, engine)
+        )
+    return out
+
+
+STYLE = """
+body{font:15px/1.5 system-ui,sans-serif;color:#14261d;background:#f6f2e9;margin:0}
+main{max-width:76rem;margin:0 auto;padding:1.5rem 1rem 4rem}h1{font-size:1.6rem;margin:0}
+.meta{color:#4b5e52;margin:.25rem 0 1rem}.bar{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:.5rem 0 1rem}
+label{display:grid;gap:.15rem;font-size:.85rem;color:#4b5e52}select,button{font:inherit;padding:.3rem .5rem;border:1px solid #ddd7c5;
+border-radius:.4rem;background:#fffdf8;color:#14261d}select:disabled{opacity:.6}.why{font-size:.75rem;max-width:14rem}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:88px;gap:12px}
+.tile{background:#fffdf8;border:1px solid #ddd7c5;border-radius:.75rem;padding:.75rem 1rem;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.tile h2{font-size:.9rem;margin:0 0 .4rem}.body{flex:1;min-height:0;overflow:auto}.kpi{font-size:2.2rem;font-weight:600;font-variant-numeric:tabular-nums}
+.small{font-size:.75rem;color:#4b5e52}.chart{height:100%;min-height:9rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.85rem}
+th{text-align:left;color:#4b5e52;border-bottom:1px solid #ddd7c5;padding:.3rem .5rem;position:sticky;top:0;background:#fffdf8}
+td{border-bottom:1px solid #ddd7c5;padding:.3rem .5rem}td.n{text-align:right}details{margin-top:.3rem}summary{cursor:pointer}
+.data{margin-top:1.5rem}.warn{border:2px solid #12663f;border-radius:.5rem;padding:.6rem .9rem;margin:.5rem 0}
+"""
+
+SCRIPT = """
+const data = JSON.parse(document.getElementById('studio-data').textContent);
+const ink = '#14261d', line = '#ddd7c5';
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'style') e.style.cssText = v; else if (k === 'class') e.className = v; else e.setAttribute(k, v); }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+};
+const grid = document.getElementById('grid');
+const chosen = {};  // filter id -> the value picked
+let key = 'exported';
+const viewKey = () => { const f = Object.keys(chosen).find((k) => chosen[k]); return f ? f + '\\u0000' + chosen[f] : null; };
+
+function figure(t) {
+  const x = (t.rows || []).map((r) => String(r[0])), y = (t.rows || []).map((r) => r[1]);
+  const hover = (t.reasons || []).map((why, i) => why || t.display[i]);
+  const common = {x, y, text: t.display, hovertext: hover, hoverinfo: 'text+x'};
+  const trace = t.kind === 'line'
+    ? {...common, type: 'scatter', mode: 'lines+markers', connectgaps: false, marker: {size: 8, color: '#2b6a49'}, line: {color: '#2b6a49'}}
+    : {...common, type: 'bar', textposition: 'auto', marker: {color: '#2b6a49', line: {color: '#fffdf8', width: 2}}};
+  const axis = {gridcolor: line, griddash: 'dash', zerolinecolor: line, linecolor: line, automargin: true};
+  return {data: [trace], layout: {xaxis: {...axis, type: 'category'}, yaxis: axis, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: {color: ink, size: 12}, margin: {l: 56, r: 16, t: 8, b: 48}, showlegend: false, bargap: 0.25}};
+}
+
+function how(t) {
+  const checks = t.checks && t.checks.length
+    ? h('ul', {}, t.checks.map((c) => h('li', {}, (c.ok ? 'Passed: ' : 'Failed: ') + c.name + '. ' + c.detail))) : 'No check applies to this tile.';
+  return h('details', {}, h('summary', {}, 'How this is calculated'), h('p', {class: 'small'}, t.method || ''), checks);
+}
+
+function body(t) {
+  if (!t) return h('p', {class: 'small'}, 'Not in this view.');
+  if (t.status === 'failed') return h('p', {}, t.error);
+  if (t.empty) return h('div', {}, h('p', {}, t.empty.message), h('ul', {}, t.empty.active.map((a) => h('li', {}, a))));
+  if (t.kind === 'kpi') return h('div', {}, h('div', {class: 'kpi'}, t.display), t.note ? h('p', {class: 'small'}, t.note) : null);
+  if (t.kind === 'table') {
+    return h('div', {}, h('table', {}, h('thead', {}, h('tr', {}, t.columns.map((c) => h('th', {}, c.title)))),
+      h('tbody', {}, t.display.map((row) => h('tr', {}, row.map((v, i) => h('td', {class: i ? 'n' : ''}, v)))))), (t.notes || []).map((n) => h('p', {class: 'small'}, n)));
+  }
+  const chart = h('div', {class: 'chart', role: 'img', 'aria-label': t.title});
+  setTimeout(() => { const f = figure(t); Plotly.newPlot(chart, f.data, f.layout, {displaylogo: false, responsive: true, showSendToCloud: false}); });
+  return chart;
+}
+
+function render() {
+  const tiles = data.views[key];
+  grid.replaceChildren(...data.spec.tiles.map((spec) => {
+    const p = data.spec.layout.find((l) => l.tile === spec.id) || {x: 0, y: 0, w: 6, h: 3};
+    const t = tiles[spec.id];
+    return h('section', {class: 'tile', style: `grid-column:${p.x + 1}/span ${p.w};grid-row:${p.y + 1}/span ${p.h}`},
+      h('h2', {}, spec.title || spec.id), h('div', {class: 'body'}, body(t)),
+      t && t.status !== 'failed' ? h('div', {class: 'small'}, t.level, how(t)) : null);
+  }));
+  document.getElementById('which').textContent = key === 'exported' ? data.exported_with
+    : key === 'all' ? 'No filters. Other filters are not combined with these views.'
+    : 'One filter at a time: ' + (([id, value]) => data.filters.find((f) => f.id === id).field + ' = ' + value)(key.split('\\u0000')) + '. Other filters are not combined with it.';
+}
+
+const bar = document.getElementById('bar');
+for (const f of data.filters) {
+  const select = h('select', {id: 'f-' + f.id, 'aria-label': f.field});
+  if (f.values) {
+    select.append(h('option', {value: ''}, 'All'), ...f.values.map((v) => h('option', {value: v}, v)));
+    select.addEventListener('change', () => {
+      for (const o of data.filters) if (o.id !== f.id) { const s = document.getElementById('f-' + o.id); if (s && !s.disabled) s.value = ''; }
+      for (const k of Object.keys(chosen)) delete chosen[k];
+      if (select.value) chosen[f.id] = select.value;
+      key = viewKey() || (data.views.all ? 'all' : 'exported');
+      render();
+    });
+    bar.append(h('label', {}, f.field, select));
+  } else {
+    select.disabled = true;
+    select.append(h('option', {}, 'Not in this file'));
+    bar.append(h('label', {}, f.field, select, h('span', {class: 'why'}, f.reason)));
+  }
+}
+const back = h('button', {type: 'button'}, 'Back to the exported view');
+back.addEventListener('click', () => { key = 'exported'; for (const k of Object.keys(chosen)) delete chosen[k]; for (const s of bar.querySelectorAll('select')) if (!s.disabled) s.value = ''; render(); });
+bar.append(back);
+render();
+
+const rowsEl = document.getElementById('studio-rows');
+if (rowsEl) {
+  const rows = JSON.parse(rowsEl.textContent), columns = data.row_columns, section = document.getElementById('rows');
+  const tbody = h('tbody'); let shown = 0;
+  const more = h('button', {type: 'button'}, 'Show 200 more rows');
+  const next = () => { for (const r of rows.slice(shown, shown + 200)) tbody.append(h('tr', {}, r.map((v) => h('td', {}, v == null ? '' : v)))); shown += 200; more.hidden = shown >= rows.length; };
+  more.addEventListener('click', next);
+  section.append(h('div', {class: 'body', style: 'max-height:28rem;overflow:auto'}, h('table', {}, h('thead', {}, h('tr', {}, columns.map((c) => h('th', {}, c)))), tbody)), more);
+  next();
+}
+"""
+
+
+def render(
+    title: str,
+    spec: Spec,
+    views: dict,
+    filters: list[dict],
+    exported_with: str,
+    engine: str,
+    version: str,
+    rows: dict | None = None,
+) -> str:
+    """The file. Every piece of text from the data or the spec is set as text by the script or escaped here."""
+    payload = {
+        "spec": {
+            "tiles": [{"id": t.id, "title": t.title} for t in spec.tiles],
+            "layout": [p.model_dump() for p in spec.layout],
+        },
+        "views": views,
+        "filters": filters,
+        "exported_with": exported_with,
+        "row_columns": rows["columns"] if rows else None,
+    }
+    mode = "with the rows of the data" if rows else "without the rows of the data"
+    rows_html = ""
+    if rows:
+        rows_html = (
+            f'<section class="data" id="rows"><h2>Data ({rows["rows"]:,} rows)</h2>'
+            f'<p class="warn">{_escape(READABLE)}</p></section>'
+            f'<script type="application/json" id="studio-rows">{rows["data"].replace("<", "\\u003c")}</script>'
+        )
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{_escape(title)}</title><style>{STYLE}</style></head><body><main>"
+        f"<h1>{_escape(title)}</h1>"
+        f'<p class="meta">Exported from Prism Studio on {date.today():%d %B %Y}, {mode}. '
+        f"Data version {_escape(version)}, run on {_escape(engine)}. This file works offline.</p>"
+        '<p class="meta" id="which"></p><div class="bar" id="bar"></div><div class="grid" id="grid"></div>'
+        f"{rows_html}</main>"
+        f'<script type="application/json" id="studio-data">{_json(payload)}</script>'
+        f"<script>{get_plotlyjs()}</script><script>{SCRIPT}</script></body></html>"
+    )
+
+
+def filters_listing(spec: Spec, choices: dict, off: list[dict]) -> list[dict]:
+    """What the page needs to draw the filter selects: values, or the reason a filter is off."""
+    why = {o["filter"]: o["reason"] for o in off}
+    return [
+        {
+            "id": f.id,
+            "field": f.field,
+            **({"reason": why[f.id]} if f.id in why else {"values": choices[f.id]}),
+        }
+        for f in spec.filters
+    ]
+
+
+def describe_state(spec: Spec, state: states.DashboardState) -> str:
+    said = []
+    for f in spec.filters:
+        value = state.filters.get(f.id)
+        if isinstance(value, states.DateRange) and (value.start or value.end):
+            said.append(f"{f.field}: {value.start or '…'} to {value.end or '…'}")
+        elif isinstance(value, list) and value:
+            said.append(f"{f.field}: {', '.join(value)}")
+    for tile_id, picked in state.selections.items():
+        said.append(
+            f"{next(t.title or t.id for t in spec.tiles if t.id == tile_id)}: {', '.join(picked)}"
+        )
+    return "Exported as it was on screen" + (
+        f" ({'; '.join(said)})." if said else ", with no filters."
+    )

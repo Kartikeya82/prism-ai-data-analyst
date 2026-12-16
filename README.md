@@ -87,6 +87,15 @@ flowchart LR
 
 The reasoning behind the design is in [docs/architecture.md](docs/architecture.md).
 
+## Prism Studio (dashboards)
+
+Studio (`/studio`, opened from "Advanced analytics" once a file is open) builds a dashboard from a
+file by rule, lets you change it in plain English, and checks every tile: a read-only query, then an
+independent pandas recount where the file is small enough (`Verified`; otherwise `Query checked`).
+"Export…" writes one HTML file that opens offline. It holds the totals and breakdowns, not your rows,
+unless you choose "Include data" (limit `PRISM_STUDIO_EXPORT_MB`, 50). Timings on the 1 GB benchmark
+file are in `benchmarks/studio_timings.json`. Decisions: [docs/studio-decisions.md](docs/studio-decisions.md).
+
 ## Your data
 
 Files stay on your computer and database connections are read-only. When a model is needed it

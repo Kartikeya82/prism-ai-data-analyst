@@ -99,7 +99,7 @@ _frames: dict[tuple, pd.DataFrame] = {}
 _frame_lock = threading.Lock()
 
 
-def _frame(record: dict, version: str) -> pd.DataFrame | None:
+def load_frame(record: dict, version: str) -> pd.DataFrame | None:
     """The file as Prism reads it, once per version. None when it is not a local file that fits."""
     from backend.data.schema import typed_table
 
@@ -130,7 +130,7 @@ def _group_names(spec: Spec, column: pd.Series, grain: str) -> pd.Series:
     return local.dt.strftime("%Y-%m").astype("string")
 
 
-def _mask(frame: pd.DataFrame, spec: Spec, conditions: list[Condition]) -> pd.Series:
+def mask(frame: pd.DataFrame, spec: Spec, conditions: list[Condition]) -> pd.Series:
     keep = pd.Series(True, index=frame.index)
     for c in conditions:
         column = frame[c.field]
@@ -197,11 +197,11 @@ def recount(
     has_numbers = "value" in shown if tile.kind == "kpi" else shown.get("rows") is not None
     if not has_numbers or not _recountable(spec, tile, conditions):
         return None
-    frame = _frame(record, version)
+    frame = load_frame(record, version)
     if frame is None:
         return None
     parts = {m.id: m for m in spec.measures}
-    frame = frame[_mask(frame, spec, conditions)]
+    frame = frame[mask(frame, spec, conditions)]
     if tile.kind == "kpi":
         labels = pd.Series("all", index=frame.index)
         rows = [["all", shown["value"]]]

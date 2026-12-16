@@ -1,0 +1,33 @@
+{
+  "file": "bench_1gb.parquet",
+  "rows": 230000000,
+  "engine": "duckdb",
+  "profile_seconds": 5.78,
+  "tiles": 4,
+  "first_run_seconds": 5.09,
+  "first_run_queries": 4,
+  "first_run_planned": 2,
+  "levels": {
+    "kpi_total": "Spec checked",
+    "kpi_rows": "Query checked",
+    "kpi_average": "Spec checked",
+    "breakdown": "Query checked"
+  },
+  "failed": [],
+  "repeat_run_seconds": 0.0,
+  "repeat_run_queries": 0,
+  "filtered_run_seconds": {
+    "runs": [
+      9.81,
+      9.88,
+      10.47
+    ],
+    "median": 9.88,
+    "filter": "region = central"
+  },
+  "machine": {
+    "cpu_count": 20,
+    "ram_gb": 15.7,
+    "platform": "Windows-11-10.0.26300-SP0"
+  }
+}

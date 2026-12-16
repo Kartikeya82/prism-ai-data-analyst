@@ -1,7 +1,7 @@
 """The Studio API, mounted at /api/studio. Every response names the dataset version and the engine."""
 
 from fastapi import APIRouter, Header, HTTPException
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from backend.data import registry
 from backend.engines import strategy
@@ -10,6 +10,7 @@ from backend.studio import ask as asking
 from backend.studio import (
     compat,
     events,
+    export_html,
     migrations,
     patches,
     profile,
@@ -266,3 +267,70 @@ def filter_options(dashboard_id: str, filter_id: str):
     values = [row[0] for row in output["rows"]]
     cut = len(values) > semantics.OPTIONS_LIMIT
     return {"values": values[: semantics.OPTIONS_LIMIT], "truncated": cut}
+
+
+def _ask_engine(sql: str, source: dict) -> dict:
+    return strategy.run("run_sql_query", {"query": sql}, source)[0]
+
+
+@router.post("/dashboards/{dashboard_id}/export/html")
+def export(dashboard_id: str, body: dict):
+    """body: {"mode": "aggregated" | "include_data", "state"?, "dry_run"?}. With dry_run the answer is
+    what the file would hold (for the export dialog); otherwise it is the file itself."""
+    found = _dashboard(dashboard_id)
+    record = _dataset(found["dataset_id"])
+    spec = parse(found["spec"])
+    mode = body.get("mode")
+    if mode not in ("aggregated", "include_data"):
+        return _refuse(422, ["Choose a mode: aggregated, or include data."])
+    if compat.check(spec, record["schema"]["columns"])["state"] == "Broken":
+        return _refuse(409, ["Map the dashboard's missing fields before exporting it."])
+    try:
+        state = states.parse(spec, body.get("state", {}))
+    except states.StateError as error:
+        return _refuse(422, error.reasons)
+    source, version, engine = (
+        {"dataset_id": found["dataset_id"]},
+        registry.version_id(record),
+        _engine(found["dataset_id"]),
+    )
+    try:
+        choices = {
+            f.id: export_html._options(spec, f, source, _ask_engine)
+            for f in spec.filters
+            if f.kind == "category"
+        }
+        views, off = export_html.plan_views(spec, choices)
+        rows = (
+            export_html.rows_for(record, version, spec, state) if mode == "include_data" else None
+        )
+    except (ExecutionError, export_html.ExportRefused) as error:
+        return _refuse(422, [str(error)])
+    info = export_html.contents(mode, len(views), off, rows, spec)
+    if body.get("dry_run"):
+        return info
+    if not info["allowed"]:
+        return _refuse(
+            422,
+            [
+                f"The rows come to about {info['megabytes']} MB, over the limit of {info['limit_megabytes']:g} MB. "
+                "Narrow the filters, or export without the rows."
+            ],
+        )
+    runs = export_html.collect(spec, state, source, version, engine, views)
+    page = export_html.render(
+        f"{record['name']}: Prism Studio dashboard",
+        spec,
+        runs,
+        export_html.filters_listing(spec, choices, off),
+        export_html.describe_state(spec, state),
+        engine,
+        version,
+        rows,
+    )
+    name = "".join(c if c.isalnum() else "-" for c in record["name"]).strip("-") or "dashboard"
+    return Response(
+        page,
+        media_type="text/html; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}-dashboard.html"'},
+    )

@@ -207,3 +207,21 @@ The page opens a saved dashboard with `?dashboard=<id>`.
   units sold by product category as a bar chart" gave a measure and a tile each; "how profitable are we?"
   was answered with a sentence and no tool; "a table of revenue by region and product category" was refused
   because the model invented a setting a tile does not have.
+
+## Week 6: HTML export and the 1 GB timings
+
+- **Two modes.** `aggregated` (default) holds the numbers each tile shows and no rows; `include_data` adds
+  the filtered rows as a table, up to `PRISM_STUDIO_EXPORT_MB` (default 50; over it the export is refused
+  with the size). A dry run (`dry_run: true`) returns what the file would hold, its size and a warning,
+  and the dialog shows it before the button downloads anything.
+- **Views, not a live dashboard.** The file is static, so it carries one pre-computed run per value of
+  each category filter (up to 20 values, 60 views), plus "all". Date filters, filters with more than 20
+  values and grain changes are not offered, and the dialog says why. Include-data rows are a table only.
+- **Offline.** Plotly is inlined from the installed `plotly` package; a test checks there are no
+  references outside the bundle, and the file was opened from `file://` with the network switched off.
+- **Same numbers as the screen.** Each view is produced by `runner.execute` (the path a person's run takes),
+  and a test compares views with the live dashboard on both benchmark datasets.
+- **1 GB timings** (`benchmarks/studio_timings.py`, 230 M rows, 20 CPUs, 15.7 GB RAM, DuckDB): profile 5.8 s,
+  first run 5.1 s, repeat 0 s (cache), one category filter about 9.9 s median. Above `PRISM_STUDIO_RECOUNT_MB`
+  (200) the pandas recount is skipped, so tiles read `Query checked` or `Spec checked`, not `Verified`.
+  The 10 MB file gives `Verified` on every tile.

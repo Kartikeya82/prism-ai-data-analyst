@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Reply } from './AskPanel'
+import { Summary } from './ExportDialog'
+import { openStudio } from './openStudio'
 import Canvas, { placements } from './Canvas'
 import { barFigure, lineFigure } from './figures'
 import KpiTile from './tiles/KpiTile'
@@ -82,5 +84,38 @@ describe('ask panel replies', () => {
     const html = renderToStaticMarkup(<Reply answer={{ kind: 'none', message: 'No tile groups by date.' }} busy={false} onChoose={noop} onApply={noop} onCancel={noop} />)
     expect(html).toContain('No tile groups by date.')
     expect(html).not.toContain('<button')
+  })
+})
+
+describe('export dialog', () => {
+  const base = { views: 4, unavailable: [], megabytes: null, limit_megabytes: 50, rows: null, warning: null, allowed: true }
+  it('a summary file says no rows are inside', () => {
+    const html = renderToStaticMarkup(<Summary info={{ ...base, mode: 'aggregated', contains: ['Every tile as it shows now.', 'No rows of the data.'] }} />)
+    expect(html).toContain('no rows of the data')
+    expect(html).not.toContain('role="alert"')
+  })
+  it('a file with the data shows the row count, the size and the warning', () => {
+    const html = renderToStaticMarkup(<Summary info={{ ...base, mode: 'include_data', rows: 1234, megabytes: 0.3, contains: ['1,234 rows of the data'], warning: 'Anyone who has this file can read every value in these rows.' }} />)
+    expect(html).toContain('1,234 rows, about 0.3 MB (limit 50 MB)')
+    expect(html).toContain('can read every value')
+  })
+  it('over the limit it says so, and lists what is not in the file', () => {
+    const html = renderToStaticMarkup(<Summary info={{ ...base, mode: 'include_data', rows: 9, megabytes: 80, contains: [], allowed: false, unavailable: [{ filter: 'when', field: 'order_date', reason: 'Date ranges need the live dashboard.' }] }} />)
+    expect(html).toContain('over the size limit')
+    expect(html).toContain('order_date: Date ranges need the live dashboard.')
+  })
+})
+
+describe('advanced analytics link', () => {
+  it('opens a new tab for the dataset', () => {
+    const open = vi.fn(() => ({})), assign = vi.fn()
+    openStudio('abc 1', open, assign)
+    expect(open).toHaveBeenCalledWith('/studio?dataset=abc%201', '_blank')
+    expect(assign).not.toHaveBeenCalled()
+  })
+  it('falls back to this tab when the window is blocked', () => {
+    const open = vi.fn(() => null), assign = vi.fn()
+    openStudio('abc', open, assign)
+    expect(assign).toHaveBeenCalledWith('/studio?dataset=abc')
   })
 })

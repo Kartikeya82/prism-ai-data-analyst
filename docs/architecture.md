@@ -64,3 +64,14 @@ I would change four things. Sessions live in memory, so restarting the backend e
 context. The sandbox limits memory only on Linux and macOS. Model training sits close enough to its
 time limit that a slow laptop can hit it; it should run as a background job with progress. And the
 verifier is one large file that should be split by tool family.
+
+## Prism Studio
+
+A dashboard is a Pydantic spec (tiles, measures, dimensions, filters). A semantic layer compiles it to
+read-only SQL on one table; a planner merges tiles that share conditions into fewer queries, and a
+runner executes them on the engine the strategy picks, with a result cache keyed by dataset version.
+Each tile is checked (spec, query, then an independent pandas recount). Plain-English edits become
+patches of at most 12 operations, produced by rules first and one model tool (`propose_patch`) only
+when rules cannot read the request; a patch is shown and applied only on the user's yes. The HTML
+export re-runs the dashboard for each filter value and embeds the results, so the file needs no server.
+

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { postJson, request } from '../api'
 import AskPanel from './AskPanel'
 import Canvas from './Canvas'
+import ExportDialog from './ExportDialog'
 import ChipRow from './ChipRow'
 import FilterBar from './FilterBar'
 import GrainSwitch from './GrainSwitch'
@@ -40,6 +41,7 @@ export default function StudioPage() {
   const [waiting, setWaiting] = useState(true)  // the state changed and its run has not finished
   const [newer, setNewer] = useState<'' | 'version' | 'deleted'>('')
   const [readOnly, setReadOnly] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     if (datasetId) return
@@ -194,7 +196,9 @@ export default function StudioPage() {
           <div className="flex gap-2 text-sm">
             <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_undo} onClick={() => void edit('/undo')}>Undo</button>
             <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_redo} onClick={() => void edit('/redo')}>Redo</button>
+            <button type="button" className="card ml-auto px-3 py-1" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>Export…</button>
           </div>
+          {exporting && <ExportDialog dashboardId={dashboard.id} state={state} onClose={() => setExporting(false)} />}
           <div className="flex flex-wrap items-start gap-3">
             <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} />
             <GrainSwitch spec={dashboard.spec} state={state} onAction={act} />
