@@ -53,7 +53,7 @@ describe('canvas', () => {
     expect(placements(spec).x).toEqual({ tile: 'x', x: 0, y: 4, w: 6, h: 3 })
   })
   it('shows a loading frame for every tile before any result arrives', () => {
-    const html = renderToStaticMarkup(<Canvas spec={{ ...spec, tiles: [{ id: 'k', kind: 'kpi' }, { id: 't', kind: 'table' }] }} results={{}} updating={false} onPick={() => {}} />)
+    const html = renderToStaticMarkup(<Canvas spec={{ ...spec, tiles: [{ id: 'k', kind: 'kpi' }, { id: 't', kind: 'table' }] }} results={{}} updating={() => false} onPick={() => {}} />)
     expect(html.match(/data-state="loading"/g)).toHaveLength(2)
   })
 })

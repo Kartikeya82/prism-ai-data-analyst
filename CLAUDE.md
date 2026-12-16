@@ -172,9 +172,12 @@ Prism Studio (`Implementation Plan Prism Studio.pdf`, 16 Dec 2026): 15 weeks, `v
 export (8-9), `v1.8.0` Studio v2 (10-15). Approve one week at a time. The plan's "Studio add-on plan" is not in the repository.
 Week 1 (the prototype gate, approved 16 Dec 2026) is built and its five gate tests pass on both benchmark datasets: `backend/studio/`,
 `/api/studio`, a bare `/studio` page, `benchmarks/studio_data.py`, `tests/studio/`. Decisions and differences from the plan: `docs/studio-decisions.md`.
-The user approved building Weeks 2-8 together (16 Dec 2026); Weeks 9-15 are not approved. Studio testing rule (user's choice, 16 Dec 2026):
-while building, run `tests/studio/` and the existing tests next to what was touched; run the full suite once at the end of each week, before that
-week's commit (CI runs it again on push).
+The user approved building Weeks 2-8 together (16 Dec 2026); Weeks 9-15 are not approved. Studio testing rule (user's choice, 16 Dec 2026,
+replacing an earlier "once a week"): do not run the full suite while building Studio. Run `tests/studio/` and the existing tests next to what was
+touched, and run the full suite once at the end of Week 8 (the user confirmed this, 16 Dec 2026, when I asked about "week 9").
+CI runs the full suite on push. Weeks 2 (973 passed) and 1 (915) were each checked in full before their commits. Weeks 3 (filters, cross-filtering, layout)
+and 4 (checks with a pandas recount, query planner, run limits and cancel, history and undo, edit lock, dataset events, field remapping) are built and
+committed without the full suite; `tests/studio/` passes.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

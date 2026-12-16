@@ -128,14 +128,19 @@ def total_sql(spec: Spec, measure_id: str, conditions: list[Condition]) -> str:
 # --- tiles --------------------------------------------------------------------------------------
 
 
-def _grain(dimension: Dimension, state: DashboardState) -> Grain | None:
+def grain_of(dimension: Dimension, state: DashboardState) -> Grain | None:
     return (state.grain or dimension.grain) if dimension.grain else None
 
 
-def _order(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
+def sort_name(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
     sort = dimension.sort or ("label_asc" if grain else "value_desc")
     if sort.startswith("value") and not has_value:
         sort = "label_asc"
+    return sort
+
+
+def _order(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
+    sort = sort_name(dimension, grain, has_value)
     return {
         "value_desc": "v0 DESC NULLS LAST, label",
         "value_asc": "v0 ASC NULLS LAST, label",
@@ -181,19 +186,49 @@ def tile_sql(
             f"FROM data{_where(spec, others)}"
         )
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
-    grain = _grain(dimension, state)
+    grain = grain_of(dimension, state)
+    return grouped_sql(
+        spec,
+        dimension,
+        grain,
+        chosen,
+        conditions,
+        _order(dimension, grain, chosen[0].op != "growth"),
+        dimension.top,
+    )
+
+
+def grouped_sql(
+    spec: Spec,
+    dimension: Dimension,
+    grain: Grain | None,
+    measures: list[Measure],
+    conditions: list[Condition],
+    order: str,
+    top: int | None = None,
+) -> str:
+    """One row per group of the dimension, one column v0, v1... per measure."""
     shown = (
         _group(spec, dimension.field, grain)
         if grain
         else f"CAST({_name(dimension.field)} AS VARCHAR)"
     )
-    columns = ", ".join(f"{_aggregate(spec, m)} AS v{n}" for n, m in enumerate(chosen))
-    limit = f" LIMIT {dimension.top}" if dimension.top else ""
+    columns = ", ".join(f"{_aggregate(spec, m)} AS v{n}" for n, m in enumerate(measures))
+    limit = f" LIMIT {top}" if top else ""
     return (
         f"SELECT COALESCE({shown}, {_text(UNKNOWN)}) AS label, {columns} "
-        f"FROM data{_where(spec, conditions)} GROUP BY 1 "
-        f"ORDER BY {_order(dimension, grain, chosen[0].op != 'growth')}{limit}"
+        f"FROM data{_where(spec, conditions)} GROUP BY 1 ORDER BY {order}{limit}"
     )
+
+
+def kpis_sql(spec: Spec, measure_ids: list[str], conditions: list[Condition]) -> str:
+    """One row for several total tiles: value and lowest row value per measure, then the row count."""
+    parts = _measures(spec)
+    columns = ", ".join(
+        f"{_aggregate(spec, parts[i])} AS value{n}, {_lowest(parts[i])} AS lowest{n}"
+        for n, i in enumerate(measure_ids)
+    )
+    return f"SELECT {columns}, COUNT(*) AS matched FROM data{_where(spec, conditions)}"
 
 
 # --- from rows to what a tile shows -------------------------------------------------------------
@@ -269,7 +304,7 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
             **({"is_empty": True} if measure.op != "growth" and row[2] == 0 else {}),
         }
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
-    grain = _grain(dimension, state)
+    grain = grain_of(dimension, state)
     rows = output["rows"]
     cut = output["row_count"] > len(rows)
     columns, reasons = [], []

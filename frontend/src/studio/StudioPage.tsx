@@ -1,16 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { postJson, request } from '../api'
 import Canvas from './Canvas'
 import ChipRow from './ChipRow'
 import FilterBar from './FilterBar'
 import GrainSwitch from './GrainSwitch'
 import { type Action, apply } from './interactions'
+import { LockNotice, NewerNotice, RemapPanel } from './Notices'
+import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
 import type { Choices, Dashboard, Place, Run, StudioState } from './types'
 
-// Prism Studio. Week 3: filters, clicking to cross-filter, the grain switch, moving and resizing tiles.
+// Prism Studio. Week 4: runs wait 300 ms and replace each other, undo and redo, one editing window
+// at a time, a notice when the data has a newer version, and field mapping when it changed.
 
 const BASE = '/api/studio'
+const WINDOW = (() => {  // names this browser window for the edit lock
+  const kept = sessionStorage.getItem('studio-window')
+  if (kept) return kept
+  const made = crypto.randomUUID()
+  sessionStorage.setItem('studio-window', made)
+  return made
+})()
+const asWindow = { 'X-Studio-Window': WINDOW }
 const EMPTY: StudioState = { filters: {}, selections: {} }
 
 // The view lives in the address bar (#s=...), so a reload or a copied link opens the same view.
@@ -24,6 +35,10 @@ export default function StudioPage() {
   const [run, setRun] = useState<Run | null>(null)
   const [choices, setChoices] = useState<Record<string, Choices>>({})
   const [error, setError] = useState('')
+  const [fresh, setFresh] = useState<Set<string>>(new Set())  // tiles the newest run has finished
+  const [waiting, setWaiting] = useState(true)  // the state changed and its run has not finished
+  const [newer, setNewer] = useState<'' | 'version' | 'deleted'>('')
+  const [readOnly, setReadOnly] = useState(false)
 
   useEffect(() => {
     if (datasetId) return
@@ -53,40 +68,88 @@ export default function StudioPage() {
 
   const id = dashboard?.id
   const broken = dashboard?.compatibility.state === 'Broken'
+  const version = dashboard?.dataset_version
+  const queue = useRef<ReturnType<typeof createRunQueue>>(undefined)
   useEffect(() => {
     if (!id || broken) return
-    let live = true
-    ;(async () => {
-      try {
-        const started = await postJson(`${BASE}/dashboards/${id}/run`, { state })
-        for (;;) {
-          const got: Run = await request(`${BASE}/runs/${started.run_id}`)
-          if (!live) return
-          setRun(got)
-          if (got.status !== 'running') break
-          await new Promise((r) => setTimeout(r, 250))
-        }
-      } catch (e) {
-        if (live) setError((e as Error).message)
-      }
-    })()
-    return () => { live = false }
-  }, [id, broken, state])
+    const q = createRunQueue(
+      {
+        start: (st) => postJson(`${BASE}/dashboards/${id}/run`, { state: st }),
+        get: (run) => request(`${BASE}/runs/${run}`),
+        cancel: (run) => request(`${BASE}/runs/${run}`, { method: 'DELETE' }),
+      },
+      {
+        pending: () => { setWaiting(true); setFresh(new Set()) },
+        update: (got) => {
+          // Tiles the new run has not reached keep their old numbers, greyed, until it does.
+          setRun((before) => ({ ...got, tiles: { ...(before?.tiles ?? {}), ...got.tiles } }))
+          setFresh(new Set(Object.keys(got.tiles)))
+          if (got.status !== 'running') setWaiting(false)
+        },
+        fail: (message) => { setError(message); setWaiting(false) },
+      },
+    )
+    queue.current = q
+    return () => { q.stop(); queue.current = undefined }
+  }, [id, broken, version])
+  useEffect(() => { queue.current?.schedule(state) }, [state, id, broken, version])
+
+  // One window edits at a time: this one asks for the lock when it opens and every ten seconds.
+  const hold = useCallback((takeOver = false) => {
+    if (!id) return
+    postJson(`${BASE}/dashboards/${id}/lock`, { window: WINDOW, take_over: takeOver })
+      .then((got) => setReadOnly(!got.held))
+      .catch(() => {}) // offline: leave the page as it is
+  }, [id])
+  useEffect(() => {
+    hold()
+    const beat = setInterval(() => hold(), 10_000)
+    return () => clearInterval(beat)
+  }, [hold])
+
+  // The backend says when a dataset gets a new version or is deleted.
+  useEffect(() => {
+    if (typeof EventSource === 'undefined' || !datasetId) return
+    const source = new EventSource(`${BASE}/datasets/events`)
+    const heard = (kind: 'version' | 'deleted') => (e: MessageEvent) => {
+      if (JSON.parse(e.data).dataset_id === datasetId) setNewer(kind)
+    }
+    source.addEventListener('new_version', heard('version') as EventListener)
+    source.addEventListener('deleted', heard('deleted') as EventListener)
+    return () => source.close()
+  }, [datasetId])
 
   const act = (action: Action) => setState((now) => apply(now, action))
+
+  // Changes to the dashboard itself go through here: the answer is the new dashboard, or a sentence.
+  const edit = async (path: string, body?: unknown, method = 'POST') => {
+    try {
+      const got: Dashboard = await request(`${BASE}/dashboards/${id}${path}`, { method, headers: { 'Content-Type': 'application/json', ...asWindow }, body: body === undefined ? undefined : JSON.stringify(body) })
+      setDashboard(got)
+      setError('')
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      return false
+    }
+  }
 
   // A layout change is saved when the drag is released; if it is refused the old layout comes back.
   const saveLayout = async (layout: Place[]) => {
     if (!dashboard) return
     const before = dashboard
     setDashboard({ ...dashboard, spec: { ...dashboard.spec, layout } })
-    try {
-      await request(`${BASE}/dashboards/${dashboard.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...dashboard.spec, layout }) })
-    } catch (e) {
-      setDashboard(before)
-      setError((e as Error).message)
-    }
+    if (!(await edit('', { ...dashboard.spec, layout }, 'PUT'))) setDashboard(before)
   }
+
+  const refreshChoices = async (body: Dashboard) => {
+    const entries = await Promise.all(body.spec.filters.map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
+    setChoices(Object.fromEntries(entries))
+  }
+  const useNewer = async () => {
+    if (await edit('/remap', { mapping: {} })) { setNewer(''); if (dashboard) void refreshChoices(dashboard) }
+  }
+  const updating = useMemo(() => (tile: string) => waiting && !fresh.has(tile), [waiting, fresh])
 
   if (!datasetId) {
     return (
@@ -108,18 +171,24 @@ export default function StudioPage() {
       {error && <p role="alert">{error}</p>}
       {dashboard && (
         <p className="text-sm text-[var(--muted)]">
-          Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}
+          Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}{run?.queries !== undefined && run.status !== 'running' ? ` · ${run.queries} queries` : ''}
         </p>
       )}
-      {broken && <p role="alert">The data no longer has: {dashboard?.compatibility.missing.join(', ')}.</p>}
+      {newer && <NewerNotice deleted={newer === 'deleted'} onUpdate={useNewer} />}
+      {readOnly && <LockNotice onTakeOver={() => hold(true)} />}
+      {broken && dashboard && <RemapPanel dashboard={dashboard} disabled={readOnly} onApply={(mapping) => void edit('/remap', { mapping })} />}
       {dashboard && (
         <>
+          <div className="flex gap-2 text-sm">
+            <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_undo} onClick={() => void edit('/undo')}>Undo</button>
+            <button type="button" className="card px-3 py-1" disabled={readOnly || !dashboard.can_redo} onClick={() => void edit('/redo')}>Redo</button>
+          </div>
           <div className="flex flex-wrap items-start gap-3">
             <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} />
             <GrainSwitch spec={dashboard.spec} state={state} onAction={act} />
           </div>
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
-          <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={run?.status === 'running'} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={saveLayout} />
+          <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={updating} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={readOnly ? undefined : saveLayout} />
         </>
       )}
     </main>

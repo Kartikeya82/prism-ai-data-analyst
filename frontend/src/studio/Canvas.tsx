@@ -22,7 +22,7 @@ export function placements(spec: Spec): Record<string, Place> {
 
 type Drag = { tile: string; mode: 'move' | 'resize'; x: number; y: number; cols: number; rows: number }
 
-export default function Canvas({ spec, results, updating, onPick, onLayout }: { spec: Spec; results: Record<string, TileResult>; updating: boolean; onPick: (tile: string, label: string, additive: boolean) => void; onLayout?: (layout: Place[]) => void }) {
+export default function Canvas({ spec, results, updating, onPick, onLayout }: { spec: Spec; results: Record<string, TileResult>; updating: (tile: string) => boolean; onPick: (tile: string, label: string, additive: boolean) => void; onLayout?: (layout: Place[]) => void }) {
   const where = placements(spec)
   const box = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -61,7 +61,7 @@ export default function Canvas({ spec, results, updating, onPick, onLayout }: { 
     <div ref={box} className="relative grid" style={{ gap: GAP, gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW }}>
       {spec.tiles.map((tile) => {
         const p = where[tile.id]
-        const common = { title: tile.title || tile.id, result: results[tile.id], updating }
+        const common = { title: tile.title || tile.id, result: results[tile.id], updating: updating(tile.id) }
         return (
           <div key={tile.id} className="group relative min-w-0" style={at(p)}>
             {tile.kind === 'kpi' && <KpiTile {...common} />}

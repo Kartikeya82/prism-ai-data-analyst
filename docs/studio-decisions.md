@@ -114,3 +114,50 @@ The page opens a saved dashboard with `?dashboard=<id>`.
 - **Shareable state.** The state is kept in the URL hash (`#s=`, base64url JSON).
 - **Tests.** Test helpers now set `main_date`. Browser check on the demo dataset: Furniture filter gave
   $2,209,920 with chip and hash, a 2031 start gave the empty state, Clear all reset, a dragged tile saved.
+
+## Week 4: checks, plan, runs, saving
+
+- **Levels.** `Spec checked` (no check applies), `Query checked` (checks passed), `Verified` (checks passed
+  and the independent recount agreed), `Check failed`. The recount (`invariants.recount`) works the tile out
+  again in pandas from Prism's typed reading of the file, with none of the SQL path. It applies to every
+  measure except growth, to category and date dimensions, and to filters on text columns and date ranges.
+  Where it cannot apply (growth; a number or yes/no column used as a category, whose text could differ
+  between the two readers; a file over `PRISM_STUDIO_RECOUNT_MB`, 200 by default; a database table or
+  remote file) the tile is at most `Query checked`. A tile with no check is never `Verified`.
+- **Checks added:** a count is not above the rows that pass; shares are between 0% and 100%. The share
+  check exists and is tested, but no v1 tile is a share (there is no pie or share measure), so it runs on
+  nothing yet.
+- **Planner.** Total tiles under the same filters share one row; tiles grouping the same dimension (same
+  grain, same filters, no top-N) share one query with a column per measure; identical SQL runs once. Each
+  tile gets back what it would have had alone, re-sorted by its own rule. If a merged result is cut at the
+  1,000-row limit, or a merged query fails, the tiles are asked one by one, so one bad tile cannot fail the
+  others. A run reports `planned` (queries the plan needed) and `queries` (queries that ran).
+- **Cache.** The key is dataset, data version, engine and the query text; the state is inside the query.
+  256 results, in memory. A repeat run on unchanged data runs no queries.
+- **Limits.** 4 queries at once on DuckDB, 2 on Spark (`PRISM_STUDIO_CONCURRENCY_DUCKDB` / `_SPARK`), 30 s
+  per query (`PRISM_STUDIO_QUERY_SECONDS`). A timed-out query fails its tiles with a sentence; the engine
+  call itself cannot be interrupted and finishes in the background (the sandbox stops it at 60 s).
+- **Cancel** (`DELETE /runs/{id}`): queries that have not started are not started; one already in the
+  engine finishes and its result is kept for the next run. The page debounces 300 ms, cancels the run
+  before, ignores anything from a replaced run, and greys tiles that the newest run has not reached.
+- **History and undo.** The last 50 saved versions of a spec, per dashboard. `PUT` and `POST /patch` both
+  add an entry (a layout drag is a saved change); saving an identical spec adds none; a new change after an
+  undo drops what could have been redone. `/patch` takes the whole new spec and a summary until Week 5
+  adds the patch format.
+- **Edit lock.** One window holds it; it checks in every 10 s and loses it after 30 s of silence. A second
+  window is read-only with "Take over editing". A save, patch, undo, redo or remap from a window that does
+  not hold a live lock is refused (409); when nobody holds it, any save is allowed. The lock guards
+  against accidents between two windows of one person; there are no accounts.
+- **Migrations.** `migrations.py` has the loop and an empty table (the current spec version is 1);
+  the tests run it with a made-up version 0. A saved spec is migrated when opened and the result is saved.
+- **Dataset events** (`GET /datasets/events`): the registry has no change hooks, so the stream compares
+  what Prism holds every 2 s and sends `new_version`, `renamed` or `deleted`. "Use the newer version"
+  accepts the data as it is now (`POST /remap` with no mapping).
+- **Remapping.** A Broken dashboard lists each missing field and offers the data's new fields (`added`);
+  the result is checked with the same rules as any saved spec, so a mapping onto a column of the wrong
+  type is refused. Undo restores the Broken spec.
+- **HowCalculated.** Each finished tile has a "How this is calculated" section: method in words (written
+  by rule, no model), what the level means, each check that ran and its result, the query, engine and
+  data version.
+- **Not built:** the plan's "field remapping" for a column that changed type is offered like a missing
+  one; a rename is not detected automatically, the person picks the new field.

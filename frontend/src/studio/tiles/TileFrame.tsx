@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import HowCalculated from '../HowCalculated'
 import type { TileResult } from '../types'
 
 // Every tile has the same states: loading (no result yet), failed (with the reason), empty (nothing
@@ -37,6 +38,7 @@ export default function TileFrame({ title, result, updating, children }: { title
           {problems.map((c) => ` · ${c.name}: ${c.detail}`)}
         </p>
       )}
+      {result && !failed && !updating && <HowCalculated result={result} />}
     </section>
   )
 }

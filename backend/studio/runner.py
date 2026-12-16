@@ -1,36 +1,179 @@
-"""Running a dashboard: each tile becomes a query, goes to the engine, and comes back with its checks.
+"""Running a dashboard: the planner turns the tiles into the fewest queries, the engine answers them
+a few at a time, and each tile comes back with its checks.
 
 A run is a background thread that fills in tiles as they finish; the page polls GET /runs/{id}.
-Week 1 runs the tiles one after another. Planning, concurrency limits and cancellation are Week 4.
+One engine serves the whole dashboard (the one chosen when the run starts). At most four queries run
+at once on DuckDB and two on Spark (PRISM_STUDIO_CONCURRENCY_DUCKDB / _SPARK); a query that takes
+longer than PRISM_STUDIO_QUERY_SECONDS (30) fails its tiles. Cancelling a run stops queries that
+have not started; one already inside the engine finishes (the engine cannot be interrupted) and its
+result is kept for the next run.
 """
 
+import copy
+import os
 import threading
 from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import dataclass, field
 from uuid import uuid4
 
+from backend.data import registry
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import invariants, semantics
+from backend.studio import invariants, planner, semantics
 from backend.studio import state as states
 from backend.studio.spec import ADDITIVE, NEVER_RISES, Spec, Tile
 
 RUNS: OrderedDict[str, dict] = OrderedDict()
 KEPT = 50
 _lock = threading.Lock()
+_CANCELLED: dict[str, threading.Event] = {}
+
+_CACHE: OrderedDict[tuple, Future] = OrderedDict()  # (dataset, version, engine, sql) -> its result
+CACHE_KEPT = 256
+_io = ThreadPoolExecutor(max_workers=16, thread_name_prefix="studio-query")
 
 
-def _ask(sql: str, source: dict) -> dict:
-    return strategy.run("run_sql_query", {"query": sql}, source)[0]
+def _limit(name: str, default: int) -> int:
+    return max(1, int(os.environ.get(name, default)))
 
 
-def run_tile(spec: Spec, tile: Tile, state: states.DashboardState, source: dict) -> dict:
-    conditions = states.conditions(spec, state, tile.id)
-    shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title}
+SLOTS = {
+    "duckdb": threading.BoundedSemaphore(_limit("PRISM_STUDIO_CONCURRENCY_DUCKDB", 4)),
+    "spark": threading.BoundedSemaphore(_limit("PRISM_STUDIO_CONCURRENCY_SPARK", 2)),
+}
+
+
+def _seconds() -> float:
+    return float(os.environ.get("PRISM_STUDIO_QUERY_SECONDS", "30"))
+
+
+class Cancelled(Exception):
+    pass
+
+
+@dataclass
+class Context:
+    """What one run needs to ask the engine."""
+
+    source: dict
+    version: str
+    engine: str
+    run: dict
+    cancel: threading.Event
+    queries: int = 0
+    counting: threading.Lock = field(default_factory=threading.Lock)
+
+
+def _slots(engine: str) -> threading.BoundedSemaphore:
+    return SLOTS["spark" if engine.startswith("spark") else "duckdb"]
+
+
+def _execute(sql: str, ctx: Context) -> dict:
+    """One query, inside a concurrency slot and a time limit."""
+    slots = _slots(ctx.engine)
+    slots.acquire()
+    if ctx.cancel.is_set():  # waited for a slot while the run was cancelled
+        slots.release()
+        raise Cancelled()
+    started = _io.submit(strategy.run, "run_sql_query", {"query": sql}, ctx.source)
+    started.add_done_callback(lambda _: slots.release())  # freed when the engine is done, not early
     try:
-        sql = semantics.tile_sql(spec, tile, conditions, state)
-        shown["sql"] = sql
-        output = _ask(sql, source)
+        return started.result(timeout=_seconds())[0]
+    except FutureTimeout:
+        raise ExecutionError(
+            f"This query took longer than {_seconds():g} seconds and was given up on."
+        ) from None
+
+
+def _ask(sql: str, ctx: Context) -> dict:
+    """The rows for a query. The same query on the same data version is run once, however many
+    tiles or runs ask for it."""
+    key = (ctx.source["dataset_id"], ctx.version, ctx.engine, sql)
+    with _lock:
+        waiting = _CACHE.get(key)
+        mine = waiting is None
+        if mine:
+            if ctx.cancel.is_set():
+                raise Cancelled()
+            waiting = _CACHE[key] = Future()
+            while len(_CACHE) > CACHE_KEPT:
+                _CACHE.popitem(last=False)
+        else:
+            _CACHE.move_to_end(key)
+    if mine:
+        try:
+            waiting.set_result(_execute(sql, ctx))
+            with ctx.counting:
+                ctx.queries += 1
+                ctx.run["queries"] = ctx.queries
+        except BaseException as error:
+            with _lock:
+                _CACHE.pop(key, None)
+            waiting.set_exception(error)
+            raise
+    try:
+        return copy.deepcopy(waiting.result())
+    except Cancelled:  # the run that was asking was cancelled, not this one: ask again
+        if ctx.cancel.is_set():
+            raise
+        return _ask(sql, ctx)
+
+
+def _fail(shown: dict, error: str) -> dict:
+    shown.update(status="failed", error=error, checks=[], level="Spec checked")
+    return shown
+
+
+_OPS = {
+    "sum": "Sum of",
+    "average": "Average of",
+    "count": "Count of",
+    "distinct_count": "Number of different values of",
+    "min": "Lowest value of",
+    "max": "Highest value of",
+}
+
+
+def _measure_text(spec: Spec, measure_id: str) -> str:
+    parts = {m.id: m for m in spec.measures}
+    m = parts[measure_id]
+    if m.op == "ratio":
+        return f"{_measure_text(spec, m.numerator)} divided by {_measure_text(spec, m.denominator)}"
+    if m.op == "growth":
+        return f"Change in ({_measure_text(spec, m.of)}) against the previous period"
+    return f"{_OPS[m.op]} {m.field}" if m.field else "Number of rows"
+
+
+def _method(spec: Spec, tile: Tile, state: states.DashboardState) -> str:
+    """How the tile's numbers are worked out, in words, from the spec alone (no model)."""
+    text = "; ".join(_measure_text(spec, i) for i in tile.measure_ids)
+    if tile.dimension:
+        dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
+        grain = semantics.grain_of(dimension, state)
+        text += (
+            f", for each {grain} of {dimension.field}" if grain else f", for each {dimension.field}"
+        )
+    filters = states.describe(spec, state, tile.id)
+    return text + (f". Filtered to {'; '.join(filters)}." if filters else ".")
+
+
+def finish_tile(
+    spec: Spec,
+    tile: Tile,
+    conditions: list,
+    state: states.DashboardState,
+    output: dict,
+    ctx: Context,
+) -> dict:
+    """A tile's numbers, notes and checks from the rows its query returned."""
+    shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title}
+    shown.update(engine=ctx.engine, dataset_version=ctx.version)
+    try:
+        shown["sql"] = semantics.tile_sql(spec, tile, conditions, state)
+        shown["method"] = _method(spec, tile, state)
         shown.update(semantics.shape(spec, tile, output, state))
         if shown.pop("is_empty", False):
             shown["empty"] = {
@@ -39,7 +182,7 @@ def run_tile(spec: Spec, tile: Tile, state: states.DashboardState, source: dict)
             }
         if tile.kind != "kpi":
             shown["highlight"] = states.highlighted(state, tile.id)
-        checks = _checks(spec, tile, conditions, shown, source)
+        checks = _checks(spec, tile, conditions, state, shown, ctx)
         shown.update(
             status="done", checks=[vars(c) for c in checks], level=invariants.level(checks)
         )
@@ -47,56 +190,157 @@ def run_tile(spec: Spec, tile: Tile, state: states.DashboardState, source: dict)
         shown.update(
             status="done", value=None, display="n/a", note=str(why), checks=[], level="Spec checked"
         )
+    except Cancelled:
+        shown.update(status="cancelled", checks=[], level="Spec checked")
     except (UnsafeQuery, ExecutionError, LookupError) as error:
-        shown.update(status="failed", error=str(error), checks=[], level="Spec checked")
+        _fail(shown, str(error))
     except Exception as error:  # a fault in one tile must not take the others down with it
-        shown.update(
-            status="failed",
-            error=f"This tile could not be worked out ({type(error).__name__}: {error}).",
-            checks=[],
-            level="Spec checked",
-        )
+        _fail(shown, f"This tile could not be worked out ({type(error).__name__}: {error}).")
     shown.pop("cut_off", None)
     return shown
 
 
-def _checks(spec: Spec, tile: Tile, conditions: list, shown: dict, source: dict) -> list:
-    """The checks that apply to this tile. Each costs one more query, so only applicable ones run."""
-    measure = next(m for m in spec.measures if m.id == tile.measure_ids[0])
+def _checks(
+    spec: Spec,
+    tile: Tile,
+    conditions: list,
+    state: states.DashboardState,
+    shown: dict,
+    ctx: Context,
+) -> list:
+    """The checks that apply to this tile. Each may cost one more query, so only applicable ones run."""
+    parts = {m.id: m for m in spec.measures}
+    measure = parts[tile.measure_ids[0]]
+    found = []
     if tile.kind == "kpi":
-        if not conditions or measure.op not in NEVER_RISES or shown["value"] is None:
-            return []
-        whole, lowest, _ = _ask(semantics.total_sql(spec, measure.id, []), source)["rows"][0]
-        check = invariants.filtered_within_unfiltered(shown["value"], whole, lowest)
-        return [check] if check else []
-    pairs = [[row[0], row[1]] for row in shown["rows"]]  # a table's first measure column
-    if measure.op not in ADDITIVE or any(value is None for _, value in pairs):
-        return []
-    total = _ask(semantics.total_sql(spec, measure.id, conditions), source)["rows"][0][0]
-    check = invariants.breakdown_matches_total(pairs, total, shown["cut_off"])
-    return [check] if check else []
+        if measure.op != "growth" and shown["value"] is not None:
+            if measure.op in ("count", "distinct_count"):
+                matched = _ask(semantics.total_sql(spec, measure.id, conditions), ctx)["rows"][0][2]
+                found.append(invariants.count_within_rows([shown["value"]], matched))
+            if conditions and measure.op in NEVER_RISES:
+                everything = _ask(semantics.total_sql(spec, measure.id, []), ctx)["rows"][0]
+                found.append(
+                    invariants.filtered_within_unfiltered(
+                        shown["value"], everything[0], everything[1]
+                    )
+                )
+    else:
+        pairs = [[row[0], row[1]] for row in shown["rows"]]  # a table's first measure column
+        if measure.op in ADDITIVE and not any(value is None for _, value in pairs):
+            row = _ask(semantics.total_sql(spec, measure.id, conditions), ctx)["rows"][0]
+            found.append(invariants.breakdown_matches_total(pairs, row[0], shown["cut_off"]))
+            if measure.op == "count":
+                found.append(invariants.count_within_rows([v for _, v in pairs], row[2]))
+        elif measure.op in ("count", "distinct_count") and pairs:
+            row = _ask(semantics.total_sql(spec, measure.id, conditions), ctx)["rows"][0]
+            found.append(
+                invariants.count_within_rows([v for _, v in pairs if v is not None], row[2])
+            )
+    record = registry.get(ctx.source["dataset_id"])
+    if record is not None:
+        try:
+            found.append(
+                invariants.recount(record, ctx.version, spec, tile, conditions, state, shown)
+            )
+        except (OSError, ValueError):  # the file cannot be read again: no recount, so not Verified
+            pass
+    return [c for c in found if c is not None]
 
 
-def _work(run_id: str, spec: Spec, state: states.DashboardState, source: dict) -> None:
-    run = RUNS[run_id]
+def _do(job: planner.Job, spec: Spec, state, ctx: Context, prepared: dict) -> None:
+    """Run one query of the plan and finish its tiles; a merge that was cut short is run tile by tile."""
+    run = ctx.run
     try:
+        if ctx.cancel.is_set():
+            raise Cancelled()
+        split = planner.split(job, _ask(job.sql, ctx), spec)
+        if split is None:
+            for alone in job.alone:
+                _do(alone, spec, state, ctx, prepared)
+            return
+    except Cancelled:
+        for tile in job.tiles:
+            shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title}
+            run["tiles"][tile.id] = {
+                **shown,
+                "status": "cancelled",
+                "checks": [],
+                "level": "Spec checked",
+            }
+        return
+    except (UnsafeQuery, ExecutionError, LookupError) as error:
+        if job.alone:  # one tile may be the cause: ask them one by one, so that only it fails
+            for alone in job.alone:
+                _do(alone, spec, state, ctx, prepared)
+            return
+        for tile in job.tiles:
+            shown = {"tile_id": tile.id, "kind": tile.kind, "title": tile.title}
+            run["tiles"][tile.id] = _fail(shown, str(error))
+        return
+    for tile in job.tiles:
+        run["tiles"][tile.id] = finish_tile(
+            spec, tile, prepared[tile.id], state, split[tile.id], ctx
+        )
+
+
+def _work(run_id: str, spec: Spec, state: states.DashboardState, ctx: Context) -> None:
+    run = ctx.run
+    try:
+        prepared, ready = {}, []
         for tile in spec.tiles:
-            run["tiles"][tile.id] = run_tile(spec, tile, state, source)
-        run["status"] = "done"
+            conditions = states.conditions(spec, state, tile.id)
+            try:
+                ready.append((tile, conditions, semantics.tile_sql(spec, tile, conditions, state)))
+                prepared[tile.id] = conditions
+            except semantics.NotAvailable:  # the tile explains itself without a query
+                run["tiles"][tile.id] = finish_tile(spec, tile, conditions, state, {}, ctx)
+        jobs = planner.plan(spec, state, ready)
+        run["planned"] = len(jobs)
+        width = _limit(
+            (
+                "PRISM_STUDIO_CONCURRENCY_SPARK"
+                if ctx.engine.startswith("spark")
+                else "PRISM_STUDIO_CONCURRENCY_DUCKDB"
+            ),
+            2 if ctx.engine.startswith("spark") else 4,
+        )
+        with ThreadPoolExecutor(max_workers=width) as pool:
+            for future in [pool.submit(_do, j, spec, state, ctx, prepared) for j in jobs]:
+                future.result()
+        run["status"] = "cancelled" if ctx.cancel.is_set() else "done"
     except Exception as error:  # a bug here must end the run, not leave the page waiting
         run.update(status="failed", error=str(error))
+    finally:
+        with _lock:
+            _CANCELLED.pop(run_id, None)
 
 
 def start(spec: Spec, state: states.DashboardState, source: dict, version: str, engine: str) -> str:
     run_id = uuid4().hex
+    cancel = threading.Event()
+    run = {
+        "status": "running",
+        "tiles": {},
+        "dataset_version": version,
+        "engine": engine,
+        "planned": 0,
+        "queries": 0,
+    }
     with _lock:
-        RUNS[run_id] = {
-            "status": "running",
-            "tiles": {},
-            "dataset_version": version,
-            "engine": engine,
-        }
+        RUNS[run_id] = run
+        _CANCELLED[run_id] = cancel
         while len(RUNS) > KEPT:
             RUNS.popitem(last=False)
-    threading.Thread(target=_work, args=(run_id, spec, state, source), daemon=True).start()
+    ctx = Context(source, version, engine, run, cancel)
+    threading.Thread(target=_work, args=(run_id, spec, state, ctx), daemon=True).start()
     return run_id
+
+
+def cancel(run_id: str) -> bool:
+    """Stop an outdated run. True if it was still running."""
+    with _lock:
+        event = _CANCELLED.get(run_id)
+    if event is None:
+        return False
+    event.set()
+    return True

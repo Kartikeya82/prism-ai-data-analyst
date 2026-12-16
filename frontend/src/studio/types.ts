@@ -7,10 +7,14 @@ export type TileResult = {
   tile_id: string
   kind: 'kpi' | 'bar' | 'line' | 'table'
   title: string
-  status: 'done' | 'failed'
+  status: 'done' | 'failed' | 'cancelled'
   level: string
   checks: Check[]
   error?: string
+  method?: string // how the numbers are worked out, in words
+  sql?: string
+  engine?: string
+  dataset_version?: string
   note?: string // kpi: why the value is n/a
   notes?: string[] // table
   value?: number | null // kpi
@@ -23,7 +27,9 @@ export type TileResult = {
 }
 
 export type Run = {
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | 'done' | 'failed' | 'cancelled'
+  planned?: number // queries the plan needed
+  queries?: number // queries that actually ran
   tiles: Record<string, TileResult>
   engine: string
   dataset_version: string
@@ -42,9 +48,12 @@ export type Spec = {
 export type Dashboard = {
   id: string
   spec: Spec
-  compatibility: { state: string; missing: string[] }
+  compatibility: { state: string; missing: string[]; added: string[]; retyped: string[] }
   dataset_version: string
   engine: string
+  can_undo: boolean
+  can_redo: boolean
+  lock: { held_by_another_window: boolean }
 }
 export type DateRange = { start?: string; end?: string }
 export type FilterValue = string[] | DateRange

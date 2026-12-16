@@ -1,0 +1,28 @@
+"""Pointing a dashboard at the columns the data has now: renamed fields, and a refreshed snapshot of
+the schema so the dashboard is no longer "Changed"."""
+
+import copy
+
+
+def apply(spec: dict, mapping: dict[str, str], columns: list[dict], version: str) -> dict:
+    """The spec with every use of an old column name replaced, and the dataset snapshot renewed. The
+    result is checked by the caller with the same rules as any saved spec."""
+    out = copy.deepcopy(spec)
+
+    def renamed(name):
+        return mapping.get(name, name)
+
+    for part in (*out.get("measures", []), *out.get("dimensions", []), *out.get("filters", [])):
+        if part.get("field"):
+            part["field"] = renamed(part["field"])
+    for tile in out.get("tiles", []):
+        if tile.get("date"):
+            tile["date"] = renamed(tile["date"])
+    if out.get("main_date"):
+        out["main_date"] = renamed(out["main_date"])
+    out["dataset"] = {
+        **out["dataset"],
+        "version": version,
+        "columns": [{"name": c["name"], "type": c["type"]} for c in columns],
+    }
+    return out

@@ -243,10 +243,10 @@ def test_a_failing_tile_does_not_stop_the_others(dashboard, monkeypatch):
 
     real = runner._ask
 
-    def ask(sql, source):
+    def ask(sql, ctx):
         if "COALESCE(COUNT(*), 0)" in sql:  # the count tile only
             raise ExecutionError("the engine stopped")
-        return real(sql, source)
+        return real(sql, ctx)
 
     monkeypatch.setattr(runner, "_ask", ask)
     result = run(dashboard)

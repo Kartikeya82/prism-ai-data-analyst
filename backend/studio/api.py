@@ -1,12 +1,12 @@
 """The Studio API, mounted at /api/studio. Every response names the dataset version and the engine."""
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from backend.data import registry
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import compat, runner, semantics, starter
+from backend.studio import compat, events, migrations, remap, runner, semantics, starter
 from backend.studio import state as states
 from backend.studio import store
 from backend.studio.spec import SpecError, parse
@@ -37,18 +37,37 @@ def _dashboard(dashboard_id: str) -> dict:
     found = store.load(dashboard_id)
     if found is None:
         raise HTTPException(404, "That dashboard does not exist.")
+    try:
+        current = migrations.migrate(found["spec"])
+    except migrations.MigrationError as error:
+        raise HTTPException(409, str(error)) from None
+    if current != found["spec"]:
+        store.save(dashboard_id, current, "Brought up to the current spec version")
+        found = store.load(dashboard_id)
     return found
 
 
-def _view(found: dict) -> dict:
+def _view(found: dict, window: str | None = None) -> dict:
     record = _dataset(found["dataset_id"])
+    current = store.holder(found["id"])
     return {
         "id": found["id"],
         "spec": found["spec"],
         "compatibility": compat.check(parse(found["spec"]), record["schema"]["columns"]),
         "dataset_version": registry.version_id(record),
         "engine": _engine(found["dataset_id"]),
+        "can_undo": found["can_undo"],
+        "can_redo": found["can_redo"],
+        "lock": {"held_by_another_window": current is not None and current != window},
     }
+
+
+def _locked(dashboard_id: str, window: str | None) -> JSONResponse | None:
+    if store.may_edit(dashboard_id, window):
+        return None
+    return _refuse(
+        409, ["Another window is editing this dashboard. Take over editing to change it."]
+    )
 
 
 @router.post("/dashboards", status_code=201)
@@ -61,25 +80,89 @@ def create(body: dict):
         "columns": [{"name": c["name"], "type": c["type"]} for c in record["schema"]["columns"]],
     }
     spec = starter.minimal(dataset)
-    return _view({"id": store.create(record["id"], spec), "dataset_id": record["id"], "spec": spec})
+    return _view(_dashboard(store.create(record["id"], spec)))
 
 
 @router.get("/dashboards/{dashboard_id}")
-def load(dashboard_id: str):
-    return _view(_dashboard(dashboard_id))
+def load(dashboard_id: str, x_studio_window: str | None = Header(None)):
+    return _view(_dashboard(dashboard_id), x_studio_window)
 
 
-@router.put("/dashboards/{dashboard_id}")
-def save(dashboard_id: str, body: dict):
+def _replace(dashboard_id: str, body: dict, summary: str, window: str | None):
     found = _dashboard(dashboard_id)
+    if (refused := _locked(dashboard_id, window)) is not None:
+        return refused
     try:
         spec = parse(body)
     except SpecError as error:
         return _refuse(422, error.reasons)
     if spec.dataset.dataset_id != found["dataset_id"]:
         return _refuse(422, ["A dashboard cannot be moved to a different dataset."])
-    store.save(dashboard_id, spec.model_dump(mode="json"))
-    return _view(_dashboard(dashboard_id))
+    store.save(dashboard_id, spec.model_dump(mode="json"), summary)
+    return _view(_dashboard(dashboard_id), window)
+
+
+@router.put("/dashboards/{dashboard_id}")
+def save(dashboard_id: str, body: dict, x_studio_window: str | None = Header(None)):
+    return _replace(dashboard_id, body, "Saved", x_studio_window)
+
+
+@router.post("/dashboards/{dashboard_id}/patch")
+def patch(dashboard_id: str, body: dict, x_studio_window: str | None = Header(None)):
+    """body: {"spec", "summary"}: a confirmed change, recorded in the history. (Week 5 adds the patch
+    format that produces `spec`; until then the page sends the whole new spec.)"""
+    return _replace(
+        dashboard_id, body.get("spec", {}), body.get("summary") or "Changed", x_studio_window
+    )
+
+
+def _step(dashboard_id: str, direction: int, window: str | None):
+    _dashboard(dashboard_id)
+    if (refused := _locked(dashboard_id, window)) is not None:
+        return refused
+    if not store.step(dashboard_id, direction):
+        return _refuse(409, ["There is nothing to " + ("undo." if direction < 0 else "redo.")])
+    return _view(_dashboard(dashboard_id), window)
+
+
+@router.post("/dashboards/{dashboard_id}/undo")
+def undo(dashboard_id: str, x_studio_window: str | None = Header(None)):
+    return _step(dashboard_id, -1, x_studio_window)
+
+
+@router.post("/dashboards/{dashboard_id}/redo")
+def redo(dashboard_id: str, x_studio_window: str | None = Header(None)):
+    return _step(dashboard_id, 1, x_studio_window)
+
+
+@router.post("/dashboards/{dashboard_id}/lock")
+def lock(dashboard_id: str, body: dict):
+    """body: {"window", "take_over"?}. Called when a window opens and every few seconds after. The
+    first window holds editing; a second one is read-only until it takes over."""
+    _dashboard(dashboard_id)
+    window = body.get("window")
+    if not window:
+        return _refuse(422, ["A window name is needed to hold the edit lock."])
+    return {"held": store.acquire(dashboard_id, window, bool(body.get("take_over")))}
+
+
+@router.post("/dashboards/{dashboard_id}/remap")
+def remap_fields(dashboard_id: str, body: dict, x_studio_window: str | None = Header(None)):
+    """body: {"mapping": {old column: new column}}. An empty mapping accepts the data as it is now
+    (a dashboard marked Changed). A mapping that still leaves a missing column is refused."""
+    found = _dashboard(dashboard_id)
+    if (refused := _locked(dashboard_id, x_studio_window)) is not None:
+        return refused
+    record = _dataset(found["dataset_id"])
+    mapping = body.get("mapping") or {}
+    current = {c["name"] for c in record["schema"]["columns"]}
+    gone = sorted(new for new in mapping.values() if new not in current)
+    if gone:
+        return _refuse(422, [f"The data has no column '{name}'." for name in gone])
+    new = remap.apply(
+        found["spec"], mapping, record["schema"]["columns"], registry.version_id(record)
+    )
+    return _replace(dashboard_id, new, "Updated to the current data", x_studio_window)
 
 
 @router.post("/dashboards/{dashboard_id}/run")
@@ -109,6 +192,22 @@ def results(run_id: str):
     if found is None:
         raise HTTPException(404, "That run does not exist.")
     return found
+
+
+@router.delete("/runs/{run_id}")
+def cancel(run_id: str):
+    """Stop an outdated run: queries that have not started are not started."""
+    if run_id not in runner.RUNS:
+        raise HTTPException(404, "That run does not exist.")
+    return {"cancelled": runner.cancel(run_id)}
+
+
+@router.get("/datasets/events")
+def dataset_events():
+    """Server-sent events: new_version, renamed and deleted, for the datasets Prism holds."""
+    return StreamingResponse(
+        events.stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+    )
 
 
 @router.get("/dashboards/{dashboard_id}/filters/{filter_id}/options")
