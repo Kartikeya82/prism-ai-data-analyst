@@ -20,6 +20,7 @@ from backend.api.sessions import router as sessions_router
 from backend.api.sources import router as sources_router
 from backend.api.stream import router as stream_router
 from backend.data import api_poller, folder_watcher, stream
+from backend.studio.api import router as studio_router
 
 # The Vite dev and preview servers, under both spellings.
 ORIGINS = [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 4173)]
@@ -64,3 +65,4 @@ app.include_router(models_router)
 app.include_router(runs_router)
 app.include_router(sources_router)
 app.include_router(stream_router)
+app.include_router(studio_router)

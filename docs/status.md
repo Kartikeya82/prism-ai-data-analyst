@@ -82,15 +82,21 @@ implementation recomputes the figures. Data stays local. See `README.md` and `do
 - A result cache for every analysis tool, idle shutdown of local Spark, a local slowdown guard.
 - Details and the speed items not built: `docs/v4-amendments.md`.
 
+## Prism Studio (started 16 Dec 2026)
+
+Stages 4 and 5 are on hold; the user moved to the Studio plan (15 weeks, `v1.5.0` to `v1.8.0`).
+- **Week 1, the prototype gate: built.** Spec, semantic layer, filter state, checks, compatibility,
+  five endpoints, a bare `/studio` page, two benchmark datasets. The five gate tests pass on both
+  datasets. Decisions and differences from the plan: `docs/studio-decisions.md`.
+- Weeks 2 to 15: not approved.
+
 ## Pending
 
 ### Waiting for the user
-1. Push the fix for two tests that failed on CI since Stage 2, and check CI passes. Stage 3 itself
-   was pushed on 10 Dec 2026; its `answers` job passed on Linux.
-2. Tag `v1.3.0` (`v1.2.0` was never made).
-3. A warm spare process, to remove about 0.8 s from every answer (touches the sandbox; not in the plan).
-4. A classifier on an over-memory Parquet file goes to Spark with no time limit, and took 818 s on
+1. A warm spare process, to remove about 0.8 s from every answer (touches the sandbox; not in the plan).
+2. A classifier on an over-memory Parquet file goes to Spark with no time limit, and took 818 s on
    10 MB against pandas' 65 s. Send such files to pandas on a sample instead?
+3. The Studio add-on plan, which the Studio plan refers to for its design rules.
 
 ### Not approved
 - **Stage 4, packaging:** a hosted app would hold other people's data and break "data stays local".

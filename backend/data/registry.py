@@ -1,5 +1,6 @@
 """The list of uploaded datasets."""
 
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
@@ -64,3 +65,15 @@ def get(dataset_id: str) -> DatasetRecord | None:
     if row is None:
         return None
     return {**dict(row), "schema": json.loads(row["schema"])}
+
+
+def version_id(record: DatasetRecord) -> str:
+    """Names one state of a dataset's data: it changes when the file does, and only then. A polled
+    source's file is replaced in place, so each new snapshot is a new version. A file that is not
+    on this disk (the S3 store) is named by its address and row count."""
+    try:
+        stat = Path(record["path"]).stat()
+        basis = f"{stat.st_size}:{stat.st_mtime_ns}"
+    except OSError:
+        basis = f"{record['path']}:{record['schema']['row_count']}"
+    return hashlib.sha1(basis.encode()).hexdigest()[:12]
