@@ -54,6 +54,18 @@ const MINI = SOLID.map((face) => face.map((point) => point.map((v, axis) => v - 
 // Where each flat part's middle is, in viewBox units.
 const MIDDLES = PARTS.map((part) => [0, 1].map((axis) => [50, 60][axis] + mean(corners(part, 1).map((point) => point[axis]))))
 
+// The six edges of the closed pyramid as it first stands, in viewBox units: what the Studio intro's helix
+// gathers into. Uses the same pose and placement as draw() at its start.
+export function outlineSegments(): [number, number][][] {
+  const apex = corners(0, 0)[2]
+  const at = ([x, y, z]: Point): [number, number] => {
+    const point = project([x, y, z - 9], Math.PI / 6, IDLE_TILT)
+    return [50 + point.x * 1.45, 55.5 + point.y * 1.45]
+  }
+  const corner = [A, B, C, apex].map(at)
+  return [[0, 1], [0, 2], [1, 2], [0, 3], [1, 3], [2, 3]].map(([i, j]) => [corner[i], corner[j]])
+}
+
 const outline = (points: number[][]) => `M${points.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L')}Z`
 
 // SVG paints in document order, so nodes are moved only when that order changes.

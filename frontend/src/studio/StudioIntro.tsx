@@ -1,28 +1,34 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pyramid } from '../components/Pyramid'
+import { FORM_MS, runHelix } from './helix'
 
-const WAVE = 14 // columns in one full twist of the helix
-const COLUMN_PX = 20.8 // one column's width and gap, 1.3rem
-const HOLD = 1700 // ms before the screen may open, so the arrival is always seen
-const OPEN = 900 // ms the mark takes to fly to the header
+const HOLD = FORM_MS + 500 // ms before the screen may open, so the whole arrival is always seen
+const OPEN = 900 // ms the pyramid takes to fly to the header
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// The screen Studio opens behind: a double helix slides in from both sides until it spans the whole
-// screen, and the spinning Prism pyramid of the home screen turns up in the middle of it. When the
-// dashboard is ready the helix fades and the pyramid flies to the top left, onto the mark in the header,
-// while the screen fades out around it. Plays once per visit.
+// The screen Studio opens behind: a double helix slides in from both sides until it spans the screen,
+// then gathers itself into the Prism pyramid of the home screen, which spins from then on. When the
+// dashboard is ready the pyramid flies to the top left, onto the mark in the header, while the screen
+// fades out around it. Plays once per visit.
 export default function StudioIntro({ ready }: { ready: boolean }) {
   const [held, setHeld] = useState(true)
+  const [formed, setFormed] = useState(still) // the pyramid is whole and spinning
   const [gone, setGone] = useState(false)
   const mark = useRef<HTMLDivElement>(null)
-  // Enough columns for each strand to reach from its edge of the screen to the middle.
-  const [columns] = useState(() => Math.ceil(innerWidth / 2 / COLUMN_PX))
+  const canvas = useRef<HTMLCanvasElement>(null)
   const opening = ready && !held
 
   useEffect(() => {
-    const t = setTimeout(() => setHeld(false), still() ? 0 : HOLD)
-    return () => clearTimeout(t)
+    const quiet = still()
+    const hold = setTimeout(() => setHeld(false), quiet ? 0 : HOLD)
+    const form = setTimeout(() => setFormed(true), FORM_MS)
+    const stop = quiet ? undefined : runHelix(canvas.current!, mark.current!)
+    return () => {
+      clearTimeout(hold)
+      clearTimeout(form)
+      stop?.()
+    }
   }, [])
 
   // Measure where the header's mark is and how far this one has to go, before the flight starts.
@@ -45,27 +51,10 @@ export default function StudioIntro({ ready }: { ready: boolean }) {
   return (
     <div className="studio-intro" data-phase={opening ? 'open' : 'in'} role="status" aria-label="Opening Prism Studio">
       <div className="intro-cover" />
-      <div className="intro-strands" aria-hidden>
-        <Strand from={0} count={columns} side="left" />
-        <Strand from={columns} count={columns} side="right" />
-      </div>
-      <div ref={mark} className="intro-mark" aria-hidden>
-        <Pyramid active={null} onPick={() => {}} />
+      <canvas ref={canvas} className="intro-helix" aria-hidden />
+      <div ref={mark} className="intro-mark" data-formed={formed || undefined} aria-hidden>
+        {formed && <Pyramid active={null} onPick={() => {}} />}
       </div>
     </div>
-  )
-}
-
-function Strand({ from, count, side }: { from: number; count: number; side: 'left' | 'right' }) {
-  return (
-    <span className={`helix intro-${side}-strand`} style={{ '--n': WAVE } as React.CSSProperties}>
-      {Array.from({ length: count }, (_, k) => (
-        <span key={k} className="helix-col" style={{ '--i': from + k } as React.CSSProperties}>
-          <i className="helix-rung" />
-          <i className="helix-dot helix-a" />
-          <i className="helix-dot helix-b" />
-        </span>
-      ))}
-    </span>
   )
 }
