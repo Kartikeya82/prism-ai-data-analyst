@@ -96,3 +96,21 @@ frontend job. Plotly needs a browser, so the bar and line tiles are snapshotted 
 Plotly, and the chart component is replaced in those tests. `ChartPanel.tsx` gained one exported
 component, `PlotFigure`, so Studio draws with the same chart library and theme as the workspace.
 The page opens a saved dashboard with `?dashboard=<id>`.
+
+## Week 3: filters, interactions, layout
+
+- **Cross-filtering** follows `tests/studio/interaction_contract.json`, which the backend (`state.py`) and the
+  frontend (`interactions.ts`) both run, so the two cannot drift. A click highlights its own tile and filters
+  the others. Selections on different tiles combine with AND; values within one selection with OR.
+  "Clear all" clears selections and filters and keeps the grain.
+- **Filter bar.** Category filters apply to every tile. A date filter binds to tiles whose date
+  (`Tile.date`, else the dashboard's `main_date`) is the filter's field; `Filter.applies_to` overrides.
+- **Options endpoint (not in the plan's list):** `GET /dashboards/{id}/filters/{filter_id}/options` gives the
+  values (up to 500, with `truncated`) or the min and max date, so the bar can offer real choices.
+- **Empty state.** Every total query also counts matching rows (`matched`); zero shows "No data for this
+  selection" with the active filters, instead of a zero.
+- **Layout.** Drag and resize snap to the 12-column grid; the layout is saved on release and reverted if the
+  save fails. The spec refuses overlaps and tiles past the right edge.
+- **Shareable state.** The state is kept in the URL hash (`#s=`, base64url JSON).
+- **Tests.** Test helpers now set `main_date`. Browser check on the demo dataset: Furniture filter gave
+  $2,209,920 with chip and hash, a 2031 start gave the empty state, Clear all reset, a dragged tile saved.

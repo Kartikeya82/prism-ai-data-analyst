@@ -81,13 +81,14 @@ export default function ChartPanel({ charts }: { charts: Chart[] }) {
   )
 }
 
-// One figure with no card around it, for a Studio tile. Clicking a point reports its label.
-export function PlotFigure({ chart, onPick }: { chart: Chart; onPick?: (label: string) => void }) {
+// One figure with no card around it, for a Studio tile. Clicking a point reports its label, and whether
+// Ctrl or Cmd was held (add to the selection rather than replace it).
+export function PlotFigure({ chart, onPick }: { chart: Chart; onPick?: (label: string, additive: boolean) => void }) {
   useTheme()
   const { data, layout } = styled(chart)
-  const pick = onPick && ((event: { points: { x?: unknown }[] }) => {
+  const pick = onPick && ((event: { points: { x?: unknown }[]; event?: MouseEvent }) => {
     const x = event.points[0]?.x
-    if (x !== undefined) onPick(String(x))
+    if (x !== undefined) onPick(String(x), Boolean(event.event?.ctrlKey || event.event?.metaKey))
   })
   return <Plot data={data} layout={layout} config={CONFIG} onClick={pick} useResizeHandler style={{ width: '100%', height: '100%' }} />
 }

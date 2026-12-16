@@ -32,6 +32,11 @@ def run_tile(spec: Spec, tile: Tile, state: states.DashboardState, source: dict)
         shown["sql"] = sql
         output = _ask(sql, source)
         shown.update(semantics.shape(spec, tile, output, state))
+        if shown.pop("is_empty", False):
+            shown["empty"] = {
+                "message": "No data for this selection",
+                "active": states.describe(spec, state, tile.id),
+            }
         if tile.kind != "kpi":
             shown["highlight"] = states.highlighted(state, tile.id)
         checks = _checks(spec, tile, conditions, shown, source)
@@ -61,7 +66,7 @@ def _checks(spec: Spec, tile: Tile, conditions: list, shown: dict, source: dict)
     if tile.kind == "kpi":
         if not conditions or measure.op not in NEVER_RISES or shown["value"] is None:
             return []
-        whole, lowest = _ask(semantics.total_sql(spec, measure.id, []), source)["rows"][0]
+        whole, lowest, _ = _ask(semantics.total_sql(spec, measure.id, []), source)["rows"][0]
         check = invariants.filtered_within_unfiltered(shown["value"], whole, lowest)
         return [check] if check else []
     pairs = [[row[0], row[1]] for row in shown["rows"]]  # a table's first measure column

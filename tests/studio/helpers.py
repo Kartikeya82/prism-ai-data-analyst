@@ -10,6 +10,7 @@ def full_spec(dataset: dict) -> dict:
     return {
         "spec_version": 1,
         "dataset": dataset,
+        "main_date": "order_date",
         "measures": [
             {"id": "revenue", "op": "sum", "field": "amount"},
             {"id": "orders", "op": "count"},
@@ -65,6 +66,7 @@ def make_dashboard(studio: dict, tiles: list, measures: list, dimensions=(), **s
         "filters": [{"id": "when", "field": "order_date", "kind": "date"}],
         "tiles": tiles,
         "layout": [],
+        "main_date": "order_date",
         **spec,
     }
     saved = client.put(f"{BASE}/dashboards/{created.json()['id']}", json=body)

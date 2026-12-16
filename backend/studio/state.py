@@ -10,7 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from backend.studio.spec import Grain, Spec
+from backend.studio.spec import Grain, Spec, Tile, tile_date
 
 UNKNOWN = "Unknown"  # how a missing value is shown, and how it is selected
 
@@ -53,6 +53,49 @@ def click(state: DashboardState, tile_id: str, value: str) -> DashboardState:
     else:
         selections[tile_id] = [value]
     return state.model_copy(update={"selections": selections})
+
+
+def apply(state: DashboardState, action: dict) -> DashboardState:
+    """The state after one interaction. The state given is not changed.
+
+    click (one value, replacing), toggle (Ctrl or Cmd click: add or remove one value),
+    clear_tile, clear_all (selections and the filter bar, not the grain), set_filter (an empty
+    value removes it), remove_filter, set_grain. The rules are in tests/studio/interaction_contract.json,
+    which the page's tests read too.
+    """
+    kind = action.get("type")
+    tile, value = action.get("tile"), action.get("value")
+    selections = {k: list(v) for k, v in state.selections.items()}
+    filters = dict(state.filters)
+    grain = state.grain
+    if kind == "click":
+        return click(state, tile, value)
+    if kind == "toggle":
+        chosen = selections.get(tile, [])
+        chosen = [v for v in chosen if v != value] if value in chosen else [*chosen, value]
+        if chosen:
+            selections[tile] = chosen
+        else:
+            selections.pop(tile, None)
+    elif kind == "clear_tile":
+        selections.pop(tile, None)
+    elif kind == "clear_all":
+        selections, filters = {}, {}
+    elif kind == "set_filter":
+        empty = value in (None, [], {}) or (isinstance(value, dict) and not any(value.values()))
+        if empty:
+            filters.pop(action["filter"], None)
+        else:
+            filters[action["filter"]] = value
+    elif kind == "remove_filter":
+        filters.pop(action["filter"], None)
+    elif kind == "set_grain":
+        grain = action["grain"]
+    else:
+        raise StateError([f"'{kind}' is not something that can be done on a dashboard."])
+    return DashboardState.model_validate(
+        {"filters": filters, "selections": selections, "grain": grain}
+    )
 
 
 def highlighted(state: DashboardState, tile_id: str) -> list[str]:
@@ -98,20 +141,57 @@ def parse(spec: Spec, raw: dict) -> DashboardState:
     return given
 
 
+def _binds(spec: Spec, f, tile: Tile) -> bool:
+    """Whether the filter bar's filter `f` applies to `tile`."""
+    if f.applies_to is not None:
+        return tile.id in f.applies_to
+    if f.kind == "date":  # a date filter belongs to the date field it is on
+        return tile_date(spec, tile) == f.field
+    return True
+
+
 def conditions(spec: Spec, state: DashboardState, tile_id: str) -> list[Condition]:
-    """What restricts `tile_id`: the filter bar, and the selections on every other tile."""
+    """What restricts `tile_id`: the filter bar's filters that apply to it, and the selections on
+    every other tile."""
+    tile = next(t for t in spec.tiles if t.id == tile_id)
     found = []
     for f in spec.filters:
         value = state.filters.get(f.id)
+        if not _binds(spec, f, tile):
+            continue
         if isinstance(value, DateRange) and (value.start or value.end):
             found.append(Condition(f.field, start=value.start, end=value.end))
         elif isinstance(value, list) and value:
             found.append(Condition(f.field, values=tuple(value)))
     dimensions = {d.id: d for d in spec.dimensions}
-    for tile in spec.tiles:
-        picked = state.selections.get(tile.id)
-        if tile.id != tile_id and picked and tile.dimension:
-            d = dimensions[tile.dimension]
+    for other in spec.tiles:
+        picked = state.selections.get(other.id)
+        if other.id != tile_id and picked and other.dimension:
+            d = dimensions[other.dimension]
             grain = (state.grain or d.grain) if d.grain else None
             found.append(Condition(d.field, values=tuple(picked), grain=grain))
     return found
+
+
+def describe(spec: Spec, state: DashboardState, tile_id: str) -> list[str]:
+    """The restrictions on `tile_id`, in words, for "No data for this selection"."""
+    tile = next(t for t in spec.tiles if t.id == tile_id)
+    said = []
+    for f in spec.filters:
+        value = state.filters.get(f.id)
+        if not _binds(spec, f, tile):
+            continue
+        if isinstance(value, DateRange) and (value.start or value.end):
+            span = (
+                f"{value.start} to {value.end}"
+                if value.start and value.end
+                else f"from {value.start}" if value.start else f"until {value.end}"
+            )
+            said.append(f"{f.field}: {span}")
+        elif isinstance(value, list) and value:
+            said.append(f"{f.field}: {', '.join(value)}")
+    for other in spec.tiles:
+        picked = state.selections.get(other.id)
+        if other.id != tile_id and picked and other.dimension:
+            said.append(f"{other.title or other.id}: {', '.join(picked)}")
+    return said

@@ -1,20 +1,28 @@
 import { useEffect, useState } from 'react'
 import { postJson, request } from '../api'
 import Canvas from './Canvas'
-import type { Dashboard, Run, StudioState } from './types'
+import ChipRow from './ChipRow'
+import FilterBar from './FilterBar'
+import GrainSwitch from './GrainSwitch'
+import { type Action, apply } from './interactions'
+import { decodeState, encodeState } from './statelink'
+import type { Choices, Dashboard, Place, Run, StudioState } from './types'
 
-// Prism Studio. Week 2: four tile types on a grid. Filters, grain and layout editing come in Week 3.
+// Prism Studio. Week 3: filters, clicking to cross-filter, the grain switch, moving and resizing tiles.
 
 const BASE = '/api/studio'
 const EMPTY: StudioState = { filters: {}, selections: {} }
+
+// The view lives in the address bar (#s=...), so a reload or a copied link opens the same view.
+const fromAddress = () => decodeState(new URLSearchParams(location.hash.slice(1)).get('s') ?? '') ?? EMPTY
 
 export default function StudioPage() {
   const [datasetId, setDatasetId] = useState(() => new URLSearchParams(location.search).get('dataset') ?? '')
   const [datasets, setDatasets] = useState<{ dataset_id: string; name: string }[]>([])
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
-  const [state, setState] = useState<StudioState>(EMPTY)
+  const [state, setState] = useState<StudioState>(fromAddress)
   const [run, setRun] = useState<Run | null>(null)
-  const [options, setOptions] = useState<string[]>([])
+  const [choices, setChoices] = useState<Record<string, Choices>>({})
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -28,32 +36,34 @@ export default function StudioPage() {
     // ?dashboard=<id> opens a saved dashboard; otherwise a starter one is made for the dataset.
     const saved = new URLSearchParams(location.search).get('dashboard')
     ;(saved ? request(`${BASE}/dashboards/${saved}`) : postJson(`${BASE}/dashboards`, { dataset_id: datasetId }))
-      .then((body: Dashboard) => live && (setDashboard(body), setState(EMPTY), setOptions([])))
+      .then(async (body: Dashboard) => {
+        if (!live) return
+        setDashboard(body)
+        const entries = await Promise.all(body.spec.filters.map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
+        if (live) setChoices(Object.fromEntries(entries))
+      })
       .catch((e: Error) => live && setError(e.message))
     return () => { live = false }
   }, [datasetId])
 
-  const filter = dashboard?.spec.filters.find((f) => f.kind === 'category')
-
   useEffect(() => {
-    if (!dashboard || dashboard.compatibility.state === 'Broken') return
+    const text = encodeState(state)
+    history.replaceState(null, '', `${location.pathname}${location.search}${text === encodeState(EMPTY) ? '' : `#s=${text}`}`)
+  }, [state])
+
+  const id = dashboard?.id
+  const broken = dashboard?.compatibility.state === 'Broken'
+  useEffect(() => {
+    if (!id || broken) return
     let live = true
     ;(async () => {
       try {
-        const started = await postJson(`${BASE}/dashboards/${dashboard.id}/run`, { state })
+        const started = await postJson(`${BASE}/dashboards/${id}/run`, { state })
         for (;;) {
           const got: Run = await request(`${BASE}/runs/${started.run_id}`)
           if (!live) return
           setRun(got)
-          if (got.status !== 'running') {
-            // The filter's choices are the groups of an unfiltered run of the bar on the same column.
-            const bars = dashboard.spec.tiles.find((x) => x.kind === 'bar')
-            const rows = bars && got.tiles[bars.id]?.rows
-            if (rows && Object.keys(state.filters).length + Object.keys(state.selections).length === 0) {
-              setOptions(rows.map((r) => String(r[0])).sort())
-            }
-            break
-          }
+          if (got.status !== 'running') break
           await new Promise((r) => setTimeout(r, 250))
         }
       } catch (e) {
@@ -61,21 +71,21 @@ export default function StudioPage() {
       }
     })()
     return () => { live = false }
-  }, [dashboard, state])
+  }, [id, broken, state])
 
-  const pickGroup = (tile: string, label: string) => {
-    const only = state.selections[tile]?.length === 1 && state.selections[tile][0] === label
-    const selections = { ...state.selections }
-    if (only) delete selections[tile]
-    else selections[tile] = [label]
-    setState({ ...state, selections })
-  }
-  const pickFilter = (value: string) => {
-    if (!filter) return
-    const filters = { ...state.filters }
-    if (value) filters[filter.id] = [value]
-    else delete filters[filter.id]
-    setState({ ...state, filters })
+  const act = (action: Action) => setState((now) => apply(now, action))
+
+  // A layout change is saved when the drag is released; if it is refused the old layout comes back.
+  const saveLayout = async (layout: Place[]) => {
+    if (!dashboard) return
+    const before = dashboard
+    setDashboard({ ...dashboard, spec: { ...dashboard.spec, layout } })
+    try {
+      await request(`${BASE}/dashboards/${dashboard.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...dashboard.spec, layout }) })
+    } catch (e) {
+      setDashboard(before)
+      setError((e as Error).message)
+    }
   }
 
   if (!datasetId) {
@@ -101,17 +111,17 @@ export default function StudioPage() {
           Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}
         </p>
       )}
-      {dashboard?.compatibility.state === 'Broken' && <p role="alert">The data no longer has: {dashboard.compatibility.missing.join(', ')}.</p>}
-      {filter && (
-        <label className="text-sm">
-          {filter.field}{' '}
-          <select value={state.filters[filter.id]?.[0] ?? ''} onChange={(e) => pickFilter(e.target.value)}>
-            <option value="">All</option>
-            {options.map((o) => <option key={o}>{o}</option>)}
-          </select>
-        </label>
+      {broken && <p role="alert">The data no longer has: {dashboard?.compatibility.missing.join(', ')}.</p>}
+      {dashboard && (
+        <>
+          <div className="flex flex-wrap items-start gap-3">
+            <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} />
+            <GrainSwitch spec={dashboard.spec} state={state} onAction={act} />
+          </div>
+          <ChipRow spec={dashboard.spec} state={state} onAction={act} />
+          <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={run?.status === 'running'} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={saveLayout} />
+        </>
       )}
-      {dashboard && <Canvas spec={dashboard.spec} results={run?.tiles ?? {}} updating={run?.status === 'running'} onPick={pickGroup} />}
     </main>
   )
 }

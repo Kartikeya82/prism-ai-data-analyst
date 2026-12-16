@@ -1,0 +1,21 @@
+{
+  "note": "The interaction contract (Studio plan, Week 3). Read by tests/studio/test_studio_interactions.py and by frontend/src/studio/interactions.test.ts, so the backend and the page apply the same rules.",
+  "cases": [
+    {"name": "a click selects a value", "start": {}, "action": {"type": "click", "tile": "regions", "value": "North"}, "expect": {"selections": {"regions": ["North"]}}},
+    {"name": "a click on another value replaces the selection", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "click", "tile": "regions", "value": "West"}, "expect": {"selections": {"regions": ["West"]}}},
+    {"name": "clicking the only selected value clears that tile", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "click", "tile": "regions", "value": "North"}, "expect": {}},
+    {"name": "a click on one of several selected values keeps only that one", "start": {"selections": {"regions": ["North", "West"]}}, "action": {"type": "click", "tile": "regions", "value": "North"}, "expect": {"selections": {"regions": ["North"]}}},
+    {"name": "Ctrl or Cmd click adds a value", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "toggle", "tile": "regions", "value": "West"}, "expect": {"selections": {"regions": ["North", "West"]}}},
+    {"name": "Ctrl or Cmd click on a selected value removes it", "start": {"selections": {"regions": ["North", "West"]}}, "action": {"type": "toggle", "tile": "regions", "value": "North"}, "expect": {"selections": {"regions": ["West"]}}},
+    {"name": "removing the last value clears the tile", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "toggle", "tile": "regions", "value": "North"}, "expect": {}},
+    {"name": "Ctrl or Cmd click on an empty tile selects", "start": {}, "action": {"type": "toggle", "tile": "regions", "value": "North"}, "expect": {"selections": {"regions": ["North"]}}},
+    {"name": "selections on different tiles are kept side by side", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "click", "tile": "months", "value": "2026-02"}, "expect": {"selections": {"regions": ["North"], "months": ["2026-02"]}}},
+    {"name": "clearing one tile leaves the others", "start": {"selections": {"regions": ["North"], "months": ["2026-02"]}}, "action": {"type": "clear_tile", "tile": "regions"}, "expect": {"selections": {"months": ["2026-02"]}}},
+    {"name": "Clear all clears selections and the filter bar but not the grain", "start": {"filters": {"region": ["North"]}, "selections": {"regions": ["North"], "months": ["2026-02"]}, "grain": "month"}, "action": {"type": "clear_all"}, "expect": {"grain": "month"}},
+    {"name": "setting a filter", "start": {}, "action": {"type": "set_filter", "filter": "region", "value": ["North", "West"]}, "expect": {"filters": {"region": ["North", "West"]}}},
+    {"name": "setting a date range", "start": {}, "action": {"type": "set_filter", "filter": "when", "value": {"start": "2026-02-01", "end": "2026-02-28"}}, "expect": {"filters": {"when": {"start": "2026-02-01", "end": "2026-02-28"}}}},
+    {"name": "an empty filter is removed", "start": {"filters": {"region": ["North"]}}, "action": {"type": "set_filter", "filter": "region", "value": []}, "expect": {}},
+    {"name": "removing a filter chip", "start": {"filters": {"region": ["North"], "when": {"start": "2026-02-01"}}}, "action": {"type": "remove_filter", "filter": "region"}, "expect": {"filters": {"when": {"start": "2026-02-01"}}}},
+    {"name": "setting the grain", "start": {}, "action": {"type": "set_grain", "grain": "quarter"}, "expect": {"grain": "quarter"}}
+  ]
+}

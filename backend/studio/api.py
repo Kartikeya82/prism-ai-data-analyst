@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from backend.data import registry
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import compat, runner, starter
+from backend.studio import compat, runner, semantics, starter
 from backend.studio import state as states
 from backend.studio import store
 from backend.studio.spec import SpecError, parse
@@ -109,3 +109,27 @@ def results(run_id: str):
     if found is None:
         raise HTTPException(404, "That run does not exist.")
     return found
+
+
+@router.get("/dashboards/{dashboard_id}/filters/{filter_id}/options")
+def filter_options(dashboard_id: str, filter_id: str):
+    """What the filter bar offers for a filter: category values (at most 500), or the date range."""
+    found = _dashboard(dashboard_id)
+    spec = parse(found["spec"])
+    filter_ = next((f for f in spec.filters if f.id == filter_id), None)
+    if filter_ is None:
+        raise HTTPException(404, "That dashboard has no such filter.")
+    try:
+        output = strategy.run(
+            "run_sql_query",
+            {"query": semantics.options_sql(spec, filter_)},
+            {"dataset_id": found["dataset_id"]},
+        )[0]
+    except ExecutionError as error:
+        raise HTTPException(409, str(error)) from None
+    if filter_.kind == "date":
+        first, last = output["rows"][0]
+        return {"min": first, "max": last}
+    values = [row[0] for row in output["rows"]]
+    cut = len(values) > semantics.OPTIONS_LIMIT
+    return {"values": values[: semantics.OPTIONS_LIMIT], "truncated": cut}

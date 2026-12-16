@@ -117,11 +117,11 @@ def _lowest(measure: Measure) -> str:
 
 
 def total_sql(spec: Spec, measure_id: str, conditions: list[Condition]) -> str:
-    """One row: the measure over every row that passes, and the lowest row value."""
+    """One row: the measure over every row that passes, the lowest row value, and how many rows passed."""
     measure = _measures(spec)[measure_id]
     return (
-        f"SELECT {_aggregate(spec, measure)} AS value, {_lowest(measure)} AS lowest "
-        f"FROM data{_where(spec, conditions)}"
+        f"SELECT {_aggregate(spec, measure)} AS value, {_lowest(measure)} AS lowest, "
+        f"COUNT(*) AS matched FROM data{_where(spec, conditions)}"
     )
 
 
@@ -266,6 +266,7 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
             "value": value,
             "display": format_value(value, _format(measure)),
             **({"note": reason} if reason else {}),
+            **({"is_empty": True} if measure.op != "growth" and row[2] == 0 else {}),
         }
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
     grain = _grain(dimension, state)
@@ -284,6 +285,8 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
     shown = [[format_value(v, _format(m)) for v in col] for m, col in zip(chosen, columns)]
     shorter = tile.kind == "table" and output["row_count"] > MAX_TABLE_ROWS
     result = {"cut_off": cut or shorter or dimension.top is not None}
+    if not rows:
+        result["is_empty"] = True
     if tile.kind == "table":
         kept = rows[:MAX_TABLE_ROWS]
         result.update(
@@ -307,3 +310,24 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
         reasons=reasons[0],
     )
     return result
+
+
+# --- the filter bar's choices -------------------------------------------------------------------
+
+OPTIONS_LIMIT = 500
+
+
+def options_sql(spec: Spec, filter_) -> str:
+    """The values a category filter can take (one more than the limit, to know it was cut), or the
+    first and last day of a date filter."""
+    if filter_.kind == "date":
+        day = f"CAST({_local(spec, filter_.field)} AS DATE)"
+        return (
+            f"SELECT strftime(MIN({day}), '%Y-%m-%d') AS first, "
+            f"strftime(MAX({day}), '%Y-%m-%d') AS last FROM data"
+        )
+    column = _name(filter_.field)
+    return (
+        f"SELECT DISTINCT COALESCE(CAST({column} AS VARCHAR), {_text(UNKNOWN)}) AS value "
+        f"FROM data ORDER BY 1 LIMIT {OPTIONS_LIMIT + 1}"
+    )

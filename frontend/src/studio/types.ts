@@ -18,6 +18,7 @@ export type TileResult = {
   display?: string | string[] | string[][] // kpi, bar and line, table
   reasons?: (string | null)[] // bar, line: why a value is n/a
   highlight?: string[]
+  empty?: { message: string; active: string[] } // nothing matched the filters and selections
   columns?: { id: string; title: string }[] // table
 }
 
@@ -29,10 +30,11 @@ export type Run = {
   error?: string
 }
 
-export type SpecTile = { id: string; kind: TileResult['kind']; title?: string; dimension?: string }
+export type SpecTile = { id: string; kind: TileResult['kind']; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string }
 export type Place = { tile: string; x: number; y: number; w: number; h: number }
+export type SpecFilter = { id: string; field: string; kind: 'category' | 'date'; applies_to?: string[] }
 export type Spec = {
-  filters: { id: string; field: string; kind: string }[]
+  filters: SpecFilter[]
   dimensions: { id: string; field: string; grain?: string }[]
   tiles: SpecTile[]
   layout: Place[]
@@ -44,4 +46,7 @@ export type Dashboard = {
   dataset_version: string
   engine: string
 }
-export type StudioState = { filters: Record<string, string[]>; selections: Record<string, string[]>; grain?: string }
+export type DateRange = { start?: string; end?: string }
+export type FilterValue = string[] | DateRange
+export type StudioState = { filters: Record<string, FilterValue>; selections: Record<string, string[]>; grain?: string }
+export type Choices = { values?: string[]; truncated?: boolean; min?: string; max?: string }

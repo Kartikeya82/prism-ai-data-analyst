@@ -15,6 +15,7 @@ Grain = Literal["year", "quarter", "month"]
 Sort = Literal["value_desc", "value_asc", "label_asc", "label_desc"]
 BASE_OPS = ("sum", "average", "count", "distinct_count", "min", "max")
 ADDITIVE = ("sum", "count")  # the groups of a breakdown add up to the whole
+GRID_COLUMNS = 12
 NEVER_RISES = (
     "sum",
     "count",
@@ -66,6 +67,9 @@ class Filter(_Part):
     id: str
     field: str
     kind: Literal["category", "date"]
+    # Tiles the filter applies to. Left out: a category filter applies to every tile, and a date
+    # filter to the tiles whose date field is the filter's own field.
+    applies_to: list[str] | None = None
 
 
 class Tile(_Part):
@@ -74,6 +78,7 @@ class Tile(_Part):
     measure: str | None = None  # kpi, bar, line
     measures: list[str] = []  # table: one column each
     dimension: str | None = None
+    date: str | None = None  # the date column this tile is about; date filters bind to it
     title: str = ""
 
     @property
@@ -99,6 +104,16 @@ class Spec(_Part):
     filters: list[Filter] = []
     tiles: list[Tile] = []
     layout: list[Place] = []
+
+
+def tile_date(spec: "Spec", tile: Tile) -> str | None:
+    """The date column a tile is about: its own setting, else the date it groups by, else the main date."""
+    if tile.date:
+        return tile.date
+    dimension = next((d for d in spec.dimensions if d.id == tile.dimension), None)
+    if dimension and dimension.grain:
+        return dimension.field
+    return spec.main_date
 
 
 class SpecError(ValueError):
@@ -268,11 +283,30 @@ def problems(spec: Spec) -> list[str]:
             found.append(
                 f"Filter '{f.id}' lists categories, but '{f.field}' is not a category column."
             )
+        for tile_id in f.applies_to or []:
+            if tile_id not in tiles:
+                found.append(f"Filter '{f.id}' is bound to a tile '{tile_id}' that does not exist.")
     for t in spec.tiles:
         found += _tile_problems(t, measures, {d.id: d for d in spec.dimensions}, spec)
+    for t in spec.tiles:
+        if t.date and kinds.get(t.date) != "datetime":
+            found.append(f"Tile '{t.id}' is about the date '{t.date}', which is not a date column.")
+    return found + _layout_problems(spec, tiles)
+
+
+def _layout_problems(spec: Spec, tiles: set[str]) -> list[str]:
+    found = []
     for place in spec.layout:
         if place.tile not in tiles:
             found.append(f"The layout places a tile '{place.tile}' that does not exist.")
+        elif place.x + place.w > GRID_COLUMNS:
+            found.append(
+                f"The layout puts tile '{place.tile}' past the right edge of the {GRID_COLUMNS}-column grid."
+            )
+    for n, a in enumerate(spec.layout):
+        for b in spec.layout[n + 1 :]:
+            if a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h:
+                found.append(f"Tiles '{a.tile}' and '{b.tile}' overlap in the layout.")
     return found
 
 
