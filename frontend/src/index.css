@@ -777,3 +777,23 @@
     transition: none;
   }
 }
+
+.skeleton {
+  background: linear-gradient(100deg, var(--card) 30%, color-mix(in srgb, var(--line) 55%, var(--card)) 50%, var(--card) 70%) 0 0 / 250% 100%;
+  border: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}

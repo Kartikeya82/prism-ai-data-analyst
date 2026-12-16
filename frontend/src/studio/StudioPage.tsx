@@ -198,6 +198,7 @@ export default function StudioPage() {
           Data version {run?.dataset_version ?? dashboard.dataset_version} · engine {run?.engine ?? dashboard.engine} · {dashboard.compatibility.state}{run?.queries !== undefined && run.status !== 'running' ? ` · ${run.queries} queries` : ''}
         </p>
       )}
+      {!dashboard && !error && <OpeningSkeleton />}
       {newer && <NewerNotice deleted={newer === 'deleted'} onUpdate={useNewer} />}
       {readOnly && <LockNotice onTakeOver={() => hold(true)} />}
       {broken && dashboard && <RemapPanel dashboard={dashboard} disabled={readOnly} onApply={(mapping) => void edit('/remap', { mapping })} />}
@@ -227,5 +228,34 @@ export default function StudioPage() {
         </>
       )}
     </main>
+  )
+}
+
+// Shown until the dashboard arrives: the outline of what is coming, so the page is never blank.
+function OpeningSkeleton() {
+  return (
+    <div role="status" aria-live="polite" className="grid gap-3">
+      <p className="flex items-center gap-2 text-sm text-[var(--muted)]">
+        Opening your dashboard
+        <span className="demo-dots" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
+      </p>
+      <div aria-hidden className="grid gap-3">
+        <div className="skeleton h-9 w-2/3 rounded-full" />
+        <div className="grid grid-cols-3 gap-3">
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="skeleton h-28 rounded-xl" style={{ animationDelay: `${n * 120}ms` }} />
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {[0, 1].map((n) => (
+            <div key={n} className="skeleton h-72 rounded-xl" style={{ animationDelay: `${360 + n * 120}ms` }} />
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
