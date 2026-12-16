@@ -797,3 +797,104 @@
     background-position: -50% 0;
   }
 }
+
+.helix {
+  --a: 1.1rem;
+  --t: 2.4s;
+  display: inline-flex;
+  gap: 0.35rem;
+  height: calc(var(--a) * 2 + 0.6rem);
+}
+
+.helix-col {
+  position: relative;
+  width: 0.5rem;
+}
+
+.helix-dot,
+.helix-rung {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.5rem;
+}
+
+.helix-dot {
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+
+.helix-b {
+  background: color-mix(in srgb, var(--accent) 45%, var(--muted));
+}
+
+.helix-rung {
+  left: 0.22rem;
+  width: 0.06rem;
+  height: calc(var(--a) * 2);
+  margin-top: calc(var(--a) * -1);
+  background: var(--line);
+}
+
+/* One strand's height follows a sine wave across the columns; its size and fade follow the cosine,
+   so the dot is large and bright in front and small and faint behind. The other strand runs half a
+   turn behind, and the rung is as long as the gap between them. */
+@media (prefers-reduced-motion: no-preference) {
+  .helix-dot {
+    animation:
+      helix-y var(--t) ease-in-out infinite,
+      helix-z var(--t) ease-in-out infinite;
+    animation-delay: calc(var(--i) * var(--t) / -14);
+  }
+
+  .helix-b {
+    animation-delay: calc(var(--i) * var(--t) / -14 - var(--t) / 2);
+  }
+
+  .helix-rung {
+    animation: helix-rung calc(var(--t) / 2) ease-in-out infinite;
+    animation-delay: calc(var(--i) * var(--t) / -14);
+  }
+}
+
+@keyframes helix-y {
+  25% {
+    translate: 0 calc(var(--a) * -1);
+  }
+
+  75% {
+    translate: 0 var(--a);
+  }
+}
+
+@keyframes helix-z {
+  0%,
+  100% {
+    scale: 1.25;
+    opacity: 1;
+  }
+
+  25%,
+  75% {
+    scale: 0.9;
+    opacity: 0.75;
+  }
+
+  50% {
+    scale: 0.55;
+    opacity: 0.35;
+  }
+}
+
+@keyframes helix-rung {
+  0%,
+  100% {
+    scale: 1 0;
+  }
+
+  50% {
+    scale: 1 1;
+  }
+}

@@ -235,14 +235,10 @@ export default function StudioPage() {
 function OpeningSkeleton() {
   return (
     <div role="status" aria-live="polite" className="grid gap-3">
-      <p className="flex items-center gap-2 text-sm text-[var(--muted)]">
-        Opening your dashboard
-        <span className="demo-dots" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-      </p>
+      <div className="flex items-center gap-4 text-sm text-[var(--muted)]">
+        <Helix />
+        <p>Opening your dashboard</p>
+      </div>
       <div aria-hidden className="grid gap-3">
         <div className="skeleton h-9 w-2/3 rounded-full" />
         <div className="grid grid-cols-3 gap-3">
@@ -257,5 +253,20 @@ function OpeningSkeleton() {
         </div>
       </div>
     </div>
+  )
+}
+
+// Two strands that twist around each other, with a rung between them where they cross the middle.
+function Helix() {
+  return (
+    <span aria-hidden className="helix">
+      {Array.from({ length: 14 }, (_, i) => (
+        <span key={i} className="helix-col" style={{ '--i': i } as React.CSSProperties}>
+          <i className="helix-rung" />
+          <i className="helix-dot helix-a" />
+          <i className="helix-dot helix-b" />
+        </span>
+      ))}
+    </span>
   )
 }
