@@ -9,7 +9,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-SPEC_VERSION = 1
+SPEC_VERSION = (
+    2  # 2: pages and hierarchies (Studio v2, Week 13); a version 1 spec is migrated when read
+)
 ColumnType = Literal["numeric", "categorical", "datetime", "boolean"]
 Grain = Literal["year", "quarter", "month"]
 Sort = Literal["value_desc", "value_asc", "label_asc", "label_desc"]
@@ -123,6 +125,16 @@ class Filter(_Part):
 
 
 Colour = Literal["green", "amber", "red", "blue", "grey", "white"]
+# Studio v2, Week 13: a page is a screen of tiles. A "detail" page is what "Open details" opens: it is
+# filtered to the value clicked on a tile whose dimension is the page's `field`. A "tooltip" page is a small
+# set of tiles shown when the pointer rests on such a value.
+PAGE_KINDS = ("page", "detail", "tooltip")
+TOOLTIP_KINDS = (
+    "kpi",
+    "bar",
+    "line",
+)  # a tooltip is small: these kinds, and at most TOOLTIP_TILES of them
+TOOLTIP_TILES = 4
 
 
 class FormatRule(_Part):
@@ -167,6 +179,10 @@ class Tile(_Part):
     series: str | None = None  # a dimension id: the stacks, or the columns of a matrix or heatmap
     field: str | None = None  # histogram: the number column that is binned
     rules: list[FormatRule] = []  # table and matrix: conditional formatting
+    page: str | None = None  # the page the tile is on; left out: the first page
+    tooltip: str | None = (
+        None  # a tooltip page shown when the pointer rests on a value of this tile
+    )
 
     @property
     def measure_ids(self) -> list[str]:
@@ -181,6 +197,31 @@ class Place(_Part):
     h: int = Field(ge=1)
 
 
+class Page(_Part):
+    id: str
+    title: str = ""
+    kind: Literal["page", "detail", "tooltip"] = "page"
+    field: str | None = (
+        None  # detail and tooltip pages: the column whose value the page is filtered to
+    )
+    filters: list[Filter] = (
+        []
+    )  # page-level filters: they apply to this page's tiles and to no others
+
+
+class Hierarchy(_Part):
+    """A declared hierarchy: the columns from the broadest level to the finest, such as category then
+    sub-category. Every value of a level must belong to exactly one value of the level above; the data
+    is checked when the hierarchy is saved (backend/studio/hierarchies.py)."""
+
+    id: str
+    levels: list[str]
+
+
+def _first_page() -> list[Page]:
+    return [Page(id="page1", title="Page 1")]
+
+
 class Spec(_Part):
     spec_version: int = SPEC_VERSION
     dataset: DatasetRef
@@ -191,6 +232,8 @@ class Spec(_Part):
     filters: list[Filter] = []
     tiles: list[Tile] = []
     layout: list[Place] = []
+    pages: list[Page] = Field(default_factory=_first_page)
+    hierarchies: list[Hierarchy] = []
 
 
 def tile_date(spec: "Spec", tile: Tile) -> str | None:
@@ -427,7 +470,8 @@ def problems(spec: Spec) -> list[str]:
     tiles = {t.id for t in spec.tiles}
     found += _duplicates("measures", [m.id for m in spec.measures])
     found += _duplicates("dimensions", [d.id for d in spec.dimensions])
-    found += _duplicates("filters", [f.id for f in spec.filters])
+    every_filter = [*spec.filters, *(f for page in spec.pages for f in page.filters)]
+    found += _duplicates("filters", [f.id for f in every_filter])
     found += _duplicates("tiles", [t.id for t in spec.tiles])
 
     try:
@@ -451,7 +495,7 @@ def problems(spec: Spec) -> list[str]:
             found.append(
                 f"Dimension '{d.id}' is sorted by value, but growth can only follow the dates."
             )
-    for f in spec.filters:
+    for f in every_filter:
         if f.field not in kinds:
             found.append(
                 f"Filter '{f.id}' uses the column '{f.field}', which the dataset does not have."
@@ -470,7 +514,9 @@ def problems(spec: Spec) -> list[str]:
     for t in spec.tiles:
         if t.date and kinds.get(t.date) != "datetime":
             found.append(f"Tile '{t.id}' is about the date '{t.date}', which is not a date column.")
-    return found + _layout_problems(spec, tiles)
+    from backend.studio import pages  # it reads this module, so it is loaded late
+
+    return found + pages.problems(spec) + _layout_problems(spec, tiles)
 
 
 def _layout_problems(spec: Spec, tiles: set[str]) -> list[str]:
@@ -482,14 +528,25 @@ def _layout_problems(spec: Spec, tiles: set[str]) -> list[str]:
             found.append(
                 f"The layout puts tile '{place.tile}' past the right edge of the {GRID_COLUMNS}-column grid."
             )
+    first = spec.pages[0].id if spec.pages else ""
+    on = {t.id: t.page or first for t in spec.tiles}  # tiles on different pages cannot overlap
     for n, a in enumerate(spec.layout):
         for b in spec.layout[n + 1 :]:
+            if on.get(a.tile) != on.get(b.tile):
+                continue
             if a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h:
                 found.append(f"Tiles '{a.tile}' and '{b.tile}' overlap in the layout.")
     return found
 
 
 def parse(raw: dict) -> Spec:
+    if isinstance(raw, dict) and raw.get("spec_version", SPEC_VERSION) < SPEC_VERSION:
+        from backend.studio import migrations  # it reads this module, so it is loaded late
+
+        try:
+            raw = migrations.migrate(raw)
+        except migrations.MigrationError as error:
+            raise SpecError([str(error)]) from None
     try:
         spec = Spec.model_validate(raw)
     except ValidationError as error:
