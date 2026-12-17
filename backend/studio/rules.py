@@ -245,6 +245,221 @@ def _top(text, spec, profile):
     )
 
 
+# --- calculations: "vs last year", "share of", "cumulative", "rank" -------------------------------------
+
+_COMPARE = re.compile(
+    r"\b(?:(?:vs\.?|versus|compare[ds]?(?:\s+\w+){0,3}?\s+(?:with|to)|against)\s+(?:the\s+)?(?:last|previous|prior)\s+(?:year|month|period)"
+    r"|year[\s-]*(?:on|over)[\s-]*year|yoy|month[\s-]*(?:on|over)[\s-]*month|mom|year[\s-]*to[\s-]*date|ytd)\b",
+    re.I,
+)
+_NOT = r"^(?!\s*(?:remove|delete|drop|rename|retitle|get rid)\b)"  # these are for the tile rules
+_LEAD = (
+    _NOT
+    + r"(?:(?:please\s+)?(?:show|add|give|display|make|create|build|see)(?:\s+me)?\s+)?(?:an?\s+|the\s+)?"
+)
+_STOP = r"\b(?:total|sum|of|the|my|all)\b"
+_WHEN = {  # kind of comparison -> (measure op, what the tile is called)
+    "yoy": ("yoy", "vs last year"),
+    "mom": ("mom", "vs last month"),
+    "ytd": ("ytd", "year to date"),
+    "before": ("previous_period", "vs the previous period"),
+}
+
+
+def _id(spec: dict, part: str, wanted: str) -> str:
+    taken = {p["id"] for p in spec[part]}
+    name, n = wanted, 2
+    while name in taken:
+        name, n = f"{wanted}_{n}", n + 1
+    return name
+
+
+def _base_measure(text: str, spec: dict, profile: dict) -> tuple[str, list[dict]] | Say:
+    """The measure a calculation is of: the number column the request names, else the first number tile's."""
+    numeric = [c["name"] for c in profile["columns"] if c["type"] == "numeric"]
+    named = named_in(text, numeric)
+    plain = {m["id"]: m for m in spec["measures"] if m["op"] in ("sum", "average", "count")}
+    if named:
+        have = next(
+            (m for m in plain.values() if m["op"] == "sum" and m.get("field") == named[0]), None
+        )
+        if have:
+            return have["id"], []
+        mid = _id(spec, "measures", f"sum_{named[0]}")
+        add = {"op": "add", "kind": "measure", "id": mid, "value": {"op": "sum", "field": named[0]}}
+        return mid, [add]
+    if _s(r"\b(?:rows|orders|records|count)\b", text):
+        have = next((m for m in plain.values() if m["op"] == "count" and not m.get("field")), None)
+        if have:
+            return have["id"], []
+        mid = _id(spec, "measures", "rows")
+        return mid, [{"op": "add", "kind": "measure", "id": mid, "value": {"op": "count"}}]
+    shown = next(
+        (t["measure"] for t in spec["tiles"] if t["kind"] == "kpi" and t.get("measure") in plain),
+        None,
+    )
+    first = shown or next(iter(plain), None)
+    return (first, []) if first else Say("This dashboard has no measure to calculate from yet.")
+
+
+def _what(spec: dict, measure_id: str) -> str:
+    return next(m for m in spec["measures"] if m["id"] == measure_id).get("field") or "rows"
+
+
+def _calc_measure(spec: dict, base: str, op: str, **more) -> tuple[str, list[dict]]:
+    """The id of a measure of this kind over `base`, and the operation that adds it if there is none."""
+    value = {"op": op, "of": base, **more}
+    for m in spec["measures"]:
+        if all(m.get(k) == v for k, v in value.items()):
+            return m["id"], []
+    mid = _id(spec, "measures", f"{base}_{op}")
+    return mid, [{"op": "add", "kind": "measure", "id": mid, "value": value}]
+
+
+def _date_dimension(spec: dict) -> tuple[str, list[dict]] | Say:
+    main = spec.get("main_date")
+    if not main:
+        return Say("This dashboard has no main date, so there is nothing to compare periods on.")
+    have = next((d for d in spec["dimensions"] if d["field"] == main and d.get("grain")), None)
+    if have:
+        return have["id"], []
+    did = _id(spec, "dimensions", "by_month")
+    return did, [
+        {"op": "add", "kind": "dimension", "id": did, "value": {"field": main, "grain": "month"}}
+    ]
+
+
+def _again(text: str, phrase: str) -> str:
+    """The request with the column's words as {field}, for the choices of a question."""
+    return text.replace("{", "{{").replace("}", "}}").replace(phrase, "{field}")
+
+
+def _category_dimension(
+    phrase: str | None, spec: dict, profile: dict, text: str = ""
+) -> tuple[str, list[dict]] | Ask | Say:
+    """The dimension a share, running total or rank is over: the column the phrase names, else the one
+    the dashboard already breaks a bar or table down by."""
+    if phrase:
+        name = _column(phrase, profile, _again(text, phrase), ("categorical",))
+        if not isinstance(name, str):
+            return name
+        have = next(
+            (d for d in spec["dimensions"] if d["field"] == name and not d.get("grain")), None
+        )
+        if have:
+            return have["id"], []
+        did = _id(spec, "dimensions", f"by_{name}")
+        return did, [{"op": "add", "kind": "dimension", "id": did, "value": {"field": name}}]
+    used = {t.get("dimension") for t in spec["tiles"] if t["kind"] in ("bar", "table")}
+    plain = [d for d in spec["dimensions"] if not d.get("grain") and d["id"] in used]
+    if len(plain) == 1:
+        return plain[0]["id"], []
+    return Say("Say what to break it down by, for example 'by region'.")
+
+
+def _tile_ops(spec: dict, kind: str, title: str, tile_id: str, **more) -> list[dict]:
+    value = {"kind": kind, "title": title, **more}
+    return [{"op": "add", "kind": "tile", "id": _id(spec, "tiles", tile_id), "value": value}]
+
+
+def _when_key(phrase: str) -> str:
+    p = norm(phrase)
+    if "ytd" in p or "to date" in p:
+        return "ytd"
+    if "month" in p or p == "mom":
+        return "mom"
+    if "period" in p:
+        return "before"
+    return "yoy"
+
+
+def _compare_rule(text, spec, profile):
+    """ "show total amount vs last year", "year on year", "month over month", "year to date"."""
+    m = _COMPARE.search(text)
+    if not m or not _m(_NOT, text):
+        return None
+    base = _base_measure(text, spec, profile)
+    dimension = _date_dimension(spec)
+    for found in (base, dimension):
+        if isinstance(found, Say):
+            return found
+    op, label = _WHEN[_when_key(m.group(0))]
+    mid, ops = _calc_measure(spec, base[0], op)
+    title = f"{_what(spec, base[0])} {label}"
+    tile = _tile_ops(spec, "line", title, f"{mid}_trend", measure=mid, dimension=dimension[0])
+    return Edit(base[1] + dimension[1] + ops + tile)
+
+
+def _share_rule(text, spec, profile):
+    scope = _s(r"\s+(?:ignoring|regardless\s+of)\b.*$", text)
+    text = text[: scope.start()] if scope else text
+    m = _m(
+        _LEAD
+        + r"(?:share|percent(?:age)?|proportion|%|pct)\s+of\s+(?P<what>.+?)(?:\s+by\s+(?P<by>.+?))?\s*$",
+        text,
+    )
+    if not m:
+        return None
+    base = _base_measure(m["what"], spec, profile)
+    if isinstance(base, Say):
+        return base
+    dimension = _category_dimension(m["by"], spec, profile, text)
+    if not isinstance(dimension, tuple):
+        return dimension
+    total = "ignore_dimension" if scope else "all_rows"
+    mid, ops = _calc_measure(spec, base[0], "percent_of_total", total=total)
+    title = f"Share of {_what(spec, base[0])}"
+    tile = _tile_ops(spec, "bar", title, f"{mid}_bars", measure=mid, dimension=dimension[0])
+    return Edit(base[1] + dimension[1] + ops + tile)
+
+
+def _running_rule(text, spec, profile):
+    m = _m(_LEAD + r"(?P<pre>.*?)\b(?:cumulative|running\s+(?:total|sum))\b(?P<rest>.*)$", text)
+    if not m:
+        return None
+    base = _base_measure(text, spec, profile)
+    if isinstance(base, Say):
+        return base
+    by = _s(r"\bby\s+(?P<by>.+?)\s*$", m["rest"])
+    title = f"Running total of {_what(spec, base[0])}"
+    mid, ops = _calc_measure(spec, base[0], "running_total")
+    if by and norm(by["by"]) not in ("date", "month", "time", "year", "quarter", "day"):
+        dimension = _category_dimension(by["by"], spec, profile, text)
+        if not isinstance(dimension, tuple):
+            return dimension
+        tile = _tile_ops(spec, "bar", title, f"{mid}_bars", measure=mid, dimension=dimension[0])
+    else:
+        dimension = _date_dimension(spec)
+        if isinstance(dimension, Say):
+            return dimension
+        tile = _tile_ops(spec, "line", title, f"{mid}_trend", measure=mid, dimension=dimension[0])
+    return Edit(base[1] + dimension[1] + ops + tile)
+
+
+def _rank_rule(text, spec, profile):
+    m = _m(_LEAD + r"rank(?:ing|ed)?s?\b\s*(?:of\s+)?(?:the\s+|my\s+|all\s+)?(?P<rest>.*)$", text)
+    if not m:
+        return None
+    rest = m["rest"].strip()
+    left, right = (
+        ("", rest[3:]) if rest.lower().startswith("by ") else re.split(r"\s+by\s+|$", rest, 1)[:2]
+    )
+    phrase = re.sub(_STOP, " ", left, flags=re.I).strip() or None
+    base = _base_measure(right or "", spec, profile)
+    if isinstance(base, Say):
+        return base
+    dimension = _category_dimension(phrase, spec, profile, text)
+    if not isinstance(dimension, tuple):
+        return dimension
+    ties = "dense" if _s(r"\bdense\b", text) else "skip"
+    mid, ops = _calc_measure(spec, base[0], "rank", ties=ties)
+    title = f"Rank by {_what(spec, base[0])}"
+    tile = _tile_ops(
+        spec, "table", title, f"{mid}_table", measures=[base[0], mid], dimension=dimension[0]
+    )
+    return Edit(base[1] + dimension[1] + ops + tile)
+
+
 # --- values and dates ----------------------------------------------------------------------------------
 
 
@@ -322,7 +537,12 @@ def _ask_first(text: str, spec: dict, profile: dict):
     """Questions that come before anything is done: a word with several meanings, a value that is not
     in the data exactly, a "top" with no number."""
     dates = [c["name"] for c in profile["columns"] if c["type"] == "datetime"]
-    if _s(r"\b(?:this|last)\s+year\b", text) and len(dates) > 1 and not named_in(text, dates):
+    if (
+        _s(r"\b(?:this|last)\s+year\b", text)
+        and not _COMPARE.search(text)  # "vs last year" compares on the main date; it names no range
+        and len(dates) > 1
+        and not named_in(text, dates)
+    ):
         main = spec.get("main_date")
         return Ask(
             "Which date do you mean?",
@@ -380,6 +600,10 @@ RULES = (
     _remove_filter,
     _rename,
     _grain,
+    _compare_rule,
+    _share_rule,
+    _running_rule,
+    _rank_rule,
     _top,
     _remove_tile,
 )

@@ -105,6 +105,141 @@ REQUESTS = {
         "Which date do you mean?", "order_date (the main date)", "shipment_date", "delivery_date"
     ),
     "exclude negative amount": none("negative amounts cannot be left out"),
+    # calculations (Week 10): by rule, so no model call
+    "show total amount vs last year": patch(
+        add("measure", "total_yoy", op="yoy", of="total"),
+        add(
+            "tile",
+            "total_yoy_trend",
+            kind="line",
+            title="amount vs last year",
+            measure="total_yoy",
+            dimension="by_month",
+        ),
+    ),
+    "year over year": patch(
+        add("measure", "total_yoy", op="yoy", of="total"),
+        add(
+            "tile",
+            "total_yoy_trend",
+            kind="line",
+            title="amount vs last year",
+            measure="total_yoy",
+            dimension="by_month",
+        ),
+    ),
+    "show rows month on month": patch(
+        add("measure", "rows_mom", op="mom", of="rows"),
+        add(
+            "tile",
+            "rows_mom_trend",
+            kind="line",
+            title="rows vs last month",
+            measure="rows_mom",
+            dimension="by_month",
+        ),
+    ),
+    "compare amount to the previous period": patch(
+        add("measure", "total_previous_period", op="previous_period", of="total"),
+        add(
+            "tile",
+            "total_previous_period_trend",
+            kind="line",
+            title="amount vs the previous period",
+            measure="total_previous_period",
+            dimension="by_month",
+        ),
+    ),
+    "year to date amount": patch(
+        add("measure", "total_ytd", op="ytd", of="total"),
+        add(
+            "tile",
+            "total_ytd_trend",
+            kind="line",
+            title="amount year to date",
+            measure="total_ytd",
+            dimension="by_month",
+        ),
+    ),
+    "show the share of amount by status": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "measure", "total_percent_of_total", op="percent_of_total", of="total", total="all_rows"
+        ),
+        add(
+            "tile",
+            "total_percent_of_total_bars",
+            kind="bar",
+            title="Share of amount",
+            measure="total_percent_of_total",
+            dimension="by_status",
+        ),
+    ),
+    "percent of amount by status ignoring the filters": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "measure",
+            "total_percent_of_total",
+            op="percent_of_total",
+            of="total",
+            total="ignore_dimension",
+        ),
+        add(
+            "tile",
+            "total_percent_of_total_bars",
+            kind="bar",
+            title="Share of amount",
+            measure="total_percent_of_total",
+            dimension="by_status",
+        ),
+    ),
+    "cumulative amount by month": patch(
+        add("measure", "total_running_total", op="running_total", of="total"),
+        add(
+            "tile",
+            "total_running_total_trend",
+            kind="line",
+            title="Running total of amount",
+            measure="total_running_total",
+            dimension="by_month",
+        ),
+    ),
+    "show a running total of amount by status": patch(
+        add("dimension", "by_status", field="status"),
+        add("measure", "total_running_total", op="running_total", of="total"),
+        add(
+            "tile",
+            "total_running_total_bars",
+            kind="bar",
+            title="Running total of amount",
+            measure="total_running_total",
+            dimension="by_status",
+        ),
+    ),
+    "rank products by amount": patch(
+        add("measure", "total_rank", op="rank", of="total", ties="skip"),
+        add(
+            "tile",
+            "total_rank_table",
+            kind="table",
+            title="Rank by amount",
+            measures=["total", "total_rank"],
+            dimension="top_many",
+        ),
+    ),
+    "rank products by amount with dense ranks": patch(
+        add("measure", "total_rank", op="rank", of="total", ties="dense"),
+        add(
+            "tile",
+            "total_rank_table",
+            kind="table",
+            title="Rank by amount",
+            measures=["total", "total_rank"],
+            dimension="top_many",
+        ),
+    ),
+    "share of amount by colour": none("no column that matches"),
+    "rank by amount": none("Say what to break it down by"),
     # model-answered
     "add a KPI for the average order quantity": (lambda ops: patch(*ops, model=calls(*ops)))(
         [

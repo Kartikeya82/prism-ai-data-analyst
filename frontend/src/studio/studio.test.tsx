@@ -47,6 +47,39 @@ describe('tile renders', () => {
   it('line figure', () => expect(lineFigure(line)).toMatchSnapshot())
 })
 
+describe('calculation tiles (Week 10) use the same tiles', () => {
+  const share: TileResult = {
+    ...done, tile_id: 's', kind: 'bar', title: 'Share of amount',
+    rows: [['North', 0.6], ['South', 0.4], ['Unknown', null]], display: ['60.0%', '40.0%', 'n/a'],
+    reasons: [null, null, 'There is no value for this group.'],
+  }
+  const yoy: TileResult = {
+    ...done, tile_id: 'y', kind: 'line', title: 'amount vs last year',
+    rows: [['2025-01', null], ['2026-01', 0.25]], display: ['n/a', '25.0%'],
+    reasons: ['There is no data for the same month last year.', null],
+  }
+  const ranks: TileResult = {
+    ...done, tile_id: 'r', kind: 'table', title: 'Rank by amount',
+    columns: [{ id: 'label', title: 'product' }, { id: 'total', title: 'total' }, { id: 'rank', title: 'rank' }],
+    rows: [['P1', 10, 1], ['P2', 10, 1], ['P3', 4, 3]], display: [['P1', '10', '1'], ['P2', '10', '1'], ['P3', '4', '3']],
+  }
+  it('shows shares as percents and says why a group has none', () => {
+    const data = barFigure(share).figure.data[0] as { text: string[]; hovertext: string[] }
+    expect(data.text).toEqual(['60.0%', '40.0%', 'n/a'])
+    expect(data.hovertext[2]).toContain('no value')
+  })
+  it('a comparison that cannot be made is n/a with its reason on hover', () => {
+    const data = lineFigure(yoy).figure.data[0] as { text: string[]; hovertext: string[] }
+    expect(data.text).toEqual(['n/a', '25.0%'])
+    expect(data.hovertext[0]).toBe('There is no data for the same month last year.')
+  })
+  it('ranks are whole numbers in a table', () => {
+    const html = renderToStaticMarkup(<TableTile title="Rank by amount" result={ranks} />)
+    expect(html).toContain('>3<')
+    expect(html).not.toContain('3.0')
+  })
+})
+
 describe('canvas', () => {
   const spec: Spec = {
     filters: [], dimensions: [],
