@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from backend.studio import chart_rules
-from backend.studio.ambiguity import Ask, Say, candidates, named_in, near, norm
+from backend.studio.ambiguity import Ask, Say, candidates, named_in, near, no_column, norm
 
 __all__ = ["Ask", "Edit", "Say", "handle"]
 
@@ -80,7 +80,7 @@ def _column(phrase: str, profile: dict, ask: str, types=None) -> str | Ask | Say
         return Ask(
             f"Which column do you mean by '{phrase}'?", [(n, ask.format(field=n)) for n in found]
         )
-    return Say(f"The data has no column that matches '{phrase}'.")
+    return Say(no_column(phrase, profile["columns"], types))
 
 
 def _filter_for(spec: dict, name: str, profile: dict) -> tuple[str, list[dict]]:
@@ -290,13 +290,14 @@ def _base_measure(text: str, spec: dict, profile: dict) -> tuple[str, list[dict]
     named = named_in(text, numeric)
     plain = {m["id"]: m for m in spec["measures"] if m["op"] in ("sum", "average", "count")}
     if named:
+        op = "average" if _s(r"\b(?:average|avg|mean)\b", text) else "sum"
         have = next(
-            (m for m in plain.values() if m["op"] == "sum" and m.get("field") == named[0]), None
+            (m for m in plain.values() if m["op"] == op and m.get("field") == named[0]), None
         )
         if have:
             return have["id"], []
-        mid = _id(spec, "measures", f"sum_{named[0]}")
-        add = {"op": "add", "kind": "measure", "id": mid, "value": {"op": "sum", "field": named[0]}}
+        mid = _id(spec, "measures", f"{op}_{named[0]}")
+        add = {"op": "add", "kind": "measure", "id": mid, "value": {"op": op, "field": named[0]}}
         return mid, [add]
     if _s(r"\b(?:rows|orders|records|count)\b", text):
         have = next((m for m in plain.values() if m["op"] == "count" and not m.get("field")), None)
@@ -312,8 +313,10 @@ def _base_measure(text: str, spec: dict, profile: dict) -> tuple[str, list[dict]
     return (first, []) if first else Say("This dashboard has no measure to calculate from yet.")
 
 
-def _what(spec: dict, measure_id: str) -> str:
-    return next(m for m in spec["measures"] if m["id"] == measure_id).get("field") or "rows"
+def _what(spec: dict, base: tuple[str, list[dict]]) -> str:
+    """The column a base measure is of (it may be one the request adds), or "rows"."""
+    added = [{"id": op["id"], **op["value"]} for op in base[1]]
+    return next(m for m in [*spec["measures"], *added] if m["id"] == base[0]).get("field") or "rows"
 
 
 def _calc_measure(spec: dict, base: str, op: str, **more) -> tuple[str, list[dict]]:
@@ -395,7 +398,7 @@ def _compare_rule(text, spec, profile):
             return found
     op, label = _WHEN[_when_key(m.group(0))]
     mid, ops = _calc_measure(spec, base[0], op)
-    title = f"{_what(spec, base[0])} {label}"
+    title = f"{_what(spec, base)} {label}"
     tile = _tile_ops(spec, "line", title, f"{mid}_trend", measure=mid, dimension=dimension[0])
     return Edit(base[1] + dimension[1] + ops + tile)
 
@@ -418,7 +421,7 @@ def _share_rule(text, spec, profile):
         return dimension
     total = "ignore_dimension" if scope else "all_rows"
     mid, ops = _calc_measure(spec, base[0], "percent_of_total", total=total)
-    title = f"Share of {_what(spec, base[0])}"
+    title = f"Share of {_what(spec, base)}"
     tile = _tile_ops(spec, "bar", title, f"{mid}_bars", measure=mid, dimension=dimension[0])
     return Edit(base[1] + dimension[1] + ops + tile)
 
@@ -431,7 +434,7 @@ def _running_rule(text, spec, profile):
     if isinstance(base, Say):
         return base
     by = _s(r"\bby\s+(?P<by>.+?)\s*$", m["rest"])
-    title = f"Running total of {_what(spec, base[0])}"
+    title = f"Running total of {_what(spec, base)}"
     mid, ops = _calc_measure(spec, base[0], "running_total")
     if by and norm(by["by"]) not in ("date", "month", "time", "year", "quarter", "day"):
         dimension = _category_dimension(by["by"], spec, profile, text)
@@ -452,7 +455,9 @@ def _rank_rule(text, spec, profile):
         return None
     rest = m["rest"].strip()
     left, right = (
-        ("", rest[3:]) if rest.lower().startswith("by ") else re.split(r"\s+by\s+|$", rest, 1)[:2]
+        ("", rest[3:])
+        if rest.lower().startswith("by ")
+        else re.split(r"\s+by\s+|$", rest, maxsplit=1, flags=re.I)[:2]
     )
     phrase = re.sub(_STOP, " ", left, flags=re.I).strip() or None
     base = _base_measure(right or "", spec, profile)
@@ -463,7 +468,7 @@ def _rank_rule(text, spec, profile):
         return dimension
     ties = "dense" if _s(r"\bdense\b", text) else "skip"
     mid, ops = _calc_measure(spec, base[0], "rank", ties=ties)
-    title = f"Rank by {_what(spec, base[0])}"
+    title = f"Rank by {_what(spec, base)}"
     tile = _tile_ops(
         spec, "table", title, f"{mid}_table", measures=[base[0], mid], dimension=dimension[0]
     )

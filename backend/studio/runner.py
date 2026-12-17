@@ -235,6 +235,7 @@ def finish_tile(
     except Exception as error:  # a fault in one tile must not take the others down with it
         _fail(shown, f"This tile could not be worked out ({type(error).__name__}: {error}).")
     shown.pop("cut_off", None)
+    shown.pop("engine_cut", None)
     return shown
 
 
@@ -303,11 +304,13 @@ def _calculation_checks(spec, tile, measure, conditions, shown, pairs, ctx) -> l
         if measure.total == "all_rows":
             found.append(invariants.shares_add_up(values, shown["cut_off"]))
         return found
-    dated = any(label == "Unknown" for label, _ in pairs) and any(
-        d.id == tile.dimension and d.grain for d in spec.dimensions
-    )
-    if dated:  # rows with no date are not in the running total, so the total does not apply
-        return []
+    by_date = any(d.id == tile.dimension and d.grain for d in spec.dimensions)
+    if by_date and any(label == "Unknown" for label, _ in pairs):
+        return []  # rows with no date are not in the running total, so the total does not apply
+    if (
+        by_date
+    ):  # a running total by date ends at the latest date, whatever order the rows are shown in
+        values = [v for _, v in sorted(pairs, key=lambda pair: pair[0])]
     return [invariants.running_ends_at_total(values, total[0], shown["cut_off"])]
 
 

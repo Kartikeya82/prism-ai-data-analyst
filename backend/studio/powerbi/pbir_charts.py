@@ -43,10 +43,10 @@ ADVANCED_ROLES = {
     "gauge": ("Y", "TargetValue"),
 }
 ADVANCED = (*ADVANCED_ROLES, "small_multiples")
-# The role of the small-multiples well in a line or column chart. None until it has been confirmed in
-# Power BI Desktop: the schema does not name it, so a chart of this kind blocks the export with a reason
-# rather than being written with a guessed name.
-SMALL_MULTIPLES_ROLE: str | None = None
+# The role of the small-multiples well in a line or column chart: "Rows" in the capabilities of Power BI
+# Desktop 2.161.851.0's own cartesian visuals (read from its bundled scripts, and an export opened in
+# Desktop; see tests/studio/powerbi_results.md). None would block the export with a reason.
+SMALL_MULTIPLES_ROLE: str | None = "Rows"
 
 
 def change_measure(tile: Tile) -> str:
@@ -200,8 +200,9 @@ def objects(
             colour = _colour_expression({"FillRule": {"Input": field, "FillRule": fill}})
         else:
             colour = None
-        if colour:
-            values.append({"properties": {"backColor": colour}, "selector": selector})
+        if colour:  # per cell: without the wildcard Desktop draws no colour (checked in Desktop)
+            each = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], **selector}
+            values.append({"properties": {"backColor": colour}, "selector": each})
         for bar in (r for r in mine if r.kind == "bars"):
             hex_ = colors[bar.color or "blue"]
             bars.append(

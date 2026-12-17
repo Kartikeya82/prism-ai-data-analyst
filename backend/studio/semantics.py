@@ -469,7 +469,8 @@ def shape(
     labels = [r[0] for r in rows]
     shown = [[format_value(v, _format(spec, m)) for v in col] for m, col in zip(chosen, columns)]
     shorter = tile.kind == "table" and output["row_count"] > MAX_TABLE_ROWS
-    result = {"cut_off": cut or shorter or dimension.top is not None}
+    # engine_cut: the engine cut the result at its row limit (the runner drops it with cut_off)
+    result = {"cut_off": cut or shorter or dimension.top is not None, "engine_cut": cut}
     if not rows:
         result["is_empty"] = True
     if tile.kind == "table":

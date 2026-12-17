@@ -427,6 +427,9 @@ def _group_calculation_problems(
     if dimension is None:
         return []  # reported already: the tile needs a dimension
     sort = dimension.sort or ("label_asc" if dimension.grain else "value_desc")
+    # The groups are ordered (and a top N is cut) by the value of the tile's first measure.
+    first = next((x for x in spec.measures if x.id == t.measure_ids[0]), None)
+    order_of = first.of if first is not None and first.op in DERIVED else t.measure_ids[0]
     if m.op == "running_total":
         if dimension.grain:
             if dimension.field != spec.main_date:
@@ -439,16 +442,34 @@ def _group_calculation_problems(
                     f"Tile '{t.id}' keeps a running total, which follows the dates, "
                     "so the dimension cannot be sorted by value."
                 ]
+            if dimension.top is not None and sort == "label_desc":
+                return [
+                    f"Tile '{t.id}' keeps a running total but only the last {dimension.top} "
+                    "periods, so it would start part way through. Sort the dates oldest first, "
+                    "or keep every period."
+                ]
         elif not sort.startswith("value"):
             return [
                 f"Tile '{t.id}' keeps a running total over '{dimension.field}', which must be "
                 "ranked by value (highest or lowest first) so that the order means something."
+            ]
+        elif order_of != m.of:
+            return [
+                f"Tile '{t.id}' keeps a running total of '{m.of}' in the order of '{order_of}' "
+                "(its first column). Put a measure of the same values first, so that the order "
+                "follows them."
             ]
     if m.op == "rank" and dimension.top is not None and sort != "value_desc":
         return [
             f"Tile '{t.id}' ranks groups but keeps only the first {dimension.top} in the order "
             f"'{sort}', so the ranks would be among those only. Sort by value, highest first, "
             "to rank the top."
+        ]
+    if m.op == "rank" and dimension.top is not None and order_of != m.of:
+        return [
+            f"Tile '{t.id}' ranks '{m.of}' but keeps the top {dimension.top} by '{order_of}' "
+            "(its first column), so the ranks would be among those only. Put a measure of the "
+            "same values first, or keep every group."
         ]
     return []
 

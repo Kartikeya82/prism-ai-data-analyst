@@ -34,7 +34,7 @@ from backend.data import registry  # noqa: E402
 from backend.db import sqlite  # noqa: E402
 from backend.studio import runner, semantics  # noqa: E402
 from backend.studio import state as states  # noqa: E402
-from backend.studio.powerbi import dax_map, package  # noqa: E402
+from backend.studio.powerbi import dax_map, package, pbir_charts  # noqa: E402
 from backend.studio.spec import parse  # noqa: E402
 from backend.studio.state import UNKNOWN  # noqa: E402
 from benchmarks import studio_data  # noqa: E402
@@ -78,6 +78,30 @@ def _group(spec, dimension) -> str:
     return f"'Date'[{LEVELS[grain]}]" if grain else dax_map.column("data", dimension.field)
 
 
+TWO_WAY = ("stacked_bar", "stacked_bar_100", "stacked_area", "matrix", "small_multiples")
+
+
+def _calculate(measure: str, filters: list[str], more: str = "") -> str:
+    return f"CALCULATE({', '.join([f'[{measure}]', *filters, *([more] if more else [])])})"
+
+
+def dax_extra(spec, tile, conditions) -> dict[str, str]:
+    """Queries beyond the tile's own (Weeks 10-12): a waterfall's start and end totals."""
+    if tile.kind != "waterfall":
+        return {}
+    names = dax_map.measure_names(spec)
+    filters = [_filter(c) for c in conditions]
+    out = {}
+    for key, period in zip(("start", "end"), tile.periods):
+        day = dax_map.column("data", dax_map.day_column(spec))
+        a, b = (
+            f"DATE({int(p[:4])}, {int(p[5:7])}, {int(p[8:10])})" for p in (period.start, period.end)
+        )
+        keep = f"FILTER(ALL({day}), {day} >= {a} && {day} <= {b})"
+        out[key] = f'EVALUATE ROW("v", {_calculate(names[tile.measure], filters, keep)})'
+    return out
+
+
 def dax_for(spec, tile, conditions) -> str:
     names = dax_map.measure_names(spec)
     filters = [_filter(c) for c in conditions]
@@ -85,7 +109,27 @@ def dax_for(spec, tile, conditions) -> str:
     if tile.kind == "kpi":
         inner = ", ".join([f"[{measures[0]}]", *filters])
         return f'EVALUATE ROW("v", CALCULATE({inner}))'
+    if tile.kind == "gauge":
+        target = pbir_charts.target_measure(tile) if tile.target is not None else measures[1]
+        return (
+            f'EVALUATE ROW("v", {_calculate(measures[0], filters)}, '
+            f'"t", {_calculate(target, filters)})'
+        )
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
+    if tile.kind in TWO_WAY:
+        series = next(d for d in spec.dimensions if d.id == tile.series)
+        body = (
+            f"SUMMARIZECOLUMNS({_group(spec, dimension)}, {_group(spec, series)}, "
+            + "".join(f"{f}, " for f in filters)
+            + f'"v0", [{measures[0]}])'
+        )
+        return "EVALUATE " + body
+    if tile.kind == "waterfall":
+        measures = [pbir_charts.change_measure(tile)]
+    if tile.kind == "funnel":
+        stages = ", ".join(_q(s) for s in tile.stages)
+        column = dax_map.column("data", dimension.field)
+        filters = [*filters, f"FILTER(ALL({column}), {column} IN {{{stages}}})"]
     columns = ", ".join(f'"v{n}", [{m}]' for n, m in enumerate(measures))
     body = f"SUMMARIZECOLUMNS({', '.join([_group(spec, dimension), *filters, columns])})"
     if dimension.top:
@@ -118,12 +162,115 @@ def _sorted_like_studio(rows: list, spec, tile) -> list:
     return sorted(rows, key=lambda r: (r[1] is None, sign * (r[1] or 0), r[0]))
 
 
-def compare_tile(spec, tile, shown: dict, got: dict, display_of) -> tuple[str, str]:
+_NONE = object()  # a key one side does not have
+
+
+def _compare_values(ours: dict, theirs: dict) -> tuple[str, str]:
+    """Studio's values against Power BI's, key by key. A key Power BI leaves out (it drops rows whose
+    measures are all blank) where Studio shows 0 or n/a is a known difference, not a mismatch."""
+    notes = []
+    for key in sorted(set(ours) | set(theirs), key=str):
+        a, b = ours.get(key, _NONE), theirs.get(key, _NONE)
+        if b is _NONE and a in (0, 0.0, None):
+            notes.append(f"{key}: {a} in Studio, no row in Power BI")
+        elif a is _NONE and b in (0, 0.0, None):
+            notes.append(f"{key}: not in Studio, {b} in Power BI")
+        elif a is _NONE or b is _NONE:
+            return "MISMATCH", f"{key!r} only in {'Studio' if b is _NONE else 'Power BI'}"
+        elif a is not None and b is None:
+            notes.append(f"{key}: {a} in Studio, blank in Power BI")
+        elif not close(a, b):
+            return "MISMATCH", f"{key!r}: Studio {a!r}, Power BI {b!r}"
+    if notes:
+        return "known difference", "; ".join(dict.fromkeys(notes))[:200]
+    return "match", f"{len(ours)} values"
+
+
+def compare_chart(spec, tile, shown: dict, got: dict, extra: dict) -> tuple[str, str]:
+    """The Week 11-12 charts whose numbers are not one value per group of one dimension."""
+    rows = got.get("rows") or []
+    if tile.kind in TWO_WAY:
+        theirs = {(_label(r[0]), _label(r[1])): r[2] for r in rows}
+        if tile.kind == "matrix":
+            ours = {
+                (r, c): v
+                for r, line in zip(shown.get("row_labels", []), shown.get("cells", []))
+                for c, v in zip(shown.get("column_labels", []), line)
+            }
+        else:
+            ours = {
+                (c, s["label"]): v
+                for s in shown.get("series", [])
+                for c, v in zip(shown.get("categories", []), s["values"])
+            }
+        return _compare_values(ours, theirs)
+    if tile.kind == "scatter":
+        theirs = {(_label(r[0]), axis): r[1 + n] for r in rows for n, axis in enumerate("xy")}
+        ours = {
+            (p[0], axis): p[1 + n] for p in shown.get("points", []) for n, axis in enumerate("xy")
+        }
+        return _compare_values(ours, theirs)
+    if tile.kind == "gauge":
+        row = rows[0] if rows else [None, None]
+        return _compare_values(
+            {"value": shown.get("value"), "target": shown.get("target")},
+            {"value": row[0], "target": row[1]},
+        )
+    if tile.kind == "waterfall":
+        theirs = {("step", _label(r[0])): r[1] for r in rows}
+        for key in ("start", "end"):
+            got_one = extra.get(key, {}).get("rows") or [[None]]
+            theirs[(key,)] = (
+                got_one[0][0] or 0
+            )  # a total over no rows: 0 in Studio, blank in Power BI
+        ours = {
+            ((s["kind"], s["label"]) if s["kind"] == "step" else (s["kind"],)): s["value"]
+            for s in shown.get("steps", [])
+        }
+        return _compare_values(ours, theirs)
+    if tile.kind == "funnel":
+        theirs = {_label(r[0]): r[1] for r in rows}
+        return _compare_values({s["label"]: s["value"] for s in shown.get("stages", [])}, theirs)
+    if tile.kind == "treemap":
+        parts = shown.get("tree", [])
+        named = {p["label"]: p["value"] for p in parts if "groups" not in p}
+        other = next((p for p in parts if "groups" in p), None)
+        theirs_all = {_label(r[0]): r[1] for r in rows}
+        theirs = {k: v for k, v in theirs_all.items() if k in named}
+        ours = dict(named)
+        if other is not None:
+            rest = [v for k, v in theirs_all.items() if k not in named]
+            ours["(Other)"], theirs["(Other)"] = other["value"], sum(v or 0 for v in rest)
+            if len(rest) != other["groups"]:
+                return (
+                    "MISMATCH",
+                    f"Other holds {other['groups']} groups in Studio, {len(rest)} in Power BI",
+                )
+        elif len(theirs_all) != len(named):
+            return "MISMATCH", f"{len(named)} groups in Studio, {len(theirs_all)} in Power BI"
+        status, detail = _compare_values(ours, theirs)
+        if status != "MISMATCH" and other is not None:
+            return (
+                "known difference",
+                f"Power BI draws no 'Other'; its {other['groups']} groups add up to Studio's",
+            )
+        return status, detail
+    raise ValueError(f"no comparison for {tile.kind}")
+
+
+def compare_tile(spec, tile, shown: dict, got: dict, display_of, extra=None) -> tuple[str, str]:
     """('match' | 'known difference' | 'MISMATCH', detail) for one tile."""
     if "error" in got:
         return "MISMATCH", f"Power BI could not run the query: {got['error'][:160]}"
     if shown["status"] != "done":
         return "MISMATCH", f"Studio did not finish the tile: {shown.get('error')}"
+    if tile.kind in (*TWO_WAY, "scatter", "gauge", "waterfall", "funnel", "treemap"):
+        for name, one in (extra or {}).items():
+            if "error" in one:
+                return "MISMATCH", f"Power BI could not run the {name} query: {one['error'][:160]}"
+        if shown.get("display") == "n/a":  # Studio explains itself (a pie of too many slices...)
+            return "known difference", f"n/a in Studio: {shown.get('note', '')[:150]}"
+        return compare_chart(spec, tile, shown, got, extra or {})
     if tile.kind == "kpi":
         theirs = got["rows"][0][0] if got["rows"] else None
         ours = shown.get("value")
@@ -299,12 +446,17 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
             for tile in spec.tiles:
                 key = f"{name}|{tile.id}"
                 queries[key] = dax_for(spec, tile, states.conditions(spec, state, tile.id))
+                for name_, sql in dax_extra(
+                    spec, tile, states.conditions(spec, state, tile.id)
+                ).items():
+                    queries[f"{key}|{name_}"] = sql
                 if tile.kind == "kpi":
-                    measure = next(m for m in spec.measures if m.id == tile.measure_ids[0])
+                    parts = {m.id: m for m in spec.measures}
+                    measure = parts[tile.measure_ids[0]]
                     queries[key + "|fmt"] = (
                         f'EVALUATE ROW("v", FORMAT(CALCULATE([{dax_map.measure_names(spec)[measure.id]}], '
                         f'{", ".join(_filter(c) for c in states.conditions(spec, state, tile.id)) or "TRUE()"}), '
-                        f"{_q(dax_map.format_string(measure, integral))}))"
+                        f"{_q(dax_map.format_string(measure, integral, parts.get(measure.of)))}))"
                     ).replace(", TRUE())", ")")
                 wanted.append((name, tile, run["tiles"][tile.id]))
         qfile, rfile = work / f"q{number}.json", work / f"r{number}.json"
@@ -316,7 +468,12 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
             )
         got = json.loads(rfile.read_text(encoding="utf-8"))
         for name, tile, shown in wanted:
-            status, detail = compare_tile(spec, tile, shown, got[f"{name}|{tile.id}"], None)
+            extra = {
+                k.rsplit("|", 1)[1]: v
+                for k, v in got.items()
+                if k.startswith(f"{name}|{tile.id}|") and not k.endswith("|fmt")
+            }
+            status, detail = compare_tile(spec, tile, shown, got[f"{name}|{tile.id}"], None, extra)
             if (
                 tile.kind == "kpi"
                 and status != "MISMATCH"
@@ -353,7 +510,7 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
 
 def write(results: list[dict]) -> None:
     lines = [
-        "# Power BI results (Week 9)",
+        "# Power BI results (Weeks 9-12)",
         "",
         f"Power BI Desktop {BIN.parent.name.split('_')[1] if BIN else '?'}; checked {time.strftime('%d %b %Y')} by "
         "`python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, "
@@ -363,6 +520,25 @@ def write(results: list[dict]) -> None:
         "",
     ]
     for n, r in enumerate(results, 1):
+        if n == 6:
+            lines += [
+                "# Weeks 10-12: calculations, intermediate and advanced charts",
+                "",
+                "Added by the review of Weeks 10-12 (`docs/studio-review-week10-12.md`). Charts are compared value "
+                "by value: each (group, series) cell of a stack, matrix or small multiples, each point of a "
+                "scatter, each step and the start and end of a waterfall, each funnel stage, each treemap "
+                "rectangle (Studio's 'Other' against the sum of the groups it holds), a gauge's value and target. "
+                "How the report draws them (roles, conditional formatting, small multiples) is seen in the "
+                "screenshots.",
+                "",
+                "Role names, from Desktop 2.161.851.0's own visual capabilities and the drawn report: waterfall "
+                "Category, Y; treemap Group, Values; gauge Y, TargetValue; column and line charts Category, "
+                "Series, Y, Y2 and Rows (the small-multiples well); matrix Rows, Columns, Values; funnel Category, "
+                "Y (seen to draw; not found in the installed files). Conditional formatting: `values.backColor` "
+                "and `values.dataBars` with `selector.metadata` draw, but a colour only once its selector also "
+                "names every cell (`dataViewWildcard`).",
+                "",
+            ]
         counts = {
             s: sum(1 for x in r["rows"] if x["status"] == s)
             for s in ("match", "known difference", "MISMATCH")

@@ -81,7 +81,7 @@ TILES = [
     },
 ]
 VISUALS = {
-    "sb": ("stackedColumnChart", {"Category", "Series", "Y"}),
+    "sb": ("columnChart", {"Category", "Series", "Y"}),  # stackedColumnChart is not a visual type
     "sb100": ("hundredPercentStackedColumnChart", {"Category", "Series", "Y"}),
     "ar": ("areaChart", {"Category", "Y"}),
     "sa": ("stackedAreaChart", {"Category", "Series", "Y"}),
@@ -162,7 +162,10 @@ def test_thresholds_scales_and_data_bars_are_written_as_power_bi_formats(exporte
     got = visuals(exported["spec_obj"])
     table = got["tb"]["visual"]["objects"]
     back = table["values"][0]["properties"]["backColor"]["solid"]["color"]["expr"]
-    assert table["values"][0]["selector"] == {"metadata": "data.total"}
+    assert table["values"][0]["selector"] == {
+        "data": [{"dataViewWildcard": {"matchingOption": 1}}],  # every cell (checked in Desktop)
+        "metadata": "data.total",
+    }
     cases = back["Conditional"]["Cases"]
     assert cases[0]["Condition"]["Comparison"]["ComparisonKind"] == 1  # greater than
     assert cases[0]["Condition"]["Comparison"]["Right"] == {"Literal": {"Value": "1000.0D"}}
