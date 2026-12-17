@@ -16,6 +16,7 @@ from backend.studio import (
     pages,
     patches,
     profile,
+    relationships,
     remap,
     runner,
     semantics,
@@ -197,6 +198,132 @@ def check_hierarchy(body: dict):
         return hierarchies.check(levels, source)
     except ExecutionError as error:
         return _refuse(409, [str(error)])
+
+
+# --- links between datasets (Week 14) ---------------------------------------------------------------
+
+
+def _ends(body: dict) -> tuple[dict, dict]:
+    main, lookup = body.get("main"), body.get("lookup")
+    if not (isinstance(main, dict) and isinstance(lookup, dict)):
+        raise HTTPException(422, "Name the main column and the lookup column of the link.")
+    return main, lookup
+
+
+def _checked(body: dict) -> dict:
+    main, lookup = _ends(body)
+    try:
+        return relationships.check(main, lookup, _prefer(body), body.get("measure"))
+    except relationships.RelationshipError as error:
+        raise HTTPException(error.status, error.message) from None
+    except ExecutionError as error:
+        raise HTTPException(409, str(error)) from None
+
+
+def _versions(main: dict, lookup: dict) -> tuple[str, str]:
+    return (
+        registry.version_id(_dataset(main["dataset_id"])),
+        registry.version_id(_dataset(lookup["dataset_id"])),
+    )
+
+
+@router.post("/relationships/check")
+def check_relationship(body: dict):
+    """body: {"main": {dataset_id, column}, "lookup": {...}, "measure"?, "engine"?}: whether the link can be
+    made, why not, its duplicate keys and orphan counts. Nothing is saved."""
+    return _checked(body)
+
+
+@router.post("/relationships/suggest")
+def suggest_relationships(body: dict):
+    """body: {"main_dataset_id", "lookup_dataset_ids"?, "engine"?}: links from the main dataset to the others
+    (all the others when no list is given), each with its check and what was decided about it before.
+    """
+    main_id = body.get("main_dataset_id", "")
+    _dataset(main_id)
+    asked = body.get("lookup_dataset_ids")
+    lookups = [r["id"] for r in registry.recent()] if asked is None else asked
+    if not isinstance(lookups, list):
+        raise HTTPException(422, "lookup_dataset_ids must be a list.")
+    try:
+        found = relationships.suggest(main_id, [d for d in lookups if d != main_id], _prefer(body))
+    except relationships.RelationshipError as error:
+        raise HTTPException(error.status, error.message) from None
+    except ExecutionError as error:
+        raise HTTPException(409, str(error)) from None
+    decided = {
+        (
+            link["main"]["dataset_id"],
+            link["main"]["column"],
+            link["lookup"]["dataset_id"],
+            link["lookup"]["column"],
+        ): link
+        for link in store.links(main_id)
+    }
+    for item in found:
+        before = decided.get(
+            (
+                item["main"]["dataset_id"],
+                item["main"]["column"],
+                item["lookup"]["dataset_id"],
+                item["lookup"]["column"],
+            )
+        )
+        item["id"] = before["id"] if before else None
+        item["decision"] = before["status"] if before else "proposed"
+    return {"suggestions": found}
+
+
+@router.post("/relationships", status_code=201)
+def accept_relationship(body: dict):
+    """body: {"main", "lookup"}: accept the link. It is checked again here; a link that would double-count is
+    refused (422) with its duplicate keys, and nothing is saved."""
+    main, lookup = _ends(body)
+    got = _checked(body)
+    if not got["ok"]:
+        return JSONResponse(
+            {"detail": " ".join(got["reasons"]), "reasons": got["reasons"], "check": got},
+            status_code=422,
+        )
+    link = store.save_link(
+        {"dataset_id": main["dataset_id"], "column": main["column"]},
+        {"dataset_id": lookup["dataset_id"], "column": lookup["column"]},
+        "accepted",
+        _versions(main, lookup),
+        got["cardinality"],
+        got["orphans"],
+    )
+    return relationships.describe(link)
+
+
+@router.post("/relationships/reject")
+def reject_relationship(body: dict):
+    """body: {"main", "lookup"}: remember that this proposed link is not wanted (it can be accepted later)."""
+    main, lookup = _ends(body)
+    for side in (main, lookup):
+        _dataset(side.get("dataset_id", ""))
+    link = store.save_link(
+        {"dataset_id": main["dataset_id"], "column": main["column"]},
+        {"dataset_id": lookup["dataset_id"], "column": lookup["column"]},
+        "rejected",
+        _versions(main, lookup),
+    )
+    return relationships.describe(link)
+
+
+@router.get("/relationships")
+def list_relationships(dataset_id: str | None = None):
+    """The decided links, or those with `dataset_id` at either end. `stale` marks a link whose datasets have a
+    new version since it was checked."""
+    return {"relationships": [relationships.describe(link) for link in store.links(dataset_id)]}
+
+
+@router.delete("/relationships/{link_id}")
+def remove_relationship(link_id: str):
+    """Forget a decision: the link is a proposal again."""
+    if not store.delete_link(link_id):
+        raise HTTPException(404, "That link is not saved.")
+    return {"deleted": True}
 
 
 @router.post("/dashboards/{dashboard_id}/tooltip")

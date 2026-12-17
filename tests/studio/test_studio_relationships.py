@@ -216,7 +216,12 @@ def test_many_to_many_is_refused(linked, tmp_path):
 def test_the_duplicate_customer_id_is_caught_and_the_link_is_refused(linked):
     got = check(linked, customer_link(linked, "customers"))
     assert got["ok"] is False
-    assert got["duplicates"] == {"keys": [{"key": "C0007", "rows": 2}], "total": 1, "more": 0}
+    assert got["duplicates"] == {
+        "keys": [{"key": "C0007", "rows": 2}],
+        "total": 1,
+        "more": 0,
+        "at_least": False,
+    }
     assert any("C0007" in reason for reason in got["reasons"])
     assert got["orphans"] is None  # nothing is counted on a link that cannot hold
 
