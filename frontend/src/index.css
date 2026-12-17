@@ -809,10 +809,12 @@
   overflow: hidden;
 }
 
+/* Not opaque: the dashboard is already built behind it and shows through while the pyramid forms. */
 .intro-cover {
   position: absolute;
   inset: 0;
-  background: var(--page);
+  background: color-mix(in srgb, var(--page) 70%, transparent);
+  backdrop-filter: blur(5px);
 }
 
 .intro-helix {
@@ -845,11 +847,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .studio-intro[data-phase='open'] .intro-mark {
-    animation: intro-fly 800ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    animation: intro-fly 700ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
   }
 
   .studio-intro[data-phase='open'] .intro-cover {
-    animation: intro-uncover 600ms ease-in 250ms forwards;
+    animation: intro-uncover 450ms ease-in 250ms forwards;
   }
 }
 

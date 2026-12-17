@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pyramid } from '../components/Pyramid'
 import { FORM_MS, runHelix } from './helix'
 
-const HOLD = FORM_MS + 500 // ms before the screen may open, so the whole arrival is always seen
-const OPEN = 900 // ms the pyramid takes to fly to the header
+const HOLD = FORM_MS + 150 // ms before the screen may open, so the whole arrival is always seen
+const OPEN = 800 // ms the pyramid takes to fly to the header
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 

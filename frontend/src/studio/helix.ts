@@ -6,11 +6,11 @@ import { outlineSegments } from '../components/Pyramid'
 const SPACING = 20.8 // px between columns
 const WAVE = 14 // columns in one full twist
 const TWIST_MS = 2400
-const SLIDE_MS = 1100
-const GATHER_AT = 1300
-const GATHER_MS = 550
-const STAGGER_MS = 350 // the middle gathers first, the edges last
-const FADE_MS = 300
+const SLIDE_MS = 700
+const GATHER_AT = 800
+const GATHER_MS = 450
+const STAGGER_MS = 250 // the middle gathers first, the edges last
+const FADE_MS = 250
 export const FORM_MS = GATHER_AT + STAGGER_MS + GATHER_MS // the pyramid is whole
 
 const clamp = (v: number, low: number, high: number) => Math.min(Math.max(v, low), high)
