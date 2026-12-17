@@ -7,7 +7,7 @@ and the tiles with their layout. A spec is plain data; nothing in it is code.
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 SPEC_VERSION = 1
 ColumnType = Literal["numeric", "categorical", "datetime", "boolean"]
@@ -35,7 +35,18 @@ CHART_KINDS = (
     "matrix",
     "heatmap",
     "scatter",
+    # Studio v2, Week 12: the advanced charts
+    "waterfall",
+    "funnel",
+    "treemap",
+    "small_multiples",
+    "gauge",
+    "box_plot",
+    "bullet",
+    "sankey",
 )
+# Charts Power BI has no visual for: the Power BI export leaves them out and says so (spec.Tile.studio_only).
+STUDIO_ONLY_KINDS = ("box_plot", "bullet", "sankey")
 # Tiles a click can select on: the value clicked on the category axis (or the slice) filters the others.
 SELECTABLE_KINDS = (
     "bar",
@@ -140,6 +151,14 @@ class FormatRule(_Part):
     high: Colour | None = None  # scale: the colour of the highest value
 
 
+class Period(_Part):
+    """A waterfall's period: whole days, both ends counting. The label is shown on the chart."""
+
+    label: str = ""
+    start: str
+    end: str
+
+
 class Tile(_Part):
     id: str
     kind: Literal[
@@ -158,6 +177,14 @@ class Tile(_Part):
         "matrix",
         "heatmap",
         "scatter",
+        "waterfall",
+        "funnel",
+        "treemap",
+        "small_multiples",
+        "gauge",
+        "box_plot",
+        "bullet",
+        "sankey",
     ]
     measure: str | None = None  # kpi, bar, line and the one-measure charts
     measures: list[str] = []  # table: one column each; combo: bars then line; scatter: x then y
@@ -167,6 +194,18 @@ class Tile(_Part):
     series: str | None = None  # a dimension id: the stacks, or the columns of a matrix or heatmap
     field: str | None = None  # histogram: the number column that is binned
     rules: list[FormatRule] = []  # table and matrix: conditional formatting
+    periods: list[Period] = []  # waterfall: the two periods compared
+    stages: list[str] = []  # funnel: the values of the dimension that are the stages, in order
+    target: float | None = (
+        None  # gauge, bullet: a fixed target (else the second measure is the target)
+    )
+    studio_only: bool = False  # set for box plot, bullet and Sankey: not in the Power BI export
+
+    @model_validator(mode="after")
+    def _flag_studio_only(self):
+        if self.kind in STUDIO_ONLY_KINDS:
+            self.studio_only = True
+        return self
 
     @property
     def measure_ids(self) -> list[str]:

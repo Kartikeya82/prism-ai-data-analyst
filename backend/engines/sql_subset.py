@@ -4,7 +4,7 @@ unsupported feature is. DuckDB parses the query (json_serialize_sql); nothing he
 
 Allowed: one SELECT on the table `data` (joins of `data` with itself), WHERE, GROUP BY, HAVING,
 ORDER BY, LIMIT, DISTINCT, CASE, CAST, comparisons, AND/OR/NOT, IS NULL, BETWEEN, IN, LIKE, + - * / %
-and || , and the functions below (year, quarter and month were added for Studio; see tests/studio/test_studio_spark.py). An ascending ORDER BY needs NULLS FIRST or NULLS LAST when its
+and || , and the functions below (year, quarter and month were added for Studio, and quantile_cont, written percentile_cont(p) WITHIN GROUP (ORDER BY x), for the Studio box plot: both engines interpolate linearly between the two nearest values; see tests/studio/test_studio_spark.py). An ascending ORDER BY needs NULLS FIRST or NULLS LAST when its
 column holds nulls: the engines default differently (descending order agrees).
 """
 
@@ -15,6 +15,7 @@ import duckdb
 FUNCTIONS = {
     "count", "count_star", "sum", "avg", "min", "max", "abs", "round", "lower", "upper", "coalesce",
     "length", "md5", "row_number", "rank", "dense_rank", "lag", "lead", "year", "quarter", "month",
+    "quantile_cont",
     "+", "-", "*", "/", "%", "||", "~~", "!~~",
 }  # fmt: skip
 CLASSES = {

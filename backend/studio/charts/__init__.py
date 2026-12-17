@@ -9,22 +9,33 @@ semantics.tile_sql, runner.finish_tile, planner.plan and spec.problems each call
 
 from backend.studio.charts import (
     area,
+    box_plot,
+    bullet,
     checks,
     combo,
     common,
     formatting,
+    funnel,
+    gauge,
     histogram,
     matrix,
     pie,
+    sankey,
     scatter,
+    small_multiples,
     stacked,
+    treemap,
+    waterfall,
 )
 from backend.studio.spec import CHART_KINDS, Spec, Tile
 from backend.studio.state import Condition, DashboardState
 
 _MODULES = {
     kind: module
-    for module in (stacked, area, combo, pie, histogram, matrix, scatter)
+    for module in (
+        stacked, area, combo, pie, histogram, matrix, scatter,
+        waterfall, funnel, treemap, small_multiples, gauge, box_plot, bullet, sankey,
+    )  # fmt: skip
     for kind in module.KINDS
 }
 assert set(_MODULES) == set(CHART_KINDS)
@@ -51,6 +62,7 @@ def plain_problems(tile: Tile) -> list[str]:
         found.append(f"Tile '{tile.id}' is not split into series, so it cannot have one.")
     if tile.field is not None:
         found.append(f"Tile '{tile.id}' bins a number column, which only a histogram does.")
+    found += common.only_here(tile, field=True)
     return found + formatting.problems(tile, {})
 
 
@@ -62,7 +74,13 @@ def shape(
     spec: Spec, tile: Tile, output: dict, state: DashboardState, ask, conditions: list[Condition]
 ) -> dict:
     """The fields a finished chart tile carries. `ask` runs one more query (the histogram's bins)."""
-    return _MODULES[tile.kind].shape(spec, tile, output, state, ask, conditions)
+    result = _MODULES[tile.kind].shape(spec, tile, output, state, ask, conditions)
+    if tile.studio_only:  # said on the tile, so nobody looks for it in the Power BI export
+        result["notes"] = [
+            *result.get("notes", []),
+            "This chart is only in Studio: the Power BI export leaves it out.",
+        ]
+    return result
 
 
 def extra_queries(
@@ -75,6 +93,74 @@ def extra_queries(
         if hasattr(module, "extra_queries")
         else []
     )
+
+
+def _waterfall(spec, tile, dims, text) -> str:
+    a, b = (waterfall.period_label(p) for p in tile.periods)
+    return (
+        f"{text(spec, tile.measure)} over {a}, then for each {dims[tile.dimension].field} its change "
+        f"between {a} and {b}, ending at the total over {b}"
+    )
+
+
+def _funnel(spec, tile, dims, text) -> str:
+    return (
+        f"{text(spec, tile.measure)} for each of the stages {', '.join(tile.stages)} "
+        f"({dims[tile.dimension].field}), in the order given; shares are of the first stage and of the one before"
+    )
+
+
+def _treemap(spec, tile, dims, text) -> str:
+    return (
+        f"{text(spec, tile.measure)} for each {dims[tile.dimension].field}; the groups beyond the largest "
+        f"{treemap.MAX_NAMED} are added up as '{treemap.OTHER}'"
+    )
+
+
+def _gauge(spec, tile, dims, text) -> str:
+    goal = f"{tile.target:g}" if tile.target is not None else text(spec, tile.measures[1])
+    return f"{text(spec, tile.measure_ids[0])} over every row, against the target {goal}"
+
+
+def _bullet(spec, tile, dims, text) -> str:
+    goal = f"{tile.target:g}" if tile.target is not None else text(spec, tile.measures[1])
+    return (
+        f"{text(spec, tile.measure_ids[0])} for each {dims[tile.dimension].field}, "
+        f"against the target {goal}"
+    )
+
+
+def _box_plot(spec, tile, dims, text) -> str:
+    return (
+        f"The spread of {tile.field} for each {dims[tile.dimension].field}: lowest, quartiles (linear "
+        "interpolation), median, highest and average; whiskers reach the lowest and highest value"
+    )
+
+
+def _panels(spec, tile, dims, text) -> str:
+    return (
+        f"{text(spec, tile.measure)} for each {dims[tile.dimension].field}, one panel for each "
+        f"{dims[tile.series].field}, on shared axes"
+    )
+
+
+def _sankey(spec, tile, dims, text) -> str:
+    return (
+        f"{text(spec, tile.measure)} flowing from each {dims[tile.dimension].field} to each "
+        f"{dims[tile.series].field}"
+    )
+
+
+WORDED = {
+    "waterfall": _waterfall,
+    "funnel": _funnel,
+    "treemap": _treemap,
+    "gauge": _gauge,
+    "bullet": _bullet,
+    "box_plot": _box_plot,
+    "small_multiples": _panels,
+    "sankey": _sankey,
+}
 
 
 def method(spec: Spec, tile: Tile, state: DashboardState, shown: dict, base: str) -> str:
@@ -94,6 +180,8 @@ def method(spec: Spec, tile: Tile, state: DashboardState, shown: dict, base: str
                 "rounded up to a width of 1, 2, 2.5, 5 or 10 times a power of ten)"
             )
         return text + end
+    if tile.kind in WORDED:
+        return WORDED[tile.kind](spec, tile, dims, _measure_text) + end
     if tile.kind == "scatter":
         x, y = (_measure_text(spec, i) for i in tile.measures)
         text = f"{x} across and {y} up, one point for each {dims[tile.dimension].field}"
@@ -107,6 +195,9 @@ def method(spec: Spec, tile: Tile, state: DashboardState, shown: dict, base: str
             f"and each {dims[tile.series].field}" + end
         )
     return base
+
+
+SERIES_LIMITS = {"small_multiples": small_multiples.MAX_PANELS, "sankey": sankey.MAX_NODES}
 
 
 def profile_problems(spec: Spec, profile: dict) -> list[str]:
@@ -126,13 +217,21 @@ def profile_problems(spec: Spec, profile: dict) -> list[str]:
                     f"a pie or donut shows at most {pie.MAX_SLICES}. Keep the top {pie.MAX_SLICES} "
                     "of the column, or use a bar chart."
                 )
+        if tile.kind == "waterfall" and dimension and not dimension.grain:
+            n = distinct.get(dimension.field)
+            if n and n > waterfall.MAX_STEPS:
+                found.append(
+                    f"Tile '{tile.title or tile.id}' would have {n} steps; a waterfall shows at most "
+                    f"{waterfall.MAX_STEPS}. Break it down by a column with fewer values."
+                )
         series = dims.get(tile.series)
         if series and not series.grain and tile.kind != "matrix" and tile.kind != "heatmap":
             n = distinct.get(series.field)
-            if n and n > common.MAX_SERIES:
+            limit = SERIES_LIMITS.get(tile.kind, common.MAX_SERIES)
+            if n and n > limit:
                 found.append(
                     f"Tile '{tile.title or tile.id}' would have {n} series; it shows at most "
-                    f"{common.MAX_SERIES}. Split by a column with fewer values."
+                    f"{limit}. Split by a column with fewer values."
                 )
     return found
 
