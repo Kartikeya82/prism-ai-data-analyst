@@ -8,6 +8,7 @@ import copy
 import pytest
 
 from backend.studio import store
+from backend.studio.spec import SPEC_VERSION
 from tests.studio.helpers import BASE, run
 from tests.studio.test_studio_pages import (  # noqa: F401 (the fixture is used by name)
     close,
@@ -16,7 +17,7 @@ from tests.studio.test_studio_pages import (  # noqa: F401 (the fixture is used 
     value,
 )
 
-# --- undo across the version 1 to 2 migration --------------------------------------------------------
+# --- undo across the migration of a version 1 spec --------------------------------------------------------
 
 
 def test_undo_reaches_past_the_migration_of_an_old_dashboard(studio):
@@ -36,14 +37,17 @@ def test_undo_reaches_past_the_migration_of_an_old_dashboard(studio):
     store.save(dashboard_id, second)
     base = f"{BASE}/dashboards/{dashboard_id}"
     opened = client.get(base).json()
-    assert opened["spec"]["tiles"][0]["title"] == "Second" and opened["spec"]["spec_version"] == 2
+    assert (
+        opened["spec"]["tiles"][0]["title"] == "Second"
+        and opened["spec"]["spec_version"] == SPEC_VERSION
+    )
     titles = []
     for _ in range(3):
         got = client.post(f"{base}/undo")
         if got.status_code != 200:
             break
         titles.append(got.json()["spec"]["tiles"][0]["title"])
-        assert got.json()["spec"]["spec_version"] == 2
+        assert got.json()["spec"]["spec_version"] == SPEC_VERSION
     assert "First" in titles, titles
     redone = client.post(f"{base}/redo")
     assert redone.status_code == 200, redone.text
