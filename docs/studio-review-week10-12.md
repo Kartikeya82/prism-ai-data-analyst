@@ -92,6 +92,17 @@ small multiples export (lines by month per region in four panels, and bars per r
 conditional-format names (`values.backColor`, `values.dataBars`, `columnFormatting`, `selector.metadata`) are
 right, but the colours only drew once the selector named each cell (bug N).
 
+## Tests run (17 Dec 2026, at the review's last code commit)
+
+| Run | Result |
+|---|---|
+| `tests/studio` without the four Spark files | 576 passed, 2 skipped (data-specific skips), 0 failed |
+| The four Spark files (`test_studio_spark`, `_calculations_spark`, `_charts_spark`, `_advanced_spark`) | 50 passed |
+| Power BI Desktop harness, all nine dashboards | 395 comparisons: 0 mismatches, 13 known differences |
+| Frontend (`tsc -p tsconfig.app.json`, `eslint src`, `vitest run`), earlier in the review; no frontend file changed since | exit 0, exit 0, 99 tests in 6 files passed |
+
+The whole-repository suite was not run (by the brief).
+
 ## What could not be verified
 
 - Nobody clicked through the new tiles in Desktop or in the Studio UI; Desktop's drawing was checked from
