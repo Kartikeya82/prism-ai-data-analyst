@@ -8,7 +8,7 @@ import { Logo } from '../components/Logo'
 import FilterBar from './FilterBar'
 import StudioIntro from './StudioIntro'
 import GrainSwitch from './GrainSwitch'
-import { type Action, apply } from './interactions'
+import { type Action, apply, prune } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
 import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
@@ -134,6 +134,7 @@ export default function StudioPage() {
     try {
       const got: Dashboard = await request(`${BASE}/dashboards/${id}${path}`, { method, headers: { 'Content-Type': 'application/json', ...asWindow }, body: body === undefined ? undefined : JSON.stringify(body) })
       setDashboard(got)
+      setState((now) => prune(now, got.spec))
       setError('')
       return got
     } catch (e) {

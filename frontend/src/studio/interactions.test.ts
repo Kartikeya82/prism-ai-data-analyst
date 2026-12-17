@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import contract from '../../../tests/studio/interaction_contract.json'
 import { chips } from './ChipRow'
-import { type Action, apply, compact } from './interactions'
+import { type Action, apply, compact, prune } from './interactions'
 import { COLUMNS, moved, overlaps, relocate, resized, snap } from './layout'
 import { decodeState, encodeState } from './statelink'
 import type { Place, Spec, StudioState } from './types'
@@ -65,5 +65,17 @@ describe('the state in the address bar', () => {
   it('reads nothing sensible from garbage', () => {
     expect(decodeState('%%%')).toBeNull()
     expect(decodeState(btoa('[1,2]'))).toBeNull()
+  })
+})
+
+describe('prune', () => {
+  const spec = { filters: [{ id: 'when', field: 'order_date', kind: 'date' }], dimensions: [], layout: [], tiles: [{ id: 'bars', kind: 'bar' }, { id: 'grid', kind: 'table' }] } as unknown as Spec
+  it('drops a filter that no longer exists and a selection on a tile that is no longer a bar or a line', () => {
+    const state: StudioState = { filters: { status: ['cancelled'], when: { start: '2026-01-01' } }, selections: { bars: ['North'], grid: ['x'], gone: ['y'] } }
+    expect(prune(state, spec)).toEqual({ filters: { when: { start: '2026-01-01' } }, selections: { bars: ['North'] } })
+  })
+  it('returns the same state when nothing is stale', () => {
+    const state: StudioState = { filters: { when: {} }, selections: { bars: ['North'] } }
+    expect(prune(state, spec)).toBe(state)
   })
 })

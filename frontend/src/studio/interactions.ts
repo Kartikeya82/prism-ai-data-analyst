@@ -1,4 +1,4 @@
-import type { DateRange, FilterValue, StudioState } from './types'
+import type { DateRange, FilterValue, Spec, StudioState } from './types'
 
 // The interaction rules. They are the same rules as backend/studio/state.py; both sides read
 // tests/studio/interaction_contract.json, so they cannot drift apart without a test failing.
@@ -59,4 +59,14 @@ export function compact(state: StudioState): Record<string, unknown> {
   if (Object.keys(state.selections).length) out.selections = state.selections
   if (state.grain) out.grain = state.grain
   return out
+}
+
+// After the dashboard changes (an edit, an undo), the view may name a filter or a tile that is no longer there,
+// or a selection on a tile that is no longer a bar or a line. The backend refuses such a state, so it is dropped.
+export function prune(state: StudioState, spec: Spec): StudioState {
+  const filters = Object.fromEntries(Object.entries(state.filters).filter(([id]) => spec.filters.some((f) => f.id === id)))
+  const clickable = new Set(spec.tiles.filter((t) => t.kind === 'bar' || t.kind === 'line').map((t) => t.id))
+  const selections = Object.fromEntries(Object.entries(state.selections).filter(([id]) => clickable.has(id)))
+  const same = Object.keys(filters).length === Object.keys(state.filters).length && Object.keys(selections).length === Object.keys(state.selections).length
+  return same ? state : { ...state, filters, selections }
 }
