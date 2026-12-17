@@ -25,6 +25,7 @@ from backend.studio.spec import (
     Spec,
     Tile,
     used_lookup_fields,
+    used_tables,
 )
 from backend.studio.state import DashboardState
 
@@ -131,6 +132,13 @@ def check(spec: Spec) -> None:
                     f"'{title}' keeps the first {dimension.top} groups in label order; the export "
                     "can keep the top or bottom groups by value only."
                 )
+    for table in used_tables(spec):
+        if table.alias.casefold() in (TABLE.casefold(), DATE_TABLE.casefold()):
+            reasons.append(
+                f"The linked table '{table.alias}' has the name of a table the export makes "
+                f"('{DATE_TABLE}' or '{TABLE}'), and Power BI does not tell table names apart by capitals. "
+                "Rename the dataset it comes from."
+            )
     for f in pages.all_filters(spec):
         if f.kind == "date" and f.field != spec.main_date:
             reasons.append(
