@@ -17,7 +17,7 @@ import pyarrow.parquet as pq
 from jsonschema import validators
 from referencing import Registry, Resource
 
-from backend.studio.powerbi import dax_map, pbir, tmdl
+from backend.studio.powerbi import dax_map, pbir, pbir_charts, tmdl
 from backend.studio.spec import Spec
 
 SCHEMAS = Path(__file__).parent / "schemas"
@@ -124,6 +124,9 @@ def case_collisions(spec: Spec, frame: pd.DataFrame) -> list[str]:
 def preflight(spec: Spec, record: dict) -> float:
     """Raise ExportRefused if the dashboard cannot be exported; else the size of the file's rows in MB
     (before they are written as Parquet). Writes nothing."""
+    spec = pbir_charts.without_studio_only(
+        spec
+    )  # Power BI has no visual for these: skipped, not blocked
     try:
         dax_map.check(spec)
     except dax_map.Unmapped as why:
@@ -178,7 +181,12 @@ def rows(spec: Spec, record: dict) -> tuple[bytes, frozenset]:
     return buffer.getvalue(), frozenset(whole)
 
 
-def _readme(title: str, spec: Spec) -> str:
+def _readme(title: str, spec: Spec, left_out: list[str] = ()) -> str:
+    skipped = (
+        "\nLeft out of this report\n" + "".join(f"- {line}\n" for line in left_out)
+        if left_out
+        else ""
+    )
     return f"""{title}: a Power BI project made by Prism Studio
 
 Open it
@@ -207,13 +215,19 @@ Known limits
   differ only by capitals, so groups and counts agree with Prism.
 - Cards abbreviate large numbers (1.31M); the measure holds the exact value.
 - Prism's checks (Verified, Query checked) do not travel: the numbers are Power BI's own.
-
+- A waterfall shows the change of each group between its two periods; Power BI adds its own total bar
+  (the net change) and not Studio's start and end bars. A funnel is sorted by value, so stages that do not
+  narrow are in another order than in Studio. A treemap shows every group, with no 'Other'. A gauge's
+  dial range is Power BI's own.
+{skipped}
 Written against Power BI Desktop {PINNED_DESKTOP} and the schemas in backend/studio/powerbi/schemas.
 """
 
 
 def build(spec: Spec, record: dict, title: str) -> bytes:
     """The zip file. Raises ExportRefused (cannot be exported) with the reasons."""
+    left_out = pbir_charts.skipped(spec)
+    spec = pbir_charts.without_studio_only(spec)
     preflight(spec, record)
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_")[:40] or "dashboard"
     files: dict[str, str] = {
@@ -251,7 +265,7 @@ def build(spec: Spec, record: dict, title: str) -> bytes:
             ["The Power BI files did not pass the schema check, so nothing was exported."]
             + problems[:5]
         )
-    files["README.txt"] = _readme(safe, spec)
+    files["README.txt"] = _readme(safe, spec, left_out)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path, text in files.items():

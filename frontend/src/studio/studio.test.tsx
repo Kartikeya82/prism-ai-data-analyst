@@ -5,6 +5,7 @@ import { EngineNotice } from './Notices'
 import { PowerBiPart, Summary } from './ExportDialog'
 import { openStudio } from './openStudio'
 import Canvas, { placements } from './Canvas'
+import { squarify } from './advancedFigures'
 import { areaFigure, comboFigure, figureFor, heatmapFigure, histogramFigure, pieFigure, scatterFigure, stackedAreaFigure, stackedFigure } from './chartFigures'
 import { cellStyle } from './cellStyle'
 import { barFigure, lineFigure } from './figures'
@@ -150,6 +151,114 @@ describe('the Week 11 charts', () => {
   })
   it('notes under a chart are shown with it', () => {
     expect(renderToStaticMarkup(<ChartTile title="x" result={scatter} />)).toContain('a sample of 1,000 points')
+  })
+})
+
+describe('the Week 12 charts', () => {
+  const waterfall: TileResult = {
+    ...done, tile_id: 'w', kind: 'waterfall', title: 'Revenue change by status, 2025 to 2026',
+    steps: [
+      { label: '2025', value: 100, display: '100', kind: 'start' },
+      { label: 'cancelled', value: -30, display: '-30', kind: 'step' },
+      { label: 'completed', value: 50, display: '+50', kind: 'step' },
+      { label: '2026', value: 120, display: '120', kind: 'end' },
+    ],
+  }
+  const funnel: TileResult = {
+    ...done, tile_id: 'f', kind: 'funnel', title: 'Orders by status',
+    stages: [
+      { label: 'placed', value: 100, display: '100', of_first: 1, of_first_display: '100.0%', of_previous: null, of_previous_display: '' },
+      { label: 'paid', value: 60, display: '60', of_first: 0.6, of_first_display: '60.0%', of_previous: 0.6, of_previous_display: '60.0%' },
+    ],
+  }
+  const tree: TileResult = {
+    ...done, tile_id: 't', kind: 'treemap', title: 'Revenue by product', notes: ['The 2 smallest groups are grouped as \'Other\'; its value is the sum of theirs.'],
+    tree: [
+      { label: 'P1', value: 50, display: '50', share: 0.5, share_display: '50.0%' },
+      { label: 'P2', value: 30, display: '30', share: 0.3, share_display: '30.0%' },
+      { label: 'Other', value: 20, display: '20', share: 0.2, share_display: '20.0%', groups: 2 },
+    ],
+  }
+  const multiples: TileResult = {
+    ...done, tile_id: 'm', kind: 'small_multiples', title: 'Revenue by month, one chart per status', panel_kind: 'line',
+    categories: ['2026-01', '2026-02'],
+    series: [
+      { label: 'cancelled', values: [3, 5], display: ['3', '5'] },
+      { label: 'completed', values: [10, 14], display: ['10', '14'] },
+      { label: 'pending', values: [0, 2], display: ['0', '2'] },
+    ],
+  }
+  const gauge: TileResult = {
+    ...done, tile_id: 'g', kind: 'gauge', title: 'Revenue against target', value: 60, display: '60', target: 100, target_display: '100', target_name: 'fixed target', reach: 0.6, reach_display: '60.0%', axis: [0, 125],
+  }
+  const box: TileResult = {
+    ...done, tile_id: 'x', kind: 'box_plot', title: 'amount by status', field: 'amount',
+    boxes: [{ label: 'completed', n: 8, min: 1, q1: 2, median: 3, q3: 4, max: 9, mean: 3.5, display: { min: '1', q1: '2', median: '3', q3: '4', max: '9', mean: '3.5' } }],
+  }
+  const bullet: TileResult = {
+    ...done, tile_id: 'u', kind: 'bullet', title: 'Revenue against target by region', rows: [['North', 60], ['South', 120]], display: [['North', '60'], ['South', '120']],
+    targets: [100, 100], target_display: ['100', '100'], reach: [0.6, 1.2], reach_display: ['60.0%', '120.0%'], actual_name: 'total', target_name: 'fixed target',
+  }
+  const sankey: TileResult = {
+    ...done, tile_id: 's', kind: 'sankey', title: 'Revenue from region to status', measure: 'total',
+    categories: ['North', 'South'], totals: [40, 60], rows: [['North', 40], ['South', 60]], display: ['40', '60'],
+    series: [
+      { label: 'cancelled', values: [10, 0], display: ['10', '0'] },
+      { label: 'completed', values: [30, 60], display: ['30', '60'] },
+    ],
+  }
+  const all = [waterfall, funnel, tree, multiples, gauge, box, bullet, sankey]
+
+  it('every one has a figure', () => {
+    for (const t of all) expect(figureFor(t), t.kind).not.toBeNull()
+  })
+  it('one with n/a and no numbers has none, and says why', () => {
+    const na: TileResult = { ...done, tile_id: 'n', kind: 'treemap', title: 'Revenue by product', value: null, display: 'n/a', note: 'This would have 5,187 groups.' }
+    expect(figureFor(na)).toBeNull()
+    expect(renderToStaticMarkup(<ChartTile title="Revenue by product" result={na} />)).toContain('5,187 groups')
+  })
+  it('waterfall', () => expect(figureFor(waterfall)).toMatchSnapshot())
+  it('waterfall steps float from the running level to the next and end on the end total', () => {
+    const bars = figureFor(waterfall)!.figure.data[0] as { base: number[]; y: number[] }
+    expect(bars.base).toEqual([0, 70, 70, 0]) // 100, down to 70, back up to 120, the end total
+    expect(bars.y).toEqual([100, 30, 50, 120])
+    expect(bars.base[2] + bars.y[2]).toBe(120)
+  })
+  it('funnel', () => expect(figureFor(funnel)).toMatchSnapshot())
+  it('treemap', () => expect(figureFor(tree)).toMatchSnapshot())
+  it('treemap rectangles fill the box in proportion to their values', () => {
+    const rects = squarify([50, 30, 20], { x: 0, y: 0, w: 100, h: 100 })
+    expect(rects.map((r) => Math.round(r.w * r.h))).toEqual([5000, 3000, 2000])
+    for (const r of rects) expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= 100.0001 && r.y + r.h <= 100.0001).toBe(true)
+    expect(squarify([5, 0], { x: 0, y: 0, w: 10, h: 10 })[1].w).toBe(0) // a part of zero has no area
+  })
+  it('small multiples', () => expect(figureFor(multiples)).toMatchSnapshot())
+  it('small multiples share one vertical scale and have one panel each', () => {
+    const { data, layout } = figureFor(multiples)!.figure
+    expect(data).toHaveLength(3)
+    const ranges = ['yaxis', 'yaxis2', 'yaxis3'].map((k) => (layout[k] as { range: number[] }).range)
+    expect(new Set(ranges.map((r) => r.join())).size).toBe(1)
+    expect(ranges[0][1]).toBeGreaterThanOrEqual(14)
+  })
+  it('gauge', () => expect(figureFor(gauge)).toMatchSnapshot())
+  it('gauge ring slices add up to the half ring', () => {
+    const ring = figureFor(gauge)!.figure.data[0] as { values: number[] }
+    expect(ring.values.slice(0, -1).reduce((a, b) => a + b, 0)).toBeCloseTo(1)
+    expect(ring.values.at(-1)).toBe(1) // the transparent lower half
+    const over = figureFor({ ...gauge, value: 110, axis: [0, 137.5] })!.figure.data[0] as { values: number[] }
+    expect(over.values.slice(0, -1).reduce((a, b) => a + b, 0)).toBeCloseTo(1)
+  })
+  it('box plot', () => expect(figureFor(box)).toMatchSnapshot())
+  it('bullet', () => expect(figureFor(bullet)).toMatchSnapshot())
+  it('sankey', () => expect(figureFor(sankey)).toMatchSnapshot())
+  it('sankey ribbons are as thick as their flows and leave no gaps in a node', () => {
+    const { layout } = figureFor(sankey)!.figure
+    const shapes = layout.shapes as { type: string; path?: string }[]
+    expect(shapes.filter((s) => s.type === 'rect')).toHaveLength(4)
+    expect(shapes.filter((s) => s.type === 'path')).toHaveLength(3) // the flow of 0 has no ribbon
+  })
+  it('notes under a chart are shown with it', () => {
+    expect(renderToStaticMarkup(<ChartTile title="Revenue by product" result={tree} />)).toContain('grouped as')
   })
 })
 

@@ -45,6 +45,13 @@ def data_table(spec: Spec, integral: frozenset = frozenset()) -> str:
             f"\t\tlineageTag: {tag('measure', measure.id)}",
             "",
         ]
+    for label, expression, format_string, tile_id in dax_map.tile_measures(spec):
+        lines += [
+            f"\tmeasure {name(label)} = {expression}",
+            f"\t\tformatString: {format_string}",
+            f"\t\tlineageTag: {tag('measure', tile_id, label)}",
+            "",
+        ]
     for c in spec.dataset.columns:
         lines += [
             f"\tcolumn {name(c.name)}",

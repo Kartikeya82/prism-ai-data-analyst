@@ -5,7 +5,15 @@ the order a bar would be).
 
 from backend.studio import semantics
 from backend.studio.formats import format_value
-from backend.studio.spec import ADDITIVE, BASE_OPS, Dimension, Measure, Spec, Tile
+from backend.studio.spec import (
+    ADDITIVE,
+    BASE_OPS,
+    STUDIO_ONLY_KINDS,
+    Dimension,
+    Measure,
+    Spec,
+    Tile,
+)
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
 PLAIN_OPS = (
@@ -83,11 +91,28 @@ def dimension_problems(tile: Tile, dimensions: dict, *, series: bool = False) ->
     return found
 
 
-def only_here(tile: Tile, *, field: bool = False) -> list[str]:
+def only_here(
+    tile: Tile,
+    *,
+    field: bool = False,
+    periods: bool = False,
+    stages: bool = False,
+    target: bool = False,
+) -> list[str]:
     """Settings that belong to one other kind of tile."""
     found = []
     if tile.field is not None and not field:
         found.append(f"Tile '{tile.id}' bins a number column, which only a histogram does.")
+    if tile.periods and not periods:
+        found.append(f"Tile '{tile.id}' has periods, which only a waterfall has.")
+    if tile.stages and not stages:
+        found.append(f"Tile '{tile.id}' has stages, which only a funnel has.")
+    if tile.target is not None and not target:
+        found.append(f"Tile '{tile.id}' has a target, which only a gauge or a bullet has.")
+    if tile.studio_only and tile.kind not in STUDIO_ONLY_KINDS:
+        found.append(
+            f"Tile '{tile.id}' is marked Studio-only; only a box plot, a bullet or a Sankey is."
+        )
     return found
 
 
@@ -200,6 +225,7 @@ def grid(
     measure: Measure,
     what: str,
     limit: int = MAX_SERIES,
+    unit: str = "series",
 ) -> tuple[list[str], list[str], dict, bool]:
     """Read a two-way result: the groups in the dimension's order, the series in label order, the value
     of each (group, series), and whether groups were left out by the top N.
@@ -214,7 +240,7 @@ def grid(
     series = sorted({row[1] for row in output["rows"]})
     if len(series) > limit:
         raise semantics.NotAvailable(
-            f"{what} would have {len(series)} series; it shows at most {limit}. "
+            f"{what} would have {len(series)} {unit}; it shows at most {limit}. "
             "Filter the data, or split by a column with fewer values."
         )
     totals = {l: sum(cells.get((l, g)) or 0 for g in series) for l in labels}

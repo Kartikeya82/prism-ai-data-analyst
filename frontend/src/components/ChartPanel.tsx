@@ -19,11 +19,22 @@ function useTheme() {
   return theme
 }
 
+// A figure can name a theme colour as `var(--name)`; Plotly cannot read those, so they are replaced here.
+function themed<T>(value: T, colour: (name: string) => string): T {
+  if (typeof value === 'string') {
+    const named = /^var\(--([\w-]+)\)$/.exec(value)
+    return (named ? colour(named[1]) : value) as T
+  }
+  if (Array.isArray(value)) return value.map((item) => themed(item, colour)) as T
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, themed(item, colour)])) as T
+  return value
+}
+
 function styled({ kind, figure }: Chart) {
   const css = getComputedStyle(document.documentElement)
   const colour = (name: string) => css.getPropertyValue(`--${name}`).trim()
   const axis = { gridcolor: colour('line'), griddash: 'dash', zerolinecolor: colour('line'), linecolor: colour('line'), automargin: true }
-  const data = structuredClone(figure.data)
+  const data = themed(structuredClone(figure.data), colour)
   if (kind === 'heatmap' || kind === 'contingency' || kind === 'confusion') Object.assign(data[0], { colorscale: [[0, colour('muted')], [0.5, colour('card')], [1, colour('accent')]] })
   if (kind === 'forecast') Object.assign(data[0], { fillcolor: colour('line'), hoverinfo: 'skip' })
   // The palette is one hue, so clusters differ by shape and by alternating light and dark.
@@ -44,9 +55,12 @@ function styled({ kind, figure }: Chart) {
   }
   // A gap-coloured outline keeps neighbouring bars apart.
   for (const trace of data) if (trace.type === 'bar') trace.marker = { ...(trace.marker as object), line: { color: colour('card'), width: 2 } }
-  const own = structuredClone(figure.layout) as { xaxis?: object; yaxis?: object }
+  const own = themed(structuredClone(figure.layout), colour) as { xaxis?: object; yaxis?: object; [axis: string]: unknown }
+  // Small multiples have an axis pair per panel; they are styled like the first.
+  const more = Object.fromEntries(Object.keys(own).filter((key) => /^[xy]axis\d+$/.test(key)).map((key) => [key, { ...axis, ...(own[key] as object) }]))
   const layout = {
     ...own,
+    ...more,
     title: undefined, // shown as the card's heading
     xaxis: { ...axis, ...own.xaxis },
     yaxis: { ...axis, ...own.yaxis },

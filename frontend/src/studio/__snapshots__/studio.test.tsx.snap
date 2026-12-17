@@ -585,6 +585,843 @@ exports[`the Week 11 charts > stacked bar 1`] = `
 
 exports[`the Week 11 charts > table cells take their rules' styles 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">By product</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><div class="max-h-full overflow-auto"><table class="w-full text-left text-sm tabular-nums"><thead><tr><th class="sticky top-0 bg-[var(--card)] py-1 font-medium ">product</th><th class="sticky top-0 bg-[var(--card)] py-1 font-medium text-right">total</th></tr></thead><tbody><tr class="border-t border-[var(--line)]"><td class="py-1 ">P1</td><td class="py-1 text-right" style="background:#c8e6c9;color:#14261d">5</td></tr></tbody></table></div><p class="mt-1 text-xs text-[var(--muted)]">Showing the first 500 of 5,187 rows, in the order of the dimension&#x27;s sort rule.</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p><details class="relative mt-1 text-xs"><summary class="cursor-pointer text-[var(--muted)]">How this is calculated</summary><dl class="card absolute top-full left-0 z-[2000] mt-1 grid max-h-80 w-full min-w-64 gap-1 overflow-auto p-3 shadow-lg"><div><dt class="font-medium">Query checked</dt><dd>The numbers passed the checks that apply, but were not recounted a second way.</dd></div><div><dt class="font-medium">Checks that ran</dt><dd>None apply to this tile.</dd></div></dl></details></section>"`;
 
+exports[`the Week 12 charts > box plot 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "boxmean": true,
+        "fillcolor": "var(--series-4)",
+        "hoverinfo": "text",
+        "hovertext": [
+          "completed (8 rows): lowest 1, quartiles 2 / 3 / 4, highest 9, mean 3.5",
+        ],
+        "line": {
+          "color": "var(--series-2)",
+        },
+        "lowerfence": [
+          1,
+        ],
+        "marker": {
+          "color": "var(--series-2)",
+        },
+        "mean": [
+          3.5,
+        ],
+        "median": [
+          3,
+        ],
+        "q1": [
+          2,
+        ],
+        "q3": [
+          4,
+        ],
+        "type": "box",
+        "upperfence": [
+          9,
+        ],
+        "x": [
+          "completed",
+        ],
+      },
+    ],
+    "layout": {
+      "showlegend": false,
+      "xaxis": {
+        "type": "category",
+      },
+      "yaxis": {
+        "title": {
+          "text": "amount",
+        },
+      },
+    },
+  },
+  "kind": "box_plot",
+  "title": "amount by status",
+}
+`;
+
+exports[`the Week 12 charts > bullet 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "skip",
+        "marker": {
+          "color": "var(--line)",
+        },
+        "orientation": "h",
+        "showlegend": false,
+        "type": "bar",
+        "width": 0.7,
+        "x": [
+          125,
+          150,
+        ],
+        "y": [
+          "North",
+          "South",
+        ],
+      },
+      {
+        "cliponaxis": false,
+        "hoverinfo": "text",
+        "hovertext": [
+          "North: 60; target 100; 60.0% reached",
+          "South: 120; target 100; 120.0% reached",
+        ],
+        "marker": {
+          "color": "var(--series-2)",
+        },
+        "orientation": "h",
+        "showlegend": false,
+        "text": [
+          "60",
+          "120",
+        ],
+        "textposition": "outside",
+        "type": "bar",
+        "width": 0.3,
+        "x": [
+          60,
+          120,
+        ],
+        "y": [
+          "North",
+          "South",
+        ],
+      },
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North: 60; target 100; 60.0% reached",
+          "South: 120; target 100; 120.0% reached",
+        ],
+        "marker": {
+          "line": {
+            "color": "var(--ink)",
+            "width": 3,
+          },
+          "size": 24,
+          "symbol": "line-ns",
+        },
+        "mode": "markers",
+        "showlegend": false,
+        "type": "scatter",
+        "x": [
+          100,
+          100,
+        ],
+        "y": [
+          "North",
+          "South",
+        ],
+      },
+    ],
+    "layout": {
+      "barmode": "overlay",
+      "xaxis": {
+        "zeroline": false,
+      },
+      "yaxis": {
+        "autorange": "reversed",
+        "type": "category",
+      },
+    },
+  },
+  "kind": "bullet",
+  "title": "Revenue against target by region",
+}
+`;
+
+exports[`the Week 12 charts > funnel 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "base": [
+          -50,
+          -30,
+        ],
+        "hoverinfo": "text",
+        "hovertext": [
+          "placed: 100; 100.0% of placed",
+          "paid: 60; 60.0% of placed; 60.0% of placed",
+        ],
+        "insidetextanchor": "middle",
+        "marker": {
+          "color": "var(--series-3)",
+        },
+        "orientation": "h",
+        "text": [
+          "100",
+          "60 (60.0% of first)",
+        ],
+        "textposition": "inside",
+        "type": "bar",
+        "x": [
+          100,
+          60,
+        ],
+        "y": [
+          "placed",
+          "paid",
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.15,
+      "showlegend": false,
+      "xaxis": {
+        "fixedrange": true,
+        "showgrid": false,
+        "visible": false,
+        "zeroline": false,
+      },
+      "yaxis": {
+        "autorange": "reversed",
+        "type": "category",
+      },
+    },
+  },
+  "kind": "funnel",
+  "title": "Orders by status",
+}
+`;
+
+exports[`the Week 12 charts > gauge 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "direction": "clockwise",
+        "hole": 0.62,
+        "hoverinfo": "skip",
+        "marker": {
+          "colors": [
+            "var(--series-2)",
+            "var(--line)",
+            "var(--ink)",
+            "var(--line)",
+            "rgba(0,0,0,0)",
+          ],
+          "line": {
+            "width": 0,
+          },
+        },
+        "rotation": -90,
+        "showlegend": false,
+        "sort": false,
+        "textinfo": "none",
+        "type": "pie",
+        "values": [
+          0.48,
+          0.31400000000000006,
+          0.012,
+          0.19399999999999995,
+          1,
+        ],
+      },
+    ],
+    "layout": {
+      "annotations": [
+        {
+          "font": {
+            "size": 22,
+          },
+          "showarrow": false,
+          "text": "60",
+          "x": 0.5,
+          "xanchor": "center",
+          "xref": "paper",
+          "y": 0.5,
+          "yanchor": "bottom",
+          "yref": "paper",
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "Target 100 (fixed target), 60.0% reached",
+          "x": 0.5,
+          "xanchor": "center",
+          "xref": "paper",
+          "y": 0.5,
+          "yanchor": "top",
+          "yref": "paper",
+        },
+      ],
+      "showlegend": false,
+    },
+  },
+  "kind": "gauge",
+  "title": "Revenue against target",
+}
+`;
+
+exports[`the Week 12 charts > sankey 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North to cancelled: 10",
+          "North to completed: 30",
+          "South to completed: 60",
+        ],
+        "marker": {
+          "opacity": 0,
+          "size": 18,
+        },
+        "mode": "markers",
+        "showlegend": false,
+        "type": "scatter",
+        "x": [
+          50,
+          50,
+          50,
+        ],
+        "y": [
+          4.9,
+          25.5,
+          70.6,
+        ],
+      },
+    ],
+    "layout": {
+      "annotations": [
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "North",
+          "x": -1,
+          "xanchor": "right",
+          "y": 19.6,
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "South",
+          "x": -1,
+          "xanchor": "right",
+          "y": 70.6,
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "cancelled",
+          "x": 101,
+          "xanchor": "left",
+          "y": 4.9,
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "completed",
+          "x": 101,
+          "xanchor": "left",
+          "y": 55.900000000000006,
+        },
+      ],
+      "shapes": [
+        {
+          "fillcolor": "var(--series-1)",
+          "line": {
+            "width": 0,
+          },
+          "type": "rect",
+          "x0": 0,
+          "x1": 3,
+          "y0": 0,
+          "y1": 39.2,
+        },
+        {
+          "fillcolor": "var(--series-1)",
+          "line": {
+            "width": 0,
+          },
+          "type": "rect",
+          "x0": 0,
+          "x1": 3,
+          "y0": 41.2,
+          "y1": 100,
+        },
+        {
+          "fillcolor": "var(--series-2)",
+          "line": {
+            "width": 0,
+          },
+          "type": "rect",
+          "x0": 97,
+          "x1": 100,
+          "y0": 0,
+          "y1": 9.8,
+        },
+        {
+          "fillcolor": "var(--series-2)",
+          "line": {
+            "width": 0,
+          },
+          "type": "rect",
+          "x0": 97,
+          "x1": 100,
+          "y0": 11.8,
+          "y1": 100,
+        },
+        {
+          "fillcolor": "var(--series-3)",
+          "line": {
+            "width": 0,
+          },
+          "opacity": 0.45,
+          "path": "M 3,0 C 50,0 50,0 97,0 L 97,9.8 C 50,9.8 50,9.8 3,9.8 Z",
+          "type": "path",
+        },
+        {
+          "fillcolor": "var(--series-3)",
+          "line": {
+            "width": 0,
+          },
+          "opacity": 0.45,
+          "path": "M 3,9.8 C 50,9.8 50,11.8 97,11.8 L 97,41.2 C 50,41.2 50,39.2 3,39.2 Z",
+          "type": "path",
+        },
+        {
+          "fillcolor": "var(--series-3)",
+          "line": {
+            "width": 0,
+          },
+          "opacity": 0.45,
+          "path": "M 3,41.2 C 50,41.2 50,41.2 97,41.2 L 97,100 C 50,100 50,100 3,100 Z",
+          "type": "path",
+        },
+      ],
+      "showlegend": false,
+      "xaxis": {
+        "fixedrange": true,
+        "range": [
+          -24,
+          124,
+        ],
+        "visible": false,
+      },
+      "yaxis": {
+        "fixedrange": true,
+        "range": [
+          102,
+          -2,
+        ],
+        "visible": false,
+      },
+    },
+  },
+  "kind": "sankey",
+  "title": "Revenue from region to status",
+}
+`;
+
+exports[`the Week 12 charts > small multiples 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "connectgaps": false,
+        "hoverinfo": "text",
+        "hovertext": [
+          "cancelled, 2026-01: 3",
+          "cancelled, 2026-02: 5",
+        ],
+        "mode": "lines",
+        "name": "cancelled",
+        "type": "scatter",
+        "x": [
+          "2026-01",
+          "2026-02",
+        ],
+        "xaxis": "x",
+        "y": [
+          3,
+          5,
+        ],
+        "yaxis": "y",
+      },
+      {
+        "connectgaps": false,
+        "hoverinfo": "text",
+        "hovertext": [
+          "completed, 2026-01: 10",
+          "completed, 2026-02: 14",
+        ],
+        "mode": "lines",
+        "name": "completed",
+        "type": "scatter",
+        "x": [
+          "2026-01",
+          "2026-02",
+        ],
+        "xaxis": "x2",
+        "y": [
+          10,
+          14,
+        ],
+        "yaxis": "y2",
+      },
+      {
+        "connectgaps": false,
+        "hoverinfo": "text",
+        "hovertext": [
+          "pending, 2026-01: 0",
+          "pending, 2026-02: 2",
+        ],
+        "mode": "lines",
+        "name": "pending",
+        "type": "scatter",
+        "x": [
+          "2026-01",
+          "2026-02",
+        ],
+        "xaxis": "x3",
+        "y": [
+          0,
+          2,
+        ],
+        "yaxis": "y3",
+      },
+    ],
+    "layout": {
+      "annotations": [
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "cancelled",
+          "x": 0.14333333333333334,
+          "xanchor": "center",
+          "xref": "paper",
+          "y": 1,
+          "yanchor": "top",
+          "yref": "paper",
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "completed",
+          "x": 0.5,
+          "xanchor": "center",
+          "xref": "paper",
+          "y": 1,
+          "yanchor": "top",
+          "yref": "paper",
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "pending",
+          "x": 0.8566666666666667,
+          "xanchor": "center",
+          "xref": "paper",
+          "y": 1,
+          "yanchor": "top",
+          "yref": "paper",
+        },
+      ],
+      "bargap": 0.25,
+      "showlegend": false,
+      "xaxis": {
+        "anchor": "y",
+        "domain": [
+          0,
+          0.2866666666666667,
+        ],
+        "nticks": 4,
+        "tickangle": 0,
+        "tickfont": {
+          "size": 9,
+        },
+        "type": "category",
+      },
+      "xaxis2": {
+        "anchor": "y2",
+        "domain": [
+          0.3566666666666667,
+          0.6433333333333333,
+        ],
+        "nticks": 4,
+        "tickangle": 0,
+        "tickfont": {
+          "size": 9,
+        },
+        "type": "category",
+      },
+      "xaxis3": {
+        "anchor": "y3",
+        "domain": [
+          0.7133333333333334,
+          1,
+        ],
+        "nticks": 4,
+        "tickangle": 0,
+        "tickfont": {
+          "size": 9,
+        },
+        "type": "category",
+      },
+      "yaxis": {
+        "anchor": "x",
+        "domain": [
+          0,
+          0.92,
+        ],
+        "range": [
+          0,
+          15.120000000000001,
+        ],
+        "showticklabels": true,
+        "tickfont": {
+          "size": 9,
+        },
+      },
+      "yaxis2": {
+        "anchor": "x2",
+        "domain": [
+          0,
+          0.92,
+        ],
+        "range": [
+          0,
+          15.120000000000001,
+        ],
+        "showticklabels": false,
+        "tickfont": {
+          "size": 9,
+        },
+      },
+      "yaxis3": {
+        "anchor": "x3",
+        "domain": [
+          0,
+          0.92,
+        ],
+        "range": [
+          0,
+          15.120000000000001,
+        ],
+        "showticklabels": false,
+        "tickfont": {
+          "size": 9,
+        },
+      },
+    },
+  },
+  "kind": "small_multiples",
+  "title": "Revenue by month, one chart per status",
+}
+`;
+
+exports[`the Week 12 charts > treemap 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "P1: 50 (50.0%)",
+          "P2: 30 (30.0%)",
+          "Other: 20 (20.0%), 2 groups",
+        ],
+        "marker": {
+          "opacity": 0,
+          "size": 28,
+        },
+        "mode": "markers",
+        "showlegend": false,
+        "type": "scatter",
+        "x": [
+          25,
+          75,
+          75,
+        ],
+        "y": [
+          50,
+          30,
+          80,
+        ],
+      },
+    ],
+    "layout": {
+      "annotations": [
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "P1<br>50 (50.0%)",
+          "x": 25,
+          "y": 50,
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "P2<br>30 (30.0%)",
+          "x": 75,
+          "y": 30,
+        },
+        {
+          "font": {
+            "size": 11,
+          },
+          "showarrow": false,
+          "text": "Other<br>20 (20.0%)",
+          "x": 75,
+          "y": 80,
+        },
+      ],
+      "shapes": [
+        {
+          "fillcolor": "var(--series-3)",
+          "line": {
+            "color": "var(--card)",
+            "width": 2,
+          },
+          "opacity": 0.6,
+          "type": "rect",
+          "x0": 0,
+          "x1": 50,
+          "y0": 0,
+          "y1": 100,
+        },
+        {
+          "fillcolor": "var(--series-3)",
+          "line": {
+            "color": "var(--card)",
+            "width": 2,
+          },
+          "opacity": 0.45999999999999996,
+          "type": "rect",
+          "x0": 50,
+          "x1": 100,
+          "y0": 0,
+          "y1": 60,
+        },
+        {
+          "fillcolor": "var(--line)",
+          "line": {
+            "color": "var(--card)",
+            "width": 2,
+          },
+          "opacity": 1,
+          "type": "rect",
+          "x0": 50,
+          "x1": 100,
+          "y0": 60,
+          "y1": 100,
+        },
+      ],
+      "showlegend": false,
+      "xaxis": {
+        "fixedrange": true,
+        "range": [
+          0,
+          100,
+        ],
+        "visible": false,
+      },
+      "yaxis": {
+        "fixedrange": true,
+        "range": [
+          100,
+          0,
+        ],
+        "visible": false,
+      },
+    },
+  },
+  "kind": "treemap",
+  "title": "Revenue by product",
+}
+`;
+
+exports[`the Week 12 charts > waterfall 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "base": [
+          0,
+          70,
+          70,
+          0,
+        ],
+        "cliponaxis": false,
+        "hoverinfo": "text",
+        "hovertext": [
+          "2025: 100",
+          "cancelled: -30",
+          "completed: +50",
+          "2026: 120",
+        ],
+        "marker": {
+          "color": [
+            "var(--series-1)",
+            "var(--series-4)",
+            "var(--series-2)",
+            "var(--series-1)",
+          ],
+        },
+        "text": [
+          "100",
+          "-30",
+          "+50",
+          "120",
+        ],
+        "textposition": "outside",
+        "type": "bar",
+        "x": [
+          "2025",
+          "cancelled",
+          "completed",
+          "2026",
+        ],
+        "y": [
+          100,
+          30,
+          50,
+          120,
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.25,
+      "showlegend": false,
+      "xaxis": {
+        "type": "category",
+      },
+    },
+  },
+  "kind": "waterfall",
+  "title": "Revenue change by status, 2025 to 2026",
+}
+`;
+
 exports[`tile renders > bar figure 1`] = `
 {
   "figure": {

@@ -387,6 +387,7 @@ def export_powerbi(dashboard_id: str, body: dict | None = None):
                 "allowed": True,
                 "source_megabytes": round(source_mb, 2),
                 "limit_megabytes": powerbi.LIMIT_MB,
+                "left_out": powerbi.pbir_charts.skipped(spec),  # Studio-only charts
             }
         data = powerbi.build(spec, record, title)
     except powerbi.ExportRefused as why:
