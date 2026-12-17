@@ -48,7 +48,7 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState, ask, cond
         "column_labels": columns,
         "cells": values,
         "display": [[common.show(measure, v) for v in line] for line in values],
-        "title": measure.id,
+        "measure": measure.id,
         "cut_off": cut,
     }
     if not output["rows"]:

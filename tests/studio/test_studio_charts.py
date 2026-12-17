@@ -583,3 +583,50 @@ def test_a_selection_on_a_pie_or_a_stack_filters_the_other_tiles(studio):
     assert close(
         again["tiles"]["total"]["value"], frame.loc[frame["status"] == "cancelled", "amount"].sum()
     )
+
+
+# --- the HTML export carries the new charts ---------------------------------------------------------------------
+
+
+def test_the_html_export_carries_every_new_chart_and_asks_nothing_of_the_network(studio):
+    import json
+    import re
+
+    from plotly.offline import get_plotlyjs
+
+    tiles = [
+        tile("stacked_bar", id="a", measure="total", dimension="by_status", series="by_currency"),
+        tile("pie", id="b", measure="rows", dimension="by_status"),
+        tile("histogram", id="c", field="amount"),
+        tile("matrix", id="d", measure="total", dimension="by_status", series="by_currency"),
+        tile("scatter", id="e", measures=["total", "units"], dimension="by_product"),
+        tile("combo", id="f", measures=["total", "rows"], dimension="by_month"),
+        tile("heatmap", id="g", measure="total", dimension="by_status", series="by_currency"),
+    ]
+    spec = make_dashboard(studio, tiles, MEASURES, DIMENSIONS, main_date="order_date")
+    got = studio["client"].post(
+        f"/api/studio/dashboards/{spec['id']}/export/html",
+        json={"mode": "aggregated", "state": {}, "dry_run": False},
+    )
+    assert got.status_code == 200, got.text
+    page = got.text
+    data = json.loads(re.search(r'id="studio-data">(.*?)</script>', page, re.S).group(1))
+    exported = data["views"]["exported"]
+    live = run(spec, {})["tiles"]
+    for tile_id in "abcdefg":
+        assert exported[tile_id]["status"] == "done", exported[tile_id]
+        for key in ("categories", "shares", "bins", "cells", "points", "rows", "series", "columns"):
+            if key in live[tile_id]:
+                assert exported[tile_id][key] == live[tile_id][key], (tile_id, key)
+    assert "chartFigure" in page  # the offline script knows how to draw them
+    ours = page.replace(get_plotlyjs(), "")
+    for outward in (
+        "http://",
+        "https://",
+        "<script src",
+        "<link",
+        "@import",
+        "fetch(",
+        "XMLHttpRequest",
+    ):
+        assert outward not in ours, outward

@@ -1,5 +1,590 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`the Week 11 charts > 100% stacked bar shows each part as a share and runs to 100% 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, cancelled: 30 (20.0%)",
+          "South, cancelled: 0 (0.0%)",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            0.35,
+          ],
+          "pattern": {
+            "shape": "",
+          },
+        },
+        "name": "cancelled",
+        "text": [
+          "30",
+          "0",
+        ],
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          0.2,
+          0,
+        ],
+      },
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, completed: 120 (80.0%)",
+          "South, completed: 80 (100.0%)",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            0.35,
+          ],
+          "pattern": {
+            "shape": "",
+          },
+        },
+        "name": "completed",
+        "text": [
+          "120",
+          "80",
+        ],
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          0.8,
+          1,
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.25,
+      "barmode": "stack",
+      "showlegend": true,
+      "xaxis": {
+        "type": "category",
+      },
+      "yaxis": {
+        "range": [
+          0,
+          1,
+        ],
+        "tickformat": ".0%",
+      },
+    },
+  },
+  "kind": "stacked",
+  "title": "Revenue by region and status",
+}
+`;
+
+exports[`the Week 11 charts > area 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "connectgaps": false,
+        "fill": "tozeroy",
+        "hoverinfo": "text+x",
+        "hovertext": [
+          "10",
+          "There are no values to work out this measure.",
+        ],
+        "mode": "lines",
+        "text": [
+          "10",
+          "n/a",
+        ],
+        "type": "scatter",
+        "x": [
+          "2026-01",
+          "2026-02",
+        ],
+        "y": [
+          10,
+          null,
+        ],
+      },
+    ],
+    "layout": {
+      "xaxis": {
+        "type": "category",
+      },
+    },
+  },
+  "kind": "area",
+  "title": "Revenue by month",
+}
+`;
+
+exports[`the Week 11 charts > combo has bars on the left axis and a line on the right 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text+x",
+        "hovertext": [
+          "Sum of amount: $120",
+          "Sum of amount: $80",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            1,
+          ],
+        },
+        "name": "Sum of amount",
+        "text": [
+          "$120",
+          "$80",
+        ],
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          120,
+          80,
+        ],
+      },
+      {
+        "connectgaps": false,
+        "hoverinfo": "text+x",
+        "hovertext": [
+          "Number of rows: 4",
+          "Number of rows: 3",
+        ],
+        "mode": "lines+markers",
+        "name": "Number of rows",
+        "text": [
+          "4",
+          "3",
+        ],
+        "type": "scatter",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          4,
+          3,
+        ],
+        "yaxis": "y2",
+      },
+    ],
+    "layout": {
+      "bargap": 0.25,
+      "showlegend": true,
+      "xaxis": {
+        "type": "category",
+      },
+      "yaxis": {
+        "title": {
+          "text": "Sum of amount",
+        },
+      },
+      "yaxis2": {
+        "overlaying": "y",
+        "showgrid": false,
+        "side": "right",
+        "title": {
+          "text": "Number of rows",
+        },
+      },
+    },
+  },
+  "kind": "combo",
+  "title": "Revenue and orders by region",
+}
+`;
+
+exports[`the Week 11 charts > heatmap 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverongaps": false,
+        "hovertemplate": "%{y}, %{x}: %{text}<extra></extra>",
+        "text": [
+          [
+            "10",
+            "20",
+          ],
+          [
+            "n/a",
+            "30",
+          ],
+        ],
+        "texttemplate": "%{text}",
+        "type": "heatmap",
+        "x": [
+          "cancelled",
+          "completed",
+        ],
+        "y": [
+          "North",
+          "South",
+        ],
+        "z": [
+          [
+            10,
+            20,
+          ],
+          [
+            null,
+            30,
+          ],
+        ],
+      },
+    ],
+    "layout": {
+      "xaxis": {
+        "type": "category",
+      },
+      "yaxis": {
+        "autorange": "reversed",
+        "type": "category",
+      },
+    },
+  },
+  "kind": "heatmap",
+  "title": "Average by region and status",
+}
+`;
+
+exports[`the Week 11 charts > histogram shows the bin width on the axis 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "0 to 50: 3 (includes 0, leaves out 50)",
+          "50 to 100: 2 (includes 50, leaves out 100)",
+        ],
+        "text": [
+          "3",
+          "2",
+        ],
+        "textposition": "auto",
+        "type": "bar",
+        "width": [
+          50,
+          50,
+        ],
+        "x": [
+          25,
+          75,
+        ],
+        "y": [
+          3,
+          2,
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.04,
+      "xaxis": {
+        "title": {
+          "text": "amount (bin width 50)",
+        },
+      },
+      "yaxis": {
+        "title": {
+          "text": "rows",
+        },
+      },
+    },
+  },
+  "kind": "histogram",
+  "title": "Distribution of amount",
+}
+`;
+
+exports[`the Week 11 charts > matrix with conditional formatting 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">Average amount</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><div class="max-h-full overflow-auto"><table class="w-full text-left text-sm tabular-nums"><thead><tr><th class="sticky top-0 bg-[var(--card)] py-1 font-medium">average</th><th class="sticky top-0 bg-[var(--card)] py-1 text-right font-medium">cancelled</th><th class="sticky top-0 bg-[var(--card)] py-1 text-right font-medium">completed</th></tr></thead><tbody><tr class="border-t border-[var(--line)]"><th class="py-1 font-normal">North</th><td class="py-1 text-right" style="background:#c8e6c9;color:#14261d">10</td><td class="py-1 text-right" style="background-image:linear-gradient(90deg, #bbdefb 50.0%, transparent 50.0%);color:#14261d">20</td></tr><tr class="border-t border-[var(--line)]"><th class="py-1 font-normal">South</th><td class="py-1 text-right">n/a</td><td class="py-1 text-right" style="background:#ffcdd2;color:#14261d">30</td></tr></tbody></table></div><p class="mt-1 text-xs text-[var(--muted)]">An n/a cell is a pair of groups with no rows, or with no values to work the measure out from.</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p><details class="relative mt-1 text-xs"><summary class="cursor-pointer text-[var(--muted)]">How this is calculated</summary><dl class="card absolute top-full left-0 z-[2000] mt-1 grid max-h-80 w-full min-w-64 gap-1 overflow-auto p-3 shadow-lg"><div><dt class="font-medium">Query checked</dt><dd>The numbers passed the checks that apply, but were not recounted a second way.</dd></div><div><dt class="font-medium">Checks that ran</dt><dd>None apply to this tile.</dd></div></dl></details></section>"`;
+
+exports[`the Week 11 charts > pie and donut > donut 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "direction": "clockwise",
+        "hole": 0.55,
+        "hoverinfo": "text",
+        "hovertext": [
+          "cancelled: 30 (30.0%)",
+          "completed: 70 (70.0%)",
+        ],
+        "labels": [
+          "cancelled",
+          "completed",
+        ],
+        "pull": [
+          0,
+          0.08,
+        ],
+        "sort": false,
+        "text": [
+          "30.0%",
+          "70.0%",
+        ],
+        "textinfo": "label+text",
+        "type": "pie",
+        "values": [
+          30,
+          70,
+        ],
+      },
+    ],
+    "layout": {
+      "showlegend": true,
+    },
+  },
+  "kind": "pie",
+  "title": "Rows by status",
+}
+`;
+
+exports[`the Week 11 charts > pie and donut > pie 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "direction": "clockwise",
+        "hole": 0,
+        "hoverinfo": "text",
+        "hovertext": [
+          "cancelled: 30 (30.0%)",
+          "completed: 70 (70.0%)",
+        ],
+        "labels": [
+          "cancelled",
+          "completed",
+        ],
+        "pull": [
+          0,
+          0.08,
+        ],
+        "sort": false,
+        "text": [
+          "30.0%",
+          "70.0%",
+        ],
+        "textinfo": "label+text",
+        "type": "pie",
+        "values": [
+          30,
+          70,
+        ],
+      },
+    ],
+    "layout": {
+      "showlegend": true,
+    },
+  },
+  "kind": "pie",
+  "title": "Rows by status",
+}
+`;
+
+exports[`the Week 11 charts > scatter 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "P1: 10, 2",
+          "P2: 30, 5",
+        ],
+        "marker": {
+          "opacity": 0.7,
+          "size": 7,
+        },
+        "mode": "markers",
+        "type": "scatter",
+        "x": [
+          10,
+          30,
+        ],
+        "y": [
+          2,
+          5,
+        ],
+      },
+    ],
+    "layout": {
+      "xaxis": {
+        "title": {
+          "text": "total",
+        },
+      },
+      "yaxis": {
+        "title": {
+          "text": "units",
+        },
+      },
+    },
+  },
+  "kind": "scatter-points",
+  "title": "Total against units by product",
+}
+`;
+
+exports[`the Week 11 charts > stacked area 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, cancelled: 30",
+          "South, cancelled: 0",
+        ],
+        "mode": "lines",
+        "name": "cancelled",
+        "stackgroup": "one",
+        "text": [
+          "30",
+          "0",
+        ],
+        "type": "scatter",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          30,
+          0,
+        ],
+      },
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, completed: 120",
+          "South, completed: 80",
+        ],
+        "mode": "lines",
+        "name": "completed",
+        "stackgroup": "one",
+        "text": [
+          "120",
+          "80",
+        ],
+        "type": "scatter",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          120,
+          80,
+        ],
+      },
+    ],
+    "layout": {
+      "showlegend": true,
+      "xaxis": {
+        "type": "category",
+      },
+    },
+  },
+  "kind": "stacked",
+  "title": "Revenue by region and status",
+}
+`;
+
+exports[`the Week 11 charts > stacked bar 1`] = `
+{
+  "figure": {
+    "data": [
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, cancelled: 30",
+          "South, cancelled: 0",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            0.35,
+          ],
+          "pattern": {
+            "shape": "",
+          },
+        },
+        "name": "cancelled",
+        "text": [
+          "30",
+          "0",
+        ],
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          30,
+          0,
+        ],
+      },
+      {
+        "hoverinfo": "text",
+        "hovertext": [
+          "North, completed: 120",
+          "South, completed: 80",
+        ],
+        "marker": {
+          "opacity": [
+            1,
+            0.35,
+          ],
+          "pattern": {
+            "shape": "",
+          },
+        },
+        "name": "completed",
+        "text": [
+          "120",
+          "80",
+        ],
+        "type": "bar",
+        "x": [
+          "North",
+          "South",
+        ],
+        "y": [
+          120,
+          80,
+        ],
+      },
+    ],
+    "layout": {
+      "bargap": 0.25,
+      "barmode": "stack",
+      "showlegend": true,
+      "xaxis": {
+        "type": "category",
+      },
+      "yaxis": {},
+    },
+  },
+  "kind": "stacked",
+  "title": "Revenue by region and status",
+}
+`;
+
+exports[`the Week 11 charts > table cells take their rules' styles 1`] = `"<section class="card flex h-full min-w-0 flex-col p-4" data-state="done"><h2 class="text-sm font-semibold break-words">By product</h2><div class="mt-2 min-h-0 flex-1" style="opacity:1"><div class="max-h-full overflow-auto"><table class="w-full text-left text-sm tabular-nums"><thead><tr><th class="sticky top-0 bg-[var(--card)] py-1 font-medium ">product</th><th class="sticky top-0 bg-[var(--card)] py-1 font-medium text-right">total</th></tr></thead><tbody><tr class="border-t border-[var(--line)]"><td class="py-1 ">P1</td><td class="py-1 text-right" style="background:#c8e6c9;color:#14261d">5</td></tr></tbody></table></div><p class="mt-1 text-xs text-[var(--muted)]">Showing the first 500 of 5,187 rows, in the order of the dimension&#x27;s sort rule.</p></div><p class="mt-2 text-xs text-[var(--muted)]">Query checked</p><details class="relative mt-1 text-xs"><summary class="cursor-pointer text-[var(--muted)]">How this is calculated</summary><dl class="card absolute top-full left-0 z-[2000] mt-1 grid max-h-80 w-full min-w-64 gap-1 overflow-auto p-3 shadow-lg"><div><dt class="font-medium">Query checked</dt><dd>The numbers passed the checks that apply, but were not recounted a second way.</dd></div><div><dt class="font-medium">Checks that ran</dt><dd>None apply to this tile.</dd></div></dl></details></section>"`;
+
 exports[`tile renders > bar figure 1`] = `
 {
   "figure": {

@@ -3,9 +3,13 @@
 
 export type Check = { name: string; ok: boolean; detail: string }
 
+export type TileKind = 'kpi' | 'bar' | 'line' | 'table' | 'stacked_bar' | 'stacked_bar_100' | 'area' | 'stacked_area' | 'combo' | 'pie' | 'donut' | 'histogram' | 'matrix' | 'heatmap' | 'scatter'
+// A cell's conditional formatting, worked out by the backend: a background, and a data bar as a fraction of the cell.
+export type CellStyle = { background?: string; bar?: number; bar_color?: string } | null
+
 export type TileResult = {
   tile_id: string
-  kind: 'kpi' | 'bar' | 'line' | 'table'
+  kind: TileKind
   title: string
   status: 'done' | 'failed' | 'cancelled'
   level: string
@@ -24,6 +28,27 @@ export type TileResult = {
   highlight?: string[]
   empty?: { message: string; active: string[] } // nothing matched the filters and selections
   columns?: { id: string; title: string }[] // table
+  styles?: CellStyle[][] // table and matrix with rules: one entry per cell, as `display`
+  // the new charts (Week 11)
+  categories?: string[] // stacked bars and areas: the groups along the axis
+  series?: { label: string; values: number[]; display: string[]; shares?: number[] }[] // stacks: one part of each group
+  totals?: number[]
+  shares?: number[] // pie, donut: each slice's share of the whole
+  share_display?: string[]
+  parts?: { measure: string; type: 'bar' | 'line'; axis: 'left' | 'right' }[] // combo
+  names?: string[] // combo: what each measure is called
+  bins?: { low: number; high: number; count: number; label: string }[] // histogram
+  axis_title?: string // histogram: the field and the bin width
+  measure?: string // matrix, heatmap: the measure in every cell
+  row_labels?: string[] // matrix, heatmap
+  column_labels?: string[]
+  cells?: (number | null)[][]
+  points?: [string, number, number][] // scatter: label, x, y
+  x_display?: string[]
+  y_display?: string[]
+  x_title?: string
+  y_title?: string
+  sampled?: boolean
 }
 
 export type Run = {
@@ -37,7 +62,7 @@ export type Run = {
   note?: string // set when the dashboard was switched to a different engine
 }
 
-export type SpecTile = { id: string; kind: TileResult['kind']; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string }
+export type SpecTile = { id: string; kind: TileKind; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string; series?: string; field?: string }
 export type Place = { tile: string; x: number; y: number; w: number; h: number }
 export type SpecFilter = { id: string; field: string; kind: 'category' | 'date'; applies_to?: string[] }
 export type Spec = {

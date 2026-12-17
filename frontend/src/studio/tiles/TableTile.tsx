@@ -1,3 +1,4 @@
+import { cellStyle } from '../cellStyle'
 import type { TileResult } from '../types'
 import TileFrame from './TileFrame'
 
@@ -17,10 +18,10 @@ export default function TableTile({ title, result, updating }: { title: string; 
             </tr>
           </thead>
           <tbody>
-            {shown.map((row) => (
+            {shown.map((row, r) => (
               <tr key={row[0]} className="border-t border-[var(--line)]">
                 {row.map((cell, i) => (
-                  <td key={i} className={`py-1 ${i ? 'text-right' : ''}`}>
+                  <td key={i} className={`py-1 ${i ? 'text-right' : ''}`} style={cellStyle(result?.styles?.[r]?.[i])}>
                     {cell}
                   </td>
                 ))}
