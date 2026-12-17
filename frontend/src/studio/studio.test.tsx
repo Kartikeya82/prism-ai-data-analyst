@@ -141,3 +141,11 @@ describe('the Power BI part of the export dialog', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Download Power BI project/)
   })
 })
+
+describe('a tile that changed type', () => {
+  it('does not draw the old type\'s result (a line made a table used to blank the page)', () => {
+    const spec = { filters: [], dimensions: [], layout: [{ tile: 'l', x: 0, y: 0, w: 6, h: 3 }], tiles: [{ id: 'l', kind: 'table', title: 'Orders' }] } as unknown as Spec
+    const html = renderToStaticMarkup(<Canvas spec={spec} results={{ l: line }} updating={() => false} onPick={() => {}} />)
+    expect(html).toContain('Loading')
+  })
+})

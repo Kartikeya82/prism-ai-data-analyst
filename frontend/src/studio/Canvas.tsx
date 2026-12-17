@@ -62,7 +62,9 @@ export default function Canvas({ spec, grain, results, updating, onPick, onLayou
     <div ref={box} className="relative grid" style={{ gap: GAP, gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW }}>
       {spec.tiles.map((tile) => {
         const p = where[tile.id]
-        const common = { title: tileTitle(tile, spec, grain), result: results[tile.id], updating: updating(tile.id) }
+        // A result left over from before the tile changed type (a line made a table) is not this tile's.
+        const result = results[tile.id]?.kind === tile.kind ? results[tile.id] : undefined
+        const common = { title: tileTitle(tile, spec, grain), result, updating: updating(tile.id) }
         return (
           <div key={tile.id} className="group relative min-w-0" style={at(p)}>
             {tile.kind === 'kpi' && <KpiTile {...common} />}
