@@ -5,13 +5,16 @@ setting the table does not cover blocks the export, with the reason.
     count (rows) -> COUNTROWS            distinct_count -> DISTINCTCOUNTNOBLANK
     min -> MIN            max -> MAX              ratio -> DIVIDE
     growth -> the change against the previous period of equal length, over the generated Date table
+    yoy -> SAMEPERIODLASTYEAR     mom -> DATEADD by a month     previous_period -> DATEADD by the days selected
+    ytd -> TOTALYTD              percent_of_total -> DIVIDE by CALCULATE with ALLSELECTED or ALL
+    running_total -> CALCULATE over the Date table up to the group's last date      rank -> RANKX
 
 DISTINCTCOUNTNOBLANK and not DISTINCTCOUNT, because Studio's distinct count does not count missing
 values and DISTINCTCOUNT counts a missing value as one.
 """
 
 from backend.studio.semantics import grain_of, sort_name
-from backend.studio.spec import Format, Measure, Spec, Tile
+from backend.studio.spec import COMPARES, TIME_OPS, VALUE_OPS, Format, Measure, Spec, Tile
 from backend.studio.state import DashboardState
 
 TABLE = "data"
@@ -64,7 +67,7 @@ def measure_names(spec: Spec) -> dict[str, str]:
 
 def needs_date_table(spec: Spec) -> bool:
     used = {m.id: m for m in used_measures(spec)}
-    if any(m.op == "growth" for m in used.values()):
+    if any(m.op in TIME_OPS or m.op == "running_total" for m in used.values()):
         return True
     if any(f.kind == "date" for f in spec.filters):
         return True
@@ -89,6 +92,13 @@ def check(spec: Spec) -> None:
                     f"'{title}' shows a change against the previous period by group; the export "
                     "supports that only as a single number."
                 )
+            elif parts[measure_id].op in TIME_OPS and tile.kind != "kpi":
+                reasons.append(
+                    f"'{title}' shows '{measure_id}', a comparison with an earlier period, by group; "
+                    "the export supports that only as a single number (Power BI's time functions "
+                    "would reach past the date filter that Studio keeps to)."
+                )
+            reasons += _calculation_reasons(spec, tile, title, parts[measure_id])
         if tile.dimension:
             dimension = dims[tile.dimension]
             if dimension.grain and dimension.field != spec.main_date:
@@ -111,27 +121,68 @@ def check(spec: Spec) -> None:
                 f"The date filter on '{f.field}' is not on the main date; the export has one Date table."
             )
     for measure in used_measures(spec):
-        if measure.op == "growth" and not spec.main_date:
+        if measure.op in TIME_OPS and not spec.main_date:
             reasons.append(
                 f"'{measure.id}' is a change over time, and the dashboard has no main date."
             )
+        if len(_axes(spec, measure)) > 1:
+            reasons.append(
+                f"'{measure.id}' is shown over more than one dimension; the export writes one "
+                "measure for it, which can only refer to one."
+            )
     if reasons:
         raise Unmapped(list(dict.fromkeys(reasons)))
+
+
+def _axes(spec: Spec, measure: Measure) -> list[str]:
+    """The dimensions of the tiles that show this measure (a rank or a share needs to name its own)."""
+    if measure.op not in ("rank", "percent_of_total"):
+        return []
+    return sorted({t.dimension for t in spec.tiles if measure.id in t.measure_ids and t.dimension})
+
+
+def _calculation_reasons(spec: Spec, tile: Tile, title: str, measure: Measure) -> list[str]:
+    """Why a share, running total or rank cannot be written as DAX that Power BI would answer as Studio does."""
+    if measure.op not in ("running_total", "percent_of_total", "rank") or not tile.dimension:
+        return []
+    dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
+    found = []
+    if measure.op == "running_total" and not dimension.grain:
+        found.append(
+            f"'{title}' keeps a running total in order of value; the export keeps running totals by date only."
+        )
+    if dimension.top:
+        found.append(
+            f"'{title}' keeps only the first {dimension.top} groups; Power BI's top-N filter would also cut "
+            f"the total that '{measure.id}' is worked out against, so the numbers would differ."
+        )
+    if measure.op == "percent_of_total" and measure.total == "ignore_dimension" and dimension.grain:
+        found.append(
+            f"'{title}' is a share that ignores a date dimension's filters; the export can do that for categories only."
+        )
+    return found
 
 
 def _escape(text: str) -> str:
     return "".join("\\" + ch for ch in text)  # every character literal: letters can be format codes
 
 
-def format_string(measure: Measure, integral: frozenset = frozenset()) -> str:
+def format_string(
+    measure: Measure, integral: frozenset = frozenset(), base: Measure | None = None
+) -> str:
     """A DAX/Excel format string for the measure's Studio format (the rules of formats.format_value).
 
     `integral` names the columns whose values are all whole numbers: Studio shows a plain total, lowest or
     highest of such a column with no decimals, which a format string can only do if it is told so.
     """
     fmt = measure.format
-    if measure.op == "growth" and fmt == Format():
-        fmt = Format(kind="percent")
+    if fmt == Format():
+        if measure.op in ("growth", "yoy", "mom", "percent_of_total"):
+            fmt = Format(kind="percent")
+        elif measure.op == "rank":
+            fmt = Format(kind="integer")
+        elif measure.op in VALUE_OPS and base is not None:
+            return format_string(base, integral)
     zeros = lambda n: "0" + ("." + "0" * n if n else "")  # noqa: E731
     if fmt.kind == "currency":
         symbol = _escape(SYMBOLS.get(fmt.currency or "", (fmt.currency or "") + " "))
@@ -172,14 +223,73 @@ def dax(spec: Spec, measure: Measure) -> str:
         return f"MAX({field})"
     if measure.op == "ratio":
         return f"DIVIDE([{names[measure.numerator]}], [{names[measure.denominator]}])"
-    base = f"[{names[parts[measure.of].id]}]"  # growth
+    base = f"[{names[parts[measure.of].id]}]"
     date = column(DATE_TABLE, "Date")
+    if measure.op != "growth":
+        return _calculation(spec, measure, base, date)
     return (
         f"VAR _days = DATEDIFF(MIN({date}), MAX({date}), DAY) + 1 "
         f"VAR _now = {base} "
         f"VAR _before = CALCULATE({base}, DATEADD({date}, -_days, DAY)) "
         "RETURN IF(ISBLANK(_now) || ISBLANK(_before) || _before = 0, BLANK(), "
         "DIVIDE(_now - _before, ABS(_before)))"
+    )
+
+
+def _axis(spec: Spec, measure: Measure) -> str:
+    """The column a rank or a share that ignores its dimension is over: the one dimension its tiles use."""
+    ids = _axes(spec, measure)
+    dimension = next(d for d in spec.dimensions if d.id == ids[0])
+    if dimension.grain:
+        return column(DATE_TABLE, dimension.grain.capitalize())
+    return column(TABLE, dimension.field)
+
+
+def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
+    """DAX for a year-on-year, month-on-month, previous period, year to date, share, running total or
+    rank. The comparisons are for a single number, over the dates the slicer selects."""
+    if measure.op in COMPARES:
+        month = column(DATE_TABLE, "Month")
+        shift = {
+            "yoy": f"SAMEPERIODLASTYEAR({date})",
+            "mom": f"DATEADD({date}, -1, MONTH)",
+            "previous_period": f"DATEADD({date}, -_days, DAY)",
+        }[measure.op]
+        result = (
+            "_before"
+            if measure.op == "previous_period"
+            else "IF(ISBLANK(_now) || ISBLANK(_before) || _before = 0, BLANK(), "
+            "DIVIDE(_now - _before, ABS(_before)))"
+        )
+        return (
+            f"VAR _days = DATEDIFF(MIN({date}), MAX({date}), DAY) + 1 "
+            f"VAR _now = {base} "
+            f"VAR _before = CALCULATE({base}, {shift}) "
+            f"VAR _expected = CALCULATE(COUNTROWS(VALUES({month})), {shift}) "
+            f"VAR _have = CALCULATE(COUNTROWS(FILTER(VALUES({month}), "
+            f"CALCULATE(COUNTROWS('{TABLE}')) > 0)), {shift}) "
+            f"RETURN IF(NOT ISFILTERED({date}) || _have < _expected, BLANK(), {result})"
+        )
+    if measure.op == "ytd":
+        return f"IF(NOT ISFILTERED({date}), BLANK(), TOTALYTD({base}, {date}))"
+    if measure.op == "percent_of_total":
+        scope = "ALLSELECTED()" if measure.total == "all_rows" else f"ALL({_axis(spec, measure)})"
+        return (
+            f"VAR _now = COALESCE({base}, 0) "
+            f"VAR _all = COALESCE(CALCULATE({base}, {scope}), 0) "
+            "RETURN IF(_all = 0, BLANK(), DIVIDE(_now, _all))"
+        )
+    if measure.op == "running_total":
+        table = f"'{DATE_TABLE}'"
+        return (
+            f"VAR _last = MAX({date}) "
+            f"RETURN IF(ISBLANK(_last), BLANK(), "
+            f"CALCULATE({base}, FILTER(ALLSELECTED({table}), {date} <= _last)))"
+        )
+    ties = "Skip" if measure.ties == "skip" else "Dense"  # rank
+    return (
+        f"IF(ISBLANK({base}), BLANK(), "
+        f"RANKX(ALLSELECTED({_axis(spec, measure)}), {base}, , DESC, {ties}))"
     )
 
 

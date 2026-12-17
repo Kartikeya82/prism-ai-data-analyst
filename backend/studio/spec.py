@@ -15,6 +15,12 @@ Grain = Literal["year", "quarter", "month"]
 Sort = Literal["value_desc", "value_asc", "label_asc", "label_desc"]
 BASE_OPS = ("sum", "average", "count", "distinct_count", "min", "max")
 ADDITIVE = ("sum", "count")  # the groups of a breakdown add up to the whole
+# Calculations (Week 10): measures worked out from another measure (`of`).
+COMPARES = ("yoy", "mom", "previous_period")  # need a complete previous period
+TIME_OPS = ("growth", *COMPARES, "ytd")  # use the main date; by group they follow the date groups
+CUMULATIVE = ("ytd", "running_total", "percent_of_total")  # add up groups, so sum or count only
+DERIVED = (*TIME_OPS, "running_total", "percent_of_total", "rank")
+VALUE_OPS = ("previous_period", "ytd", "running_total")  # shown like the measure they come from
 GRID_COLUMNS = 12
 NEVER_RISES = (
     "sum",
@@ -47,11 +53,29 @@ class Format(_Part):
 
 class Measure(_Part):
     id: str
-    op: Literal["sum", "average", "count", "distinct_count", "min", "max", "ratio", "growth"]
+    op: Literal[
+        "sum",
+        "average",
+        "count",
+        "distinct_count",
+        "min",
+        "max",
+        "ratio",
+        "growth",
+        "yoy",
+        "mom",
+        "previous_period",
+        "ytd",
+        "percent_of_total",
+        "running_total",
+        "rank",
+    ]
     field: str | None = None  # a count with no field counts rows
     numerator: str | None = None  # ratio: two other measures, each worked out over the same rows
     denominator: str | None = None
-    of: str | None = None  # growth: the measure whose change from the previous period is shown
+    of: str | None = None  # growth and the other calculations: the measure they are worked out from
+    total: Literal["all_rows", "ignore_dimension"] | None = None  # percent_of_total: what 100% is
+    ties: Literal["skip", "dense"] | None = None  # rank: 1,1,3 (skip) or 1,1,2 (dense)
     format: Format = Format()
 
 
@@ -173,10 +197,17 @@ def _measure_problems(m: Measure, kinds: dict, measures: dict, spec: Spec) -> li
             found.append(f"Measure '{m.id}' is a growth but names no defined measure to compare.")
         elif measures[m.of].op == "growth":
             found.append(f"Measure '{m.id}' is the growth of a growth, which is not supported.")
+        elif measures[m.of].op in DERIVED:
+            found.append(
+                f"Measure '{m.id}' is worked out from '{m.of}', which is not a plain measure; "
+                "a calculation of a calculation is not supported."
+            )
         if spec.main_date is None:
             found.append(
                 f"Measure '{m.id}' compares with the previous period, so the spec needs a main date."
             )
+    if m.op in DERIVED and m.op != "growth":
+        found += _calculation_problems(m, measures, spec)
     f = m.format
     if f.kind == "currency" and not (f.currency and len(f.currency) == 3 and f.currency.isalpha()):
         found.append(f"Measure '{m.id}' is a currency but gives no three-letter code such as USD.")
@@ -185,9 +216,44 @@ def _measure_problems(m: Measure, kinds: dict, measures: dict, spec: Spec) -> li
     return found
 
 
+def _calculation_problems(m: Measure, measures: dict, spec: Spec) -> list[str]:
+    """What is wrong with a comparison, year to date, share, running total or rank measure, apart
+    from the tiles that show it."""
+    if m.of is None or m.of not in measures:
+        return [
+            f"Measure '{m.id}' is worked out from another measure but names none that is defined."
+        ]
+    base = measures[m.of]
+    found = []
+    if base.op in DERIVED:
+        found.append(
+            f"Measure '{m.id}' is worked out from '{m.of}', which is not a plain measure; "
+            "a calculation of a calculation is not supported."
+        )
+    elif m.op in CUMULATIVE and base.op not in ADDITIVE:
+        found.append(
+            f"Measure '{m.id}' adds up groups, so it needs a sum or a count, not '{m.of}' "
+            f"({base.op.replace('_', ' ')}): the groups of that do not add up."
+        )
+    if m.op in TIME_OPS and spec.main_date is None:
+        found.append(f"Measure '{m.id}' compares periods, so the spec needs a main date.")
+    if m.op == "percent_of_total" and m.total is None:
+        found.append(
+            f"Measure '{m.id}' is a share but does not say what the total is: use 'all_rows' "
+            "(every row that passes the filters) or 'ignore_dimension' (the filters on the "
+            "tile's own dimension are ignored)."
+        )
+    if m.op == "rank" and m.ties is None:
+        found.append(
+            f"Measure '{m.id}' is a rank but does not say how ties are ranked: "
+            "'skip' (1, 1, 3) or 'dense' (1, 1, 2)."
+        )
+    return found
+
+
 def _shows_growth(spec: Spec, dimension_id: str, measures: dict) -> bool:
     return any(
-        measures[i].op == "growth"
+        measures[i].op in TIME_OPS
         for tile in spec.tiles
         if tile.dimension == dimension_id
         for i in tile.measure_ids
@@ -223,16 +289,62 @@ def _tile_problems(t: Tile, measures: dict, dimensions: dict, spec: Spec) -> lis
                 f"Tile '{t.id}' is a line, but dimension '{dimension.id}' is not grouped by year, quarter or month."
             )
     for i in ids:
-        if i in measures and measures[i].op == "growth" and t.kind != "kpi":
+        if i in measures and measures[i].op in TIME_OPS and t.kind != "kpi":
+            shows = (
+                "growth" if measures[i].op == "growth" else "a comparison with an earlier period"
+            )
             if dimension is None or dimension.grain is None or dimension.field != spec.main_date:
                 found.append(
-                    f"Tile '{t.id}' shows growth, so its dimension must group the main date by year, quarter or month."
+                    f"Tile '{t.id}' shows {shows}, so its dimension must group the main date by year, quarter or month."
                 )
             elif dimension.top is not None:
                 found.append(
-                    f"Tile '{t.id}' shows growth, which needs every period, so the dimension cannot keep only the top {dimension.top}."
+                    f"Tile '{t.id}' shows {shows}, which needs every period, so the dimension cannot keep only the top {dimension.top}."
                 )
+        if i in measures and measures[i].op in ("running_total", "percent_of_total", "rank"):
+            found += _group_calculation_problems(t, measures[i], dimension, spec)
     return found
+
+
+def _group_calculation_problems(
+    t: Tile, m: Measure, dimension: Dimension | None, spec: Spec
+) -> list[str]:
+    """A share, running total or rank is about groups; a running total or rank also needs an order."""
+    if t.kind == "kpi":
+        what = {"percent_of_total": "a share of a total", "running_total": "a running total"}.get(
+            m.op, "a rank"
+        )
+        return [
+            f"Tile '{t.id}' is a number, but '{m.id}' is {what}, which needs groups: "
+            "use a bar, line or table with a dimension."
+        ]
+    if dimension is None:
+        return []  # reported already: the tile needs a dimension
+    sort = dimension.sort or ("label_asc" if dimension.grain else "value_desc")
+    if m.op == "running_total":
+        if dimension.grain:
+            if dimension.field != spec.main_date:
+                return [
+                    f"Tile '{t.id}' keeps a running total, which follows the main date; "
+                    f"its dimension groups '{dimension.field}'."
+                ]
+            if sort.startswith("value"):
+                return [
+                    f"Tile '{t.id}' keeps a running total, which follows the dates, "
+                    "so the dimension cannot be sorted by value."
+                ]
+        elif not sort.startswith("value"):
+            return [
+                f"Tile '{t.id}' keeps a running total over '{dimension.field}', which must be "
+                "ranked by value (highest or lowest first) so that the order means something."
+            ]
+    if m.op == "rank" and dimension.top is not None and sort != "value_desc":
+        return [
+            f"Tile '{t.id}' ranks groups but keeps only the first {dimension.top} in the order "
+            f"'{sort}', so the ranks would be among those only. Sort by value, highest first, "
+            "to rank the top."
+        ]
+    return []
 
 
 def problems(spec: Spec) -> list[str]:

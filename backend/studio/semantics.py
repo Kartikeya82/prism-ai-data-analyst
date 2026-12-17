@@ -8,8 +8,22 @@ that cannot be worked out is None with a reason, never infinity and never a gues
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from backend.studio import calculations
+from backend.studio.calculations import previous_label as _before
 from backend.studio.formats import format_value
-from backend.studio.spec import ADDITIVE, Dimension, Format, Grain, Measure, Spec, Tile
+from backend.studio.spec import (
+    ADDITIVE,
+    COMPARES,
+    DERIVED,
+    TIME_OPS,
+    VALUE_OPS,
+    Dimension,
+    Format,
+    Grain,
+    Measure,
+    Spec,
+    Tile,
+)
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
 MAX_TABLE_ROWS = 500
@@ -105,7 +119,7 @@ def _raw(measure: Measure, where: str | None = None) -> str:
 
 def _aggregate(spec: Spec, measure: Measure, where: str | None = None) -> str:
     """What one group (or the whole table) shows for the measure."""
-    if measure.op == "growth":  # the change is worked out from the base measure's values
+    if measure.op in DERIVED:  # worked out afterwards, from the base measure's values
         return _aggregate(spec, _measures(spec)[measure.of], where)
     if measure.op == "ratio":
         parts = _measures(spec)
@@ -142,6 +156,12 @@ def grain_of(dimension: Dimension, state: DashboardState) -> Grain | None:
     return (state.grain or dimension.grain) if dimension.grain else None
 
 
+def has_value(measure: Measure) -> bool:
+    """Whether a tile showing this measure can be sorted by its value. A comparison with an earlier period
+    must follow the dates."""
+    return measure.op not in TIME_OPS
+
+
 def sort_name(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
     sort = dimension.sort or ("label_asc" if grain else "value_desc")
     if sort.startswith("value") and not has_value:
@@ -159,18 +179,57 @@ def _order(dimension: Dimension, grain: Grain | None, has_value: bool) -> str:
     }[sort]
 
 
-def _previous_period(conditions: list[Condition], main_date: str) -> tuple[date, date, date, date]:
+def _main_range(conditions: list[Condition], main_date: str, why: str) -> tuple[date, date]:
+    """The days of the date range on the main date; NotAvailable, saying what is needed, if there is none."""
     ranges = [c for c in conditions if c.field == main_date and c.start and c.end]
     if not ranges:
-        raise NotAvailable(
-            "Growth compares two periods of equal length: pick a date range on "
-            f"'{main_date}' with a start and an end."
-        )
+        raise NotAvailable(f"{why}: pick a date range on '{main_date}' with a start and an end.")
     start, end = date.fromisoformat(ranges[0].start), date.fromisoformat(ranges[0].end)
     if end < start:
         raise NotAvailable("The date range ends before it starts.")
+    return start, end
+
+
+def _previous_period(conditions: list[Condition], main_date: str) -> tuple[date, date, date, date]:
+    start, end = _main_range(conditions, main_date, "Growth compares two periods of equal length")
     length = (end - start).days + 1
     return start, end, start - timedelta(days=length), start - timedelta(days=1)
+
+
+def _without_main_range(spec: Spec, conditions: list[Condition]) -> list[Condition]:
+    return [c for c in conditions if c.field != spec.main_date or not (c.start or c.end)]
+
+
+def _kpi_calculation_sql(spec: Spec, measure: Measure, conditions: list[Condition]) -> str:
+    """One row for a one-number comparison or year to date. The date range on the main date is not a
+    filter here: it names the two periods, each worked out with CASE inside the aggregate."""
+    base = _measures(spec)[measure.of]
+    day = f"CAST({_local(spec, spec.main_date)} AS DATE)"
+
+    def between(a: date, b: date) -> str:
+        return f"{day} >= {_day(a.isoformat())} AND {day} <= {_day(b.isoformat())}"
+
+    if measure.op == "ytd":
+        _, end = _main_range(
+            conditions, spec.main_date, "Year to date counts up to the end of a period"
+        )
+        window = between(date(end.year, 1, 1), end)
+        return (
+            f"SELECT {_aggregate(spec, base, window)} AS value, "
+            f"COUNT(CASE WHEN {window} THEN 1 END) AS matched "
+            f"FROM data{_where(spec, _without_main_range(spec, conditions))}"
+        )
+    start, end = _main_range(
+        conditions, spec.main_date, "A comparison needs two periods to compare"
+    )
+    before = between(*calculations.previous_range(measure.op, start, end))
+    local = _local(spec, spec.main_date)
+    months = f"COUNT(DISTINCT CASE WHEN {before} THEN year({local}) * 100 + month({local}) END)"
+    return (
+        f"SELECT {_aggregate(spec, base, between(start, end))} AS current, "
+        f"{_aggregate(spec, base, before)} AS previous, {months} AS months "
+        f"FROM data{_where(spec, _without_main_range(spec, conditions))}"
+    )
 
 
 def tile_sql(
@@ -181,6 +240,8 @@ def tile_sql(
     chosen = [parts[i] for i in tile.measure_ids]
     if tile.kind == "kpi":
         measure = chosen[0]
+        if measure.op in COMPARES or measure.op == "ytd":
+            return _kpi_calculation_sql(spec, measure, conditions)
         if measure.op != "growth":
             return total_sql(spec, measure.id, conditions)
         start, end, before_start, before_end = _previous_period(conditions, spec.main_date)
@@ -203,7 +264,7 @@ def tile_sql(
         grain,
         chosen,
         conditions,
-        _order(dimension, grain, chosen[0].op != "growth"),
+        _order(dimension, grain, has_value(chosen[0])),
         dimension.top,
     )
 
@@ -231,6 +292,41 @@ def grouped_sql(
     )
 
 
+def coverage_sql(
+    spec: Spec, dimension: Dimension, grain: Grain, conditions: list[Condition]
+) -> str:
+    """For each date group, in how many different months a row falls: what tells a complete previous
+    period from one with months missing."""
+    local = _local(spec, dimension.field)
+    return (
+        f"SELECT {_group(spec, dimension.field, grain)} AS label, "
+        f"COUNT(DISTINCT year({local}) * 100 + month({local})) AS months "
+        f"FROM data{_where(spec, conditions)} GROUP BY 1"
+    )
+
+
+def extra_sql(
+    spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardState
+) -> dict[str, str]:
+    """The queries beyond the tile's own that its numbers need, by name: the months each group has data
+    in (for comparisons) and the total a share is a share of."""
+    found = {}
+    parts = _measures(spec)
+    dimension = next((d for d in spec.dimensions if d.id == tile.dimension), None)
+    for measure_id in tile.measure_ids:
+        measure = parts[measure_id]
+        if measure.op in COMPARES and dimension is not None:
+            grain = grain_of(dimension, state)
+            if grain:
+                found["coverage"] = coverage_sql(spec, dimension, grain, conditions)
+        if measure.op == "percent_of_total":
+            kept = [
+                c for c in conditions if measure.total == "all_rows" or c.field != dimension.field
+            ]
+            found[f"total:{measure.id}"] = total_sql(spec, measure.of, kept)
+    return found
+
+
 def kpis_sql(spec: Spec, measure_ids: list[str], conditions: list[Condition]) -> str:
     """One row for several total tiles: value and lowest row value per measure, then the row count."""
     parts = _measures(spec)
@@ -244,19 +340,6 @@ def kpis_sql(spec: Spec, measure_ids: list[str], conditions: list[Condition]) ->
 # --- from rows to what a tile shows -------------------------------------------------------------
 
 
-def _before(label: str, grain: Grain) -> str | None:
-    """The group before `label`: 2026 -> 2025, 2026-Q1 -> 2025-Q4, 2026-01 -> 2025-12."""
-    try:
-        if grain == "year":
-            return str(int(label) - 1)
-        year, rest = label.split("-")
-        if grain == "quarter":
-            return f"{year}-Q{int(rest[1:]) - 1}" if rest != "Q1" else f"{int(year) - 1}-Q4"
-        return f"{year}-{int(rest) - 1:02d}" if rest != "01" else f"{int(year) - 1}-12"
-    except ValueError:
-        return None
-
-
 def _change(now: float | None, before: float | None, what: str) -> tuple[float | None, str | None]:
     if now is None:
         return None, "There is no value for this period."
@@ -267,10 +350,18 @@ def _change(now: float | None, before: float | None, what: str) -> tuple[float |
     return (now - before) / abs(before), None
 
 
-def _format(measure: Measure) -> Format:
-    """A growth is a fraction, so unless the spec says otherwise it is shown as a percent."""
-    if measure.op == "growth" and measure.format == Format():
+def _format(spec: Spec, measure: Measure) -> Format:
+    """A change or a share is a fraction, so unless the spec says otherwise it is shown as a percent; a
+    rank is a whole number; a previous value, year to date or running total looks like its base measure.
+    """
+    if measure.format != Format():
+        return measure.format
+    if measure.op in ("growth", "yoy", "mom", "percent_of_total"):
         return Format(kind="percent")
+    if measure.op == "rank":
+        return Format(kind="integer")
+    if measure.op in VALUE_OPS:
+        return _format(spec, _measures(spec)[measure.of])
     return measure.format
 
 
@@ -294,7 +385,58 @@ def _growth_by_group(
     return out
 
 
-def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = None) -> dict:
+def _kpi_value(spec: Spec, measure: Measure, row: list, conditions: list[Condition]):
+    """(value, reason) of a number tile, from the row its query returned."""
+    if measure.op == "growth":
+        return _change(row[0], row[1], "period")
+    if measure.op == "ytd":
+        if row[1] == 0:
+            return None, "There are no rows from the start of the year to the end of the range."
+        return row[0], None
+    if measure.op in COMPARES:
+        start, end = _main_range(conditions, spec.main_date, "")
+        before = calculations.previous_range(measure.op, start, end)
+        return calculations.compare_one(measure.op, row[0], row[1], row[2], *before)
+    return row[0], (_why_missing(measure) if row[0] is None else None)
+
+
+def _column(
+    measure: Measure,
+    n: int,
+    rows: list,
+    grain: Grain | None,
+    output: dict,
+    cut: bool,
+) -> list[tuple[float | None, str | None]]:
+    """(value, reason) for each row, for the n-th measure column of a grouped tile."""
+    labels, values = [r[0] for r in rows], [r[n + 1] for r in rows]
+    extra = output.get("extra", {})
+    if measure.op == "growth":
+        return _growth_by_group(rows, n + 1, grain)
+    if measure.op in COMPARES:
+        coverage = {label: months for label, months in extra.get("coverage", [])}
+        return calculations.compare(measure.op, rows, n + 1, grain, coverage)
+    if measure.op == "percent_of_total":
+        return calculations.share(values, extra[f"total:{measure.id}"][0][0])
+    if measure.op in ("ytd", "running_total", "rank"):
+        if cut:
+            why = "The result was cut at the row limit, so this cannot be worked out."
+            return [(None, why)] * len(rows)
+        if measure.op == "rank":
+            return calculations.rank(values, measure.ties)
+        if measure.op == "ytd":
+            return calculations.year_to_date(labels, values)
+        return calculations.running_in_order(labels, values, grain is not None)
+    return [(v, _why_missing(measure) if v is None else None) for v in values]
+
+
+def shape(
+    spec: Spec,
+    tile: Tile,
+    output: dict,
+    state: DashboardState | None = None,
+    conditions: list[Condition] | None = None,
+) -> dict:
     """The fields a finished tile carries, from the query's rows."""
     state = state or DashboardState()
     parts = _measures(spec)
@@ -302,16 +444,12 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
     if tile.kind == "kpi":
         measure = chosen[0]
         row = output["rows"][0]
-        if measure.op == "growth":
-            value, reason = _change(row[0], row[1], "period")
-        else:
-            value = row[0]
-            reason = _why_missing(measure) if value is None else None
+        value, reason = _kpi_value(spec, measure, row, conditions or [])
         return {
             "value": value,
-            "display": format_value(value, _format(measure)),
+            "display": format_value(value, _format(spec, measure)),
             **({"note": reason} if reason else {}),
-            **({"is_empty": True} if measure.op != "growth" and row[2] == 0 else {}),
+            **({"is_empty": True} if measure.op not in DERIVED and row[2] == 0 else {}),
         }
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
     grain = grain_of(dimension, state)
@@ -319,15 +457,11 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState | None = N
     cut = output["row_count"] > len(rows)
     columns, reasons = [], []
     for n, measure in enumerate(chosen):
-        if measure.op == "growth":
-            pairs = _growth_by_group(rows, n + 1, grain)
-            columns.append([p[0] for p in pairs])
-            reasons.append([p[1] for p in pairs])
-        else:
-            columns.append([r[n + 1] for r in rows])
-            reasons.append([_why_missing(measure) if r[n + 1] is None else None for r in rows])
+        pairs = _column(measure, n, rows, grain, output, cut)
+        columns.append([p[0] for p in pairs])
+        reasons.append([p[1] for p in pairs])
     labels = [r[0] for r in rows]
-    shown = [[format_value(v, _format(m)) for v in col] for m, col in zip(chosen, columns)]
+    shown = [[format_value(v, _format(spec, m)) for v in col] for m, col in zip(chosen, columns)]
     shorter = tile.kind == "table" and output["row_count"] > MAX_TABLE_ROWS
     result = {"cut_off": cut or shorter or dimension.top is not None}
     if not rows:

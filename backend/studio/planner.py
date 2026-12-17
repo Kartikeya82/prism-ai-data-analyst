@@ -9,7 +9,7 @@ tile's own order, so a tile's numbers do not depend on which tiles sit beside it
 from dataclasses import dataclass, field
 
 from backend.studio import semantics
-from backend.studio.spec import Dimension, Spec, Tile
+from backend.studio.spec import TIME_OPS, Dimension, Spec, Tile
 from backend.studio.state import Condition, DashboardState
 
 
@@ -42,7 +42,7 @@ def plan(
     jobs: list[Job] = []
     for tile, conditions, sql in prepared:
         first = measures[tile.measure_ids[0]]
-        if tile.kind == "kpi" and first.op != "growth":
+        if tile.kind == "kpi" and first.op not in TIME_OPS:
             key = ("kpis", tuple(conditions))
         elif tile.kind != "kpi" and dimensions[tile.dimension].top is None:
             dimension = dimensions[tile.dimension]
@@ -106,7 +106,7 @@ def split(job: Job, output: dict, spec: Spec) -> dict[str, dict] | None:
         picks = [1 + job.measures.index(m) for m in tile.measure_ids]
         rows = [[row[0], *[row[i] for i in picks]] for row in output["rows"]]
         sort = semantics.sort_name(
-            job.dimension, job.grain, parts[tile.measure_ids[0]].op != "growth"
+            job.dimension, job.grain, semantics.has_value(parts[tile.measure_ids[0]])
         )
         out[tile.id] = {"rows": _ordered(rows, sort), "row_count": output["row_count"]}
     return out

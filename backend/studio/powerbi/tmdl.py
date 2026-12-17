@@ -36,11 +36,12 @@ def _m_text(text: str) -> str:
 def data_table(spec: Spec, integral: frozenset = frozenset()) -> str:
     day = dax_map.day_column(spec) if spec.main_date and dax_map.needs_date_table(spec) else None
     lines = [f"table {name(dax_map.TABLE)}", f"\tlineageTag: {tag('table', dax_map.TABLE)}", ""]
+    parts = {m.id: m for m in spec.measures}
     for measure in dax_map.used_measures(spec):
         label = dax_map.measure_names(spec)[measure.id]
         lines += [
             f"\tmeasure {name(label)} = {dax_map.dax(spec, measure)}",
-            f"\t\tformatString: {dax_map.format_string(measure, integral)}",
+            f"\t\tformatString: {dax_map.format_string(measure, integral, parts.get(measure.of))}",
             f"\t\tlineageTag: {tag('measure', measure.id)}",
             "",
         ]

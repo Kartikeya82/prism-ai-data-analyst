@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.studio.spec import Measure, Spec, Tile
+from backend.studio.spec import DERIVED, Measure, Spec, Tile
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
 RECOUNT = "Independent recount"
@@ -82,6 +82,46 @@ def shares_within_bounds(shares: list[float | None]) -> Check | None:
         "Shares are between 0% and 100%",
         low >= 0 and high <= 1 + 1e-9,
         f"The shares run from {low:.1%} to {high:.1%}.",
+    )
+
+
+def shares_add_up(values: list[float | None], cut_off: bool = False) -> Check | None:
+    """Shares of a total that every group is part of add up to 100%."""
+    if cut_off or not values or any(v is None for v in values):
+        return None
+    added = sum(values)
+    return Check("Shares add up to 100%", _same(added, 1.0), f"The shares add up to {added:.4%}.")
+
+
+def running_ends_at_total(
+    values: list[float | None], total: float | None, cut_off: bool = False
+) -> Check | None:
+    """A running total over every group ends at the total of all of them."""
+    known = [v for v in values if v is not None]
+    if cut_off or not known or total is None:
+        return None
+    return Check(
+        "Running total ends at the total",
+        _same(known[-1], total),
+        f"The running total ends at {known[-1]:,.2f}; the total is {total:,.2f}.",
+    )
+
+
+def ranks_are_consistent(ranks: list[float | None], ties: str) -> Check | None:
+    """Ranks start at 1 and follow the stated tie rule: with "skip" a rank is 1 plus the number of groups
+    ranked above it, with "dense" it is 1 plus the number of ranks above it."""
+    known = sorted(int(r) for r in ranks if r is not None)
+    if not known:
+        return None
+    shown = sorted(set(known))
+    wanted = [
+        1 + sum(1 for r in known if r < rank) if ties == "skip" else n + 1
+        for n, rank in enumerate(shown)
+    ]
+    return Check(
+        "Ranks follow the tie rule",
+        shown == wanted,
+        f"{len(known)} groups hold {len(shown)} different ranks (tie rule: {ties}).",
     )
 
 
@@ -182,6 +222,130 @@ def _recountable(spec: Spec, tile: Tile, conditions: list[Condition]) -> bool:
     return kinds.get(dimension.field) == "categorical" or kinds.get(dimension.field) == "datetime"
 
 
+# --- calculations, again in pandas ---------------------------------------------------------------------
+
+_MONTHS_IN = {"year": 12, "quarter": 3, "month": 1}
+_BACK = {"yoy": {"year": 1, "quarter": 4, "month": 12}, "mom": {"month": 1}}
+
+
+def _total(frame: pd.DataFrame, measure: Measure, parts: dict) -> float | None:
+    """One measure over every row of `frame`, as SQL defines it (no rows: sums and counts are 0)."""
+    counted = _by_group(frame, pd.Series("all", index=frame.index), measure, parts, False)
+    if counted.empty:
+        return 0.0 if measure.op in ("sum", "count", "distinct_count") else None
+    value = counted.iloc[0]
+    return None if pd.isna(value) else float(value)
+
+
+def _period(label: str, grain: str) -> pd.Period:
+    return pd.Period(label.replace("-Q", "Q") if grain == "quarter" else label, grain[0].upper())
+
+
+def _named(period: pd.Period, grain: str) -> str:
+    if grain == "year":
+        return str(period.year)
+    if grain == "quarter":
+        return f"{period.year}-Q{period.quarter}"
+    return period.strftime("%Y-%m")
+
+
+def _ranked_order(base: pd.Series, dimension, grain) -> pd.Series:
+    """The groups in the order a running total adds them: by date, or by the dimension's value sort."""
+    if grain:
+        return base[base.index != UNKNOWN].sort_index()
+    table = base.rename("v").rename_axis("label").reset_index()
+    up = (dimension.sort or "value_desc") == "value_asc"
+    table = table.sort_values(["v", "label"], ascending=[up, True], na_position="last")
+    return table.set_index("label")["v"]
+
+
+def _compared(spec, frame, base, measure, grain) -> pd.Series:
+    """Year-on-year, month-on-month or previous period for every group: the group a year or a period
+    earlier must exist and have data in all of its months."""
+    local = _local(spec, frame[spec.main_date])
+    labels = _group_names(spec, frame[spec.main_date], grain).fillna(UNKNOWN).astype(object)
+    months = local.dt.to_period("M").groupby(labels).nunique()
+    back = _BACK.get(measure.op, {}).get(grain, 1)
+    out = {}
+    for label in base.index:
+        out[label] = float("nan")
+        if label == UNKNOWN or (measure.op == "mom" and grain != "month"):
+            continue
+        before = _named(_period(label, grain) - back, grain)
+        if before not in base.index or months.get(before, 0) < _MONTHS_IN[grain]:
+            continue
+        now, then = base[label], base[before]
+        if measure.op == "previous_period":
+            out[label] = then
+        elif pd.notna(now) and pd.notna(then) and then != 0:
+            out[label] = (now - then) / abs(then)
+    return pd.Series(out, dtype="float64")
+
+
+def _calculated(
+    full: pd.DataFrame,
+    frame: pd.DataFrame,
+    labels: pd.Series,
+    measure: Measure,
+    parts: dict,
+    spec: Spec,
+    dimension,
+    grain,
+    conditions: list[Condition],
+) -> pd.Series:
+    """A calculation (see calculations.py) for every group, worked out from the base measure's groups."""
+    base = _by_group(frame, labels, parts[measure.of], parts, False)
+    if measure.op == "percent_of_total":
+        kept = [c for c in conditions if measure.total == "all_rows" or c.field != dimension.field]
+        whole = _total(full[mask(full, spec, kept)], parts[measure.of], parts)
+        return base / whole if whole else base * float("nan")
+    if measure.op == "rank":
+        method = "min" if measure.ties == "skip" else "dense"
+        return base.round(9).rank(ascending=False, method=method)
+    if measure.op == "ytd":
+        known = base[base.index != UNKNOWN].sort_index()
+        done = known.groupby(known.index.str[:4]).cumsum()
+        return done.reindex(base.index)
+    if measure.op == "running_total":
+        return _ranked_order(base, dimension, grain).cumsum().reindex(base.index)
+    return _compared(spec, frame, base, measure, grain)
+
+
+def _calculated_one(
+    full: pd.DataFrame, measure: Measure, parts: dict, spec: Spec, conditions: list[Condition]
+) -> float | None:
+    """A one-number comparison or year to date, worked out from the days of the date range."""
+    window = [c for c in conditions if c.field == spec.main_date and c.start and c.end]
+    others = [c for c in conditions if c.field != spec.main_date or not (c.start or c.end)]
+    part = full[mask(full, spec, others)]
+    day = _local(spec, part[spec.main_date]).dt.normalize()
+    start, end = pd.Timestamp(window[0].start), pd.Timestamp(window[0].end)
+    base = parts[measure.of]
+
+    def over(a: pd.Timestamp, b: pd.Timestamp) -> pd.DataFrame:
+        return part[(day >= a) & (day <= b)]
+
+    if measure.op == "ytd":
+        rows = over(pd.Timestamp(year=end.year, month=1, day=1), end)
+        return _total(rows, base, parts) if len(rows) else None
+    if measure.op == "previous_period":
+        length = pd.Timedelta(days=(end - start).days + 1)
+        a, b = start - length, start - pd.Timedelta(days=1)
+    else:
+        step = pd.DateOffset(years=1) if measure.op == "yoy" else pd.DateOffset(months=1)
+        a, b = start - step, end - step
+    before = over(a, b)
+    have = _local(spec, before[spec.main_date]).dt.to_period("M").nunique()
+    if have < len(pd.period_range(a, b, freq="M")):
+        return None
+    now, then = _total(over(start, end), base, parts), _total(before, base, parts)
+    if measure.op == "previous_period":
+        return then
+    if now is None or then is None or then == 0:
+        return None
+    return (now - then) / abs(then)
+
+
 def recount(
     record: dict,
     version: str,
@@ -201,7 +365,21 @@ def recount(
     if frame is None:
         return None
     parts = {m.id: m for m in spec.measures}
-    frame = frame[mask(frame, spec, conditions)]
+    full, frame = frame, frame[mask(frame, spec, conditions)]
+    first = parts[tile.measure_ids[0]]
+    if tile.kind == "kpi" and first.op in DERIVED:
+        again = _calculated_one(full, first, parts, spec, conditions)
+        value = shown["value"]
+        ok = _same(None if value is None else float(value), again)
+        return Check(
+            RECOUNT,
+            ok,
+            (
+                "Recounted 1 value in pandas: it matches."
+                if ok
+                else f"The recount disagrees: {value} against {again}."
+            ),
+        )
     if tile.kind == "kpi":
         labels = pd.Series("all", index=frame.index)
         rows = [["all", shown["value"]]]
@@ -214,7 +392,12 @@ def recount(
         rows = shown["rows"]
     wrong = []
     for n, measure_id in enumerate(tile.measure_ids):
-        counted = _by_group(frame, labels, parts[measure_id], parts, False)
+        if parts[measure_id].op in DERIVED:
+            counted = _calculated(
+                full, frame, labels, parts[measure_id], parts, spec, dimension, grain, conditions
+            )
+        else:
+            counted = _by_group(frame, labels, parts[measure_id], parts, False)
         for row in rows:
             label, value = row[0], (row[n + 1] if tile.kind != "kpi" else row[1])
             if tile.kind == "kpi" and counted.empty:  # no row passes: sums and counts are zero
