@@ -8,7 +8,7 @@ import re
 
 from backend.studio.powerbi import dax_map
 from backend.studio.powerbi.dax_map import DATE_TABLE, TABLE
-from backend.studio.semantics import grain_of, sort_name
+from backend.studio.semantics import grain_of, has_value, sort_name
 from backend.studio.spec import Dimension, Spec, Tile
 from backend.studio.state import DashboardState
 
@@ -149,7 +149,7 @@ def _tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
         dimension = dims[tile.dimension]
         grain = grain_of(dimension, DashboardState())
         category = _category(dimension, grain)
-        order = sort_name(dimension, grain, parts[tile.measure_ids[0]].op != "growth")
+        order = sort_name(dimension, grain, has_value(parts[tile.measure_ids[0]]))
         if tile.kind == "table":
             state["Values"] = {"projections": [_projection(category), *map(_projection, measures)]}
         else:

@@ -24,7 +24,7 @@ from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
 from backend.studio import invariants, planner, semantics
 from backend.studio import state as states
-from backend.studio.spec import ADDITIVE, NEVER_RISES, Spec, Tile
+from backend.studio.spec import ADDITIVE, DERIVED, NEVER_RISES, Spec, Tile
 
 RUNS: OrderedDict[str, dict] = OrderedDict()
 KEPT = 50
@@ -141,13 +141,37 @@ _OPS = {
 }
 
 
+_CALCULATIONS = {
+    "growth": lambda m, base: f"Change in ({base}) against the previous period",
+    "yoy": lambda m, base: f"Change in ({base}) against the same period a year earlier",
+    "mom": lambda m, base: f"Change in ({base}) against the previous month",
+    "previous_period": lambda m, base: f"The previous period's value of ({base})",
+    "ytd": lambda m, base: f"({base}) added up from the start of each year",
+    "percent_of_total": lambda m, base: (
+        f"Share of the total of ({base}) over "
+        + (
+            "every row that passes the filters"
+            if m.total == "all_rows"
+            else "every row that passes the filters except those on the tile's own dimension"
+        )
+    ),
+    "running_total": lambda m, base: f"Running total of ({base}), in the order shown",
+    "rank": lambda m, base: f"Rank of ({base}), highest first; tied groups share a rank "
+    + (
+        "skipping the next ranks, as 1, 1, 3"
+        if m.ties == "skip"
+        else "without skipping any, as 1, 1, 2"
+    ),
+}
+
+
 def _measure_text(spec: Spec, measure_id: str) -> str:
     parts = {m.id: m for m in spec.measures}
     m = parts[measure_id]
     if m.op == "ratio":
         return f"{_measure_text(spec, m.numerator)} divided by {_measure_text(spec, m.denominator)}"
-    if m.op == "growth":
-        return f"Change in ({_measure_text(spec, m.of)}) against the previous period"
+    if m.op in _CALCULATIONS:
+        return _CALCULATIONS[m.op](m, _measure_text(spec, m.of))
     return f"{_OPS[m.op]} {m.field}" if m.field else "Number of rows"
 
 
@@ -178,7 +202,10 @@ def finish_tile(
     try:
         shown["sql"] = semantics.tile_sql(spec, tile, conditions, state)
         shown["method"] = _method(spec, tile, state)
-        shown.update(semantics.shape(spec, tile, output, state))
+        extra = semantics.extra_sql(spec, tile, conditions, state)
+        if extra:  # a comparison's months with data, a share's total
+            output = {**output, "extra": {k: _ask(sql, ctx)["rows"] for k, sql in extra.items()}}
+        shown.update(semantics.shape(spec, tile, output, state, conditions))
         if shown.pop("is_empty", False):
             shown["empty"] = {
                 "message": "No data for this selection",
@@ -217,7 +244,7 @@ def _checks(
     measure = parts[tile.measure_ids[0]]
     found = []
     if tile.kind == "kpi":
-        if measure.op != "growth" and shown["value"] is not None:
+        if measure.op not in DERIVED and shown["value"] is not None:
             if measure.op in ("count", "distinct_count"):
                 matched = _ask(semantics.total_sql(spec, measure.id, conditions), ctx)["rows"][0][2]
                 found.append(invariants.count_within_rows([shown["value"]], matched))
@@ -240,6 +267,8 @@ def _checks(
             found.append(
                 invariants.count_within_rows([v for _, v in pairs if v is not None], row[2])
             )
+        elif measure.op in ("percent_of_total", "running_total", "rank") and pairs:
+            found += _calculation_checks(spec, tile, measure, conditions, shown, pairs, ctx)
     record = registry.get(ctx.source["dataset_id"])
     if record is not None:
         try:
@@ -249,6 +278,25 @@ def _checks(
         except (OSError, ValueError):  # the file cannot be read again: no recount, so not Verified
             pass
     return [c for c in found if c is not None]
+
+
+def _calculation_checks(spec, tile, measure, conditions, shown, pairs, ctx) -> list:
+    """Checks on a share, a running total or a rank that need no second reading of the file."""
+    values = [v for _, v in pairs]
+    if measure.op == "rank":
+        return [invariants.ranks_are_consistent(values, measure.ties)]
+    total = _ask(semantics.total_sql(spec, measure.of, conditions), ctx)["rows"][0]
+    if measure.op == "percent_of_total":
+        found = [invariants.shares_within_bounds(values) if total[1] >= 0 else None]
+        if measure.total == "all_rows":
+            found.append(invariants.shares_add_up(values, shown["cut_off"]))
+        return found
+    dated = any(label == "Unknown" for label, _ in pairs) and any(
+        d.id == tile.dimension and d.grain for d in spec.dimensions
+    )
+    if dated:  # rows with no date are not in the running total, so the total does not apply
+        return []
+    return [invariants.running_ends_at_total(values, total[0], shown["cut_off"])]
 
 
 def _do(job: planner.Job, spec: Spec, state, ctx: Context, prepared: dict) -> None:
@@ -338,6 +386,7 @@ def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set
         for measure_id in tile.measure_ids:
             queries.append(semantics.total_sql(spec, measure_id, conditions))
             queries.append(semantics.total_sql(spec, measure_id, []))
+        queries += semantics.extra_sql(spec, tile, conditions, state).values()
         for sql in queries:
             try:
                 sql_subset.check(sql, nullable)
