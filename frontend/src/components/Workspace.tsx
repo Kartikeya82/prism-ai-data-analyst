@@ -7,7 +7,9 @@ const VIEWS = ['Chart', 'Table', 'SQL'] as const
 const STEPS = ['Choosing the analysis', 'Running the query', 'Checking the result']
 
 // The landing page's preview of the workspace: a scripted example that loops. It never calls the backend.
-export function Workspace({ clock }: { clock: Clock }) {
+// `embedded` drops its own frame, for use inside the empty workspace's example.
+export function Workspace({ clock, embedded = false }: { clock: Clock; embedded?: boolean }) {
+  const Root = embedded ? 'div' : 'section'
   const { scene, ms, set } = clock
   const [picked, setPicked] = useState<(typeof VIEWS)[number] | null>(null)
   const answered = ms >= T.answer
@@ -19,12 +21,12 @@ export function Workspace({ clock }: { clock: Clock }) {
   const sweep = progress(ms, T.answer + 100, 1300)
 
   return (
-    <section
-      aria-label="Results"
-      data-land-clip
+    <Root
+      aria-label={embedded ? undefined : 'Results'}
+      data-land-clip={embedded ? undefined : true}
       onPointerEnter={() => set(true)}
       onPointerLeave={() => set(false)}
-      className="@container min-w-0 rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto"
+      className={`@container min-w-0 ${embedded ? '' : 'rounded-xl border border-line bg-soft p-4 sm:p-6 lg:overflow-y-auto'}`}
     >
       <p className="min-h-5 text-sm text-muted">
         {sent ? (
@@ -150,6 +152,6 @@ export function Workspace({ clock }: { clock: Clock }) {
           <p className="mt-2 text-sm leading-relaxed text-muted">{scene.recounted ? 'The totals were computed a second time and matched. That checks the figures, not the question.' : 'The query ran safely and returned rows. This kind of query is not recounted.'}</p>
         </section>
       </div>
-    </section>
+    </Root>
   )
 }

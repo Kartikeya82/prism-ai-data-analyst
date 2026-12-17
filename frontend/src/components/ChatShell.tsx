@@ -1,12 +1,20 @@
-import type { FormEvent, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { FormEvent, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 
 export const UserBubble = ({ children }: { children: ReactNode }) => (
   <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-sm bg-accent px-4 py-3 font-medium break-words whitespace-pre-wrap text-on-accent">{children}</p>
 )
 
 export const ReplyBubble = ({ children }: { children: ReactNode }) => (
-  <p className="mt-4 w-fit max-w-[90%] rounded-xl rounded-bl-sm bg-soft px-4 py-3 leading-relaxed break-words">{children}</p>
+  <div className="mt-4 w-fit max-w-[90%] rounded-xl rounded-bl-sm bg-soft px-4 py-3 leading-relaxed break-words">{children}</div>
 )
+
+// Enter sends the question; Shift+Enter adds a line.
+export function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    event.preventDefault()
+    event.currentTarget.form?.requestSubmit()
+  }
+}
 
 type Props = {
   children: ReactNode

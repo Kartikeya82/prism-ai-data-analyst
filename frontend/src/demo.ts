@@ -13,7 +13,7 @@ export const T = {
 }
 const TICK = 50
 
-export type Clock = { index: number; ms: number; scene: (typeof SCENES)[number]; set: (paused: boolean) => void }
+export type Clock = { index: number; ms: number; scene: (typeof SCENES)[number]; set: (paused: boolean) => void; show: (index: number) => void }
 
 export const upTo = (text: string, ms: number, from: number, perChar: number) =>
   text.slice(0, Math.max(0, Math.min(text.length, Math.floor((ms - from) / perChar))))
@@ -26,6 +26,7 @@ export const progress = (ms: number, from: number, length: number) => {
 const still = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // A looping, scripted example of the workspace. With reduced motion it stays on the finished first scene.
+// `show` starts a scene from its beginning (or, with reduced motion, shows its finished frame).
 export function useDemo(): Clock {
   const [time, setTime] = useState(() => (still() ? T.sql - 1 : 0))
   const [paused, setPaused] = useState(false)
@@ -37,5 +38,6 @@ export function useDemo(): Clock {
     return () => clearInterval(id)
   }, [paused])
   const index = Math.floor(time / T.end) % SCENES.length
-  return { index, ms: time % T.end, scene: SCENES[index], set: setPaused }
+  const show = (scene: number) => setTime(scene * T.end + (still() ? T.sql - 1 : 0))
+  return { index, ms: time % T.end, scene: SCENES[index], set: setPaused, show }
 }

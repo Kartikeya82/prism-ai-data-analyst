@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDemo } from '../demo'
 import { request, postJson } from '../api'
 import { deleteChat, getChat, hasAnswers, lastAnswer, listChats, moveOldChats, saveChat, type Chat, type Summary, type Turn } from '../chats'
 import { AnswerView } from './AnswerView'
@@ -9,11 +10,25 @@ import { DataRail } from './DataRail'
 import { EmptyWorkspace } from './EmptyWorkspace'
 import type { Dataset } from './FileUpload'
 import { LiveChat, sessionOf } from './LiveChat'
+import { NoFileChat } from './NoFileChat'
 import { Preview } from './Preview'
 import { SourcesPanel } from './SourcesPanel'
 import { StreamPanel } from './StreamPanel'
 
-// `live` is the real workspace: a list of chats on the left, empty until a file is loaded.
+// The workspace before any file is open: the example in the results, and a chat that can only point to it.
+// It owns the example's clock, so that the chat can replay a scene, and it is removed once a file is open.
+function NoFile({ onLoad }: { onLoad: (dataset: Dataset) => void }) {
+  const clock = useDemo()
+  const upload = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <EmptyWorkspace onLoad={onLoad} clock={clock} uploadRef={upload} />
+      <NoFileChat onOpenUpload={() => upload.current?.click()} onShow={clock.show} />
+    </>
+  )
+}
+
+// `live` is the real workspace: a list of chats on the left, and the example until a file is loaded.
 // Otherwise the panels are the landing page's preview and show the example.
 export function Panels({ live = false, wanted = null }: { live?: boolean; wanted?: { answer: string } | null }) {
   const [opened, setOpened] = useState<Record<string, Chat>>({}) // the chats worked on or opened in this visit
@@ -111,9 +126,9 @@ export function Panels({ live = false, wanted = null }: { live?: boolean; wanted
           {answer && <AnswerView answer={answer} onApply={(planId, approved) => applyCleaning(active, planId, approved)} />}
         </DataPreview>
       ) : live ? (
-        <EmptyWorkspace onLoad={start} />
+        <NoFile onLoad={start} />
       ) : null}
-      {live ? (
+      {live && active ? (
         <LiveChat key={`chat-${active?.id}`} chatId={active?.id} dataset={active?.dataset} turns={active?.turns ?? []} onTurns={(change) => active && update(active.id, change)} />
       ) : null}
       {!live && <Preview />}
