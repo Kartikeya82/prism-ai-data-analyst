@@ -32,6 +32,15 @@ def test_pages_whose_ids_differ_only_in_punctuation_get_their_own_power_bi_page(
         assert visuals == [f"definition/pages/{page}/visuals/p{n}/visual.json"]  # its tile only
 
 
+def test_a_tooltip_pages_column_is_a_tooltip_field_in_desktop(paged):
+    """Desktop 2.161.851.0 showed the tooltip page's column as an ordinary page filter ("region is (All)")
+    and the Tooltip well empty; with howCreated Drillthrough it shows it in the Tooltip well (seen in
+    Desktop, docs/studio-review-week13.md)."""
+    files = pbir.files(parse(paged["spec"]), "Sales")
+    tip = json.loads(files["definition/pages/ReportSection_tip/page.json"])
+    assert tip["filterConfig"]["filters"][0]["howCreated"] == "Drillthrough"
+
+
 def test_the_hierarchy_check_refuses_levels_that_are_not_column_names(paged):
     """A list inside `levels` was a server error (unhashable type)."""
     got = paged["client"].post(

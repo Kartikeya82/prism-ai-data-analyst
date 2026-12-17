@@ -421,7 +421,8 @@ def _binding(spec: Spec, page, name: str) -> dict:
                     "name": bound,
                     "field": field,
                     "type": "Categorical",
-                    **({"howCreated": "Drillthrough"} if kind == "Drillthrough" else {}),
+                    # also on a tooltip page: without it Desktop shows a plain page filter, not a tooltip field
+                    "howCreated": "Drillthrough",
                 }
             ]
         },
