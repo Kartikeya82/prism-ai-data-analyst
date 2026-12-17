@@ -698,6 +698,15 @@ def _link_problems(spec: Spec) -> list[str]:
                 f"The link '{r.main_column}' to '{r.table}.{r.column}' joins columns of different kinds, "
                 "or a kind that cannot be a key."
             )
+    for t in used_tables(
+        spec
+    ):  # joined, its columns sit beside the main ones: a name may not be on both
+        clash = sorted({f"{t.alias}.{c.name}" for c in t.columns} & main.keys())
+        if clash:
+            found.append(
+                f"The main dataset has a column called '{clash[0]}', which is also a field of the linked table "
+                f"'{t.alias}'; link that table under another name."
+            )
     from backend.studio import pages  # it reads this module, so it is loaded late
 
     shown = field_kinds(spec)

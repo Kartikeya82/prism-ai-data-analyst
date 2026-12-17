@@ -111,7 +111,7 @@ def test_every_query_a_linked_dashboard_runs_is_inside_the_subset(linked):
     sql = semantics.tile_sql(
         spec, spec.tiles[1], states.conditions(spec, state, "by_segment"), state
     )
-    assert 'LEFT JOIN customers_unique ON "customer_id" = "customers_unique.customer_id"' in sql
+    assert 'LEFT JOIN "customers_unique" ON "customer_id" = "customers_unique.customer_id"' in sql
     assert '"customers_unique.segment"' in sql
 
 

@@ -152,6 +152,13 @@ def link_reasons(spec: Spec, main: pd.DataFrame, frames: dict[str, pd.DataFrame]
         for field in sorted(f for f in used if lookup_field(spec, f)[0] is table):
             column = lookup_field(spec, field)[1]
             reasons.append(_clash(field, rows[column]))
+        held = rows[link.column].dropna()
+        twice = sorted({str(k) for k in held[held.duplicated()]})
+        if twice:  # the data changed after the link was accepted; Power BI refuses such a model
+            reasons.append(
+                f"'{table.alias}' holds the key '{link.column}' more than once ({', '.join(repr(k) for k in twice[:3])}); "
+                "a many-to-one link needs each key once. Check the link again on the data as it is now."
+            )
         if next(c.type for c in table.columns if c.name == link.column) != "categorical":
             continue
         keys = rows[link.column].dropna().astype(str)

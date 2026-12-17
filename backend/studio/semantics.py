@@ -107,7 +107,7 @@ def source(spec: Spec) -> str:
     for table in used_tables(spec):
         link = relationship_of(spec, table)
         text += (
-            f" LEFT JOIN {table.alias} ON {_name(link.main_column)} = "
+            f" LEFT JOIN {_name(table.alias)} ON {_name(link.main_column)} = "  # quoted: `order` is a name too
             f"{_name(table.alias + '.' + link.column)}"
         )
     return text
