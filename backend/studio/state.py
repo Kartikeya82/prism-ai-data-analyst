@@ -198,8 +198,14 @@ def _page_problems(spec: Spec, given: DashboardState) -> list[str]:
         )
     if not drill.values:
         reasons.append("Say which value to open details for.")
-    if pages.get(spec, drill.from_page) is None:
+    origin = pages.get(spec, drill.from_page)
+    if origin is None:
         reasons.append(f"There is no page called '{drill.from_page}' to go back to.")
+    elif origin.kind != "page":
+        reasons.append(
+            "Details open from an ordinary page only: opened from a detail page, the new page would "
+            "lose the value the first one was opened on."
+        )
     elif dimension is not None:
         tile = next(t for t in spec.tiles if t.id == drill.tile)
         if pages.page_id(spec, tile) != drill.from_page:

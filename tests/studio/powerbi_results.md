@@ -1,6 +1,6 @@
-# Power BI results (Weeks 9-12)
+# Power BI results (Weeks 9-13)
 
-Power BI Desktop 2.161.851.0; checked 17 Dec 2026 by `python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, run in Power BI Desktop under the same filters and selections as Studio (see the script for how a state becomes a query), compared with Studio's tile: values to 1e-9, group by group, the ranking of groups, and each total's display text against DAX `FORMAT` with the exported format string.
+Power BI Desktop 2.161.851.0; checked 18 Dec 2026 by `python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, run in Power BI Desktop under the same filters and selections as Studio (see the script for how a state becomes a query), compared with Studio's tile: values to 1e-9, group by group, the ranking of groups, and each total's display text against DAX `FORMAT` with the exported format string.
 
 ## 1. Every measure
 
@@ -65,6 +65,22 @@ Role names, from Desktop 2.161.851.0's own visual capabilities and the drawn rep
 | window | waterfall | known difference | ('step', 'Unknown'): not in Studio, 0 in Power BI; ('step', 'cancelled'): not in Studio, 0 in Power BI; ('step', 'completed'): not in Studio, 0 in Power BI |
 | EUR, unknown status | cum | known difference | Unknown: no value in Studio, group omitted in Power BI |
 | selection | waterfall | known difference | ('step', 'Unknown'): not in Studio, 0 in Power BI; ('step', 'cancelled'): not in Studio, 0 in Power BI; ('step', 'completed'): not in Studio, 0 in Power BI |
+
+# Week 13: pages, drill-through and tooltip pages
+
+Added by the review of Week 13 (`docs/studio-review-week13.md`). A state on a detail page is Studio's drill: the value, plus everything that restricted the clicked tile (the dashboard's filters, the clicked tile's page filters and the selections on its page); a tooltip state is what `POST /tooltip` runs. Power BI's numbers are the exported measures under the same filters. Each other page was also opened as the active page and photographed (`powerbi/shots/dashboard{n}_{page}.png`).
+
+## 10. Pages, drill-through and tooltips (Week 13)
+
+30 match, 0 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard10.png`.
+
+## 11. Pages on the hard data (Week 13)
+
+18 match, 1 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard11.png`.
+
+| State | Tile | Result | Detail |
+|---|---|---|---|
+| details of two statuses, a window and a currency | d_waterfall | known difference | ('step', 'EUR'): not in Studio, 0 in Power BI |
 
 ## Checklist (what was checked, and how)
 

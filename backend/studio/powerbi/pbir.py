@@ -377,10 +377,17 @@ def _interactions(spec: Spec, slicers: list[tuple], tiles: list[Tile]) -> list[d
 
 
 def _page_name(spec: Spec, page) -> str:
-    """The first page keeps the name a one-page report always had; the others are named by their id."""
-    if page.id == spec.pages[0].id:
-        return PAGE_NAME
-    return f"{PAGE_NAME}_{re.sub(r'[^A-Za-z0-9]+', '_', page.id)}"[:50]
+    """The first page keeps the name a one-page report always had; the others are named by their id.
+    Ids that read the same once cleaned or cut to 50 characters ('a-b', 'a_b') get a number, so each
+    page has a folder of its own."""
+    taken: dict[str, str] = {}
+    for n, p in enumerate(spec.pages):
+        name = PAGE_NAME if n == 0 else f"{PAGE_NAME}_{re.sub(r'[^A-Za-z0-9]+', '_', p.id)}"[:50]
+        base, k = name, n
+        while name in taken.values():
+            name, k = f"{base[:44]}_{k}", k + 1
+        taken[p.id] = name
+    return taken[page.id]
 
 
 def _true() -> dict:
@@ -414,7 +421,8 @@ def _binding(spec: Spec, page, name: str) -> dict:
                     "name": bound,
                     "field": field,
                     "type": "Categorical",
-                    **({"howCreated": "Drillthrough"} if kind == "Drillthrough" else {}),
+                    # also on a tooltip page: without it Desktop shows a plain page filter, not a tooltip field
+                    "howCreated": "Drillthrough",
                 }
             ]
         },

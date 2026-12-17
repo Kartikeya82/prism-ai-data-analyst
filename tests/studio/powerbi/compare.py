@@ -32,9 +32,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.data import registry  # noqa: E402
 from backend.db import sqlite  # noqa: E402
-from backend.studio import runner, semantics  # noqa: E402
+from backend.studio import pages, runner, semantics  # noqa: E402
 from backend.studio import state as states  # noqa: E402
-from backend.studio.powerbi import dax_map, package, pbir_charts  # noqa: E402
+from backend.studio.powerbi import dax_map, package, pbir, pbir_charts  # noqa: E402
 from backend.studio.spec import parse  # noqa: E402
 from backend.studio.state import UNKNOWN  # noqa: E402
 from benchmarks import studio_data  # noqa: E402
@@ -443,7 +443,7 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
         for name, raw in plan.items():
             state = states.parse(spec, raw)
             run = runner.execute(spec, state, source, version, "duckdb")
-            for tile in spec.tiles:
+            for tile in pages.run_tiles(spec, state):  # the page on show (Week 13)
                 key = f"{name}|{tile.id}"
                 queries[key] = dax_for(spec, tile, states.conditions(spec, state, tile.id))
                 for name_, sql in dax_extra(
@@ -505,12 +505,23 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
         screenshot(desktop, shots / f"dashboard{number}.png")
     finally:
         close_desktop(desktop)
+    for page in spec.pages[1:]:  # Week 13: each other page, opened as the active page, for the eye
+        listing = next(folder.glob("*.Report")) / "definition" / "pages" / "pages.json"
+        meta = json.loads(listing.read_text(encoding="utf-8"))
+        meta["activePageName"] = pbir._page_name(spec, page)
+        listing.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        desktop, _ = open_in_desktop(pbip)
+        try:
+            time.sleep(15)  # the page draws after the model has loaded
+            screenshot(desktop, HERE / "shots" / f"dashboard{number}_{page.id}.png")
+        finally:
+            close_desktop(desktop)
     return out
 
 
 def write(results: list[dict]) -> None:
     lines = [
-        "# Power BI results (Weeks 9-12)",
+        "# Power BI results (Weeks 9-13)",
         "",
         f"Power BI Desktop {BIN.parent.name.split('_')[1] if BIN else '?'}; checked {time.strftime('%d %b %Y')} by "
         "`python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, "
@@ -537,6 +548,18 @@ def write(results: list[dict]) -> None:
                 "Y (seen to draw; not found in the installed files). Conditional formatting: `values.backColor` "
                 "and `values.dataBars` with `selector.metadata` draw, but a colour only once its selector also "
                 "names every cell (`dataViewWildcard`).",
+                "",
+            ]
+        if n == 10:
+            lines += [
+                "# Week 13: pages, drill-through and tooltip pages",
+                "",
+                "Added by the review of Week 13 (`docs/studio-review-week13.md`). A state on a detail page is "
+                "Studio's drill: the value, plus everything that restricted the clicked tile (the dashboard's "
+                "filters, the clicked tile's page filters and the selections on its page); a tooltip state is what "
+                "`POST /tooltip` runs. Power BI's numbers are the exported measures under the same filters. Each "
+                "other page was also opened as the active page and photographed "
+                "(`powerbi/shots/dashboard{n}_{page}.png`).",
                 "",
             ]
         counts = {

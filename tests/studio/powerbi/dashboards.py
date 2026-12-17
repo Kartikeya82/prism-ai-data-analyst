@@ -526,6 +526,154 @@ def charts_on_hard_data(frame: pd.DataFrame):
     return "Weeks 10-12 on the hard data", HARD, measures, dims, filters, tiles, states
 
 
+def _drill(tile: str, values: list, from_page: str, page: str, **more) -> dict:
+    return {"page": page, "drill": {"tile": tile, "values": values, "from_page": from_page}, **more}
+
+
+def pages_and_drill_through(frame: pd.DataFrame):
+    """Week 13 (added by its review): pages, a page filter, a drill-through detail page and a tooltip page.
+    A detail page's state is Studio's drill (the value and everything that restricted the clicked tile);
+    a tooltip state is what POST /tooltip runs."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "share", "op": "percent_of_total", "of": "total", "total": "all_rows"},
+        {"id": "rank", "op": "rank", "of": "total", "ties": "skip"},
+    ]
+    tiles = [
+        kpi("k_total", "total"),
+        _t("by_region", "bar", "Revenue by region", measure="total", dimension="region", tooltip="tip"),
+        _t("by_status", "bar", "Rows by status", measure="rows", dimension="status"),
+        _t("s_total", "kpi", "Revenue (second page)", measure="total", page="second"),
+        _t("s_region", "bar", "Revenue by region (second page)", measure="total", dimension="region", page="second"),
+        _t("d_total", "kpi", "Revenue of the region", measure="total", page="details"),
+        _t("d_rows", "kpi", "Rows of the region", measure="rows", page="details"),
+        _t("d_share", "bar", "Share by status", measure="share", dimension="status", page="details"),
+        _t("d_rank", "table", "Rank of statuses", measures=["total", "rank"], dimension="status", page="details"),
+        _t("d_combo", "combo", "Revenue and rows by status", measures=["total", "rows"], dimension="status", page="details"),
+        _t("d_month", "line", "Revenue by month", measure="total", dimension="month", page="details"),
+        _t("t_total", "kpi", "Revenue", measure="total", page="tip"),
+        _t("t_rows", "kpi", "Rows", measure="rows", page="tip"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "status", "field": "status"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+    ]
+    statuses = sorted(frame["status"].dropna().unique())
+    pages = [
+        {"id": "overview", "title": "Overview"},
+        {
+            "id": "second",
+            "title": "Second",
+            "filters": [{"id": "p_status", "field": "status", "kind": "category"}],
+        },
+        {"id": "details", "title": "Region details", "kind": "detail", "field": "region"},
+        {"id": "tip", "title": "Region tooltip", "kind": "tooltip", "field": "region"},
+    ]
+    regions = _regions(frame, 3)
+    window = _range(frame, 60, 120)
+    states = {
+        "base": {},
+        "page filter set, first page": {"filters": {"p_status": [statuses[0]]}},
+        "second page, page filter and window": {
+            "page": "second",
+            "filters": {"p_status": [statuses[0]], "when": window},
+        },
+        "details of a region": _drill("by_region", [regions[0]], "overview", "details"),
+        "details under filters and a selection": _drill(
+            "by_region",
+            [regions[1]],
+            "overview",
+            "details",
+            filters={"when": window, "region": regions[:2]},
+            selections={"by_status": [statuses[0]]},
+        ),
+        "details from the second page": _drill(
+            "s_region",
+            [regions[2]],
+            "second",
+            "details",
+            filters={"p_status": statuses[:2]},
+        ),
+        "tooltip of a region": _drill("by_region", [regions[0]], "overview", "tip"),
+        "tooltip under a window": _drill(
+            "by_region", [regions[1]], "overview", "tip", filters={"when": window}
+        ),
+    }
+    return (
+        "Pages, drill-through and tooltips (Week 13)",
+        CLEAN,
+        measures,
+        dims,
+        FILTERS,
+        tiles,
+        states,
+        pages,
+    )
+
+
+def pages_on_hard_data(frame: pd.DataFrame):
+    """Week 13 on the hard data: a detail page on status (with Unknown, the missing status), a tooltip page on
+    currency, the undated rows (a month line on the detail page) and a waterfall on the detail page.
+    """
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+    ]
+    tiles = [
+        kpi("k_rows", "rows"),
+        _t("by_status", "bar", "Rows by status", measure="rows", dimension="status"),
+        _t("by_currency", "bar", "Revenue by currency", measure="total", dimension="currency", tooltip="tip"),
+        _t("d_rows", "kpi", "Rows of the status", measure="rows", page="details"),
+        _t("d_mean", "kpi", "Average of the status", measure="mean", page="details"),
+        _t("d_month", "line", "Rows by month", measure="rows", dimension="month", page="details"),
+        _t("d_waterfall", "waterfall", "Change by currency", measure="total", dimension="currency", page="details",
+           periods=[{"start": "2025-01-01", "end": "2025-06-30"}, {"start": "2025-07-01", "end": "2025-12-31"}]),
+        _t("t_total", "kpi", "Revenue", measure="total", page="tip"),
+        _t("t_status", "bar", "Rows by status", measure="rows", dimension="status", page="tip"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "status", "field": "status"},
+        {"id": "currency", "field": "currency"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+    ]
+    pages = [
+        {"id": "overview", "title": "Overview"},
+        {"id": "details", "title": "Status details", "kind": "detail", "field": "status"},
+        {"id": "tip", "title": "Currency tooltip", "kind": "tooltip", "field": "currency"},
+    ]
+    window = {"start": "2026-01-01", "end": "2026-03-31"}
+    states = {
+        "base": {},
+        "details of the missing status": _drill("by_status", ["Unknown"], "overview", "details"),
+        "details of completed": _drill("by_status", ["completed"], "overview", "details"),
+        "details of two statuses, a window and a currency": _drill(
+            "by_status",
+            ["completed", "Unknown"],
+            "overview",
+            "details",
+            filters={"when": window},
+            selections={"by_currency": ["EUR"]},
+        ),
+        "tooltip of EUR": _drill("by_currency", ["EUR"], "overview", "tip"),
+        "tooltip of EUR, unknown status": _drill(
+            "by_currency", ["EUR"], "overview", "tip", filters={"status": ["Unknown"]}
+        ),
+    }
+    return (
+        "Pages on the hard data (Week 13)",
+        HARD,
+        measures,
+        dims,
+        HARD_FILTERS,
+        tiles,
+        states,
+        pages,
+    )
+
+
 BUILDERS = [
     every_measure,
     missing_values,
@@ -536,13 +684,28 @@ BUILDERS = [
     intermediate_charts,
     advanced_charts,
     charts_on_hard_data,
+    pages_and_drill_through,
+    pages_on_hard_data,
 ]
-KINDS = [CLEAN, HARD, HARD, HARD, CLEAN, CLEAN, CLEAN, CLEAN, HARD]  # the dataset each one runs on
+KINDS = [
+    CLEAN,
+    HARD,
+    HARD,
+    HARD,
+    CLEAN,
+    CLEAN,
+    CLEAN,
+    CLEAN,
+    HARD,
+    CLEAN,
+    HARD,
+]  # each one's dataset
 
 
 def spec_for(build, dataset: dict, frame: pd.DataFrame):
-    """(title, kind, spec dict, states) for one builder."""
-    title, kind, measures, dims, filters, tiles, states = build(frame)
+    """(title, kind, spec dict, states) for one builder. A builder may also return pages (Week 13); each
+    page's tiles are then laid out from the top of that page."""
+    title, kind, measures, dims, filters, tiles, states, *more = build(frame)
     spec = {
         "spec_version": 1,
         "dataset": dataset,
@@ -553,4 +716,7 @@ def spec_for(build, dataset: dict, frame: pd.DataFrame):
         "tiles": tiles,
         "layout": _layout(tiles),
     }
+    if more:
+        on = [[t for t in tiles if t.get("page") == p["id"] or (n == 0 and not t.get("page"))] for n, p in enumerate(more[0])]  # fmt: skip
+        spec |= {"spec_version": 2, "pages": more[0], "layout": [x for group in on for x in _layout(group)]}  # fmt: skip
     return title, kind, spec, states

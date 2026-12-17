@@ -14,7 +14,11 @@ export function chips(spec: Spec, state: StudioState): Chip[] {
     const field = spec.dimensions.find((d) => d.id === source?.dimension)?.field ?? source?.title ?? state.drill.tile
     made.push({ key: `d:${state.drill.tile}`, text: `${field}: ${state.drill.values.join(', ')}`, remove: { type: 'back' } })
   }
-  for (const f of filtersOn(spec, page)) {
+  // A detail page also shows what it carries over from the page it was opened on (that page's filters and the
+  // selections on its other tiles), since they restrict its totals too.
+  const from = state.drill?.from_page
+  const shownFilters = [...filtersOn(spec, page), ...(from ? filtersOn(spec, from) : [])].filter((f, n, all) => all.findIndex((g) => g.id === f.id) === n)
+  for (const f of shownFilters) {
     const value = state.filters[f.id]
     if (!value) continue
     if (Array.isArray(value)) {
@@ -26,7 +30,8 @@ export function chips(spec: Spec, state: StudioState): Chip[] {
     }
   }
   for (const tile of spec.tiles) {
-    if (pageOf(spec, tile) !== page) continue // a click on one page filters that page only
+    const carried = pageOf(spec, tile) === from && tile.id !== state.drill?.tile
+    if (pageOf(spec, tile) !== page && !carried) continue // a click on one page filters that page only
     for (const value of state.selections[tile.id] ?? []) {
       made.push({ key: `s:${tile.id}:${value}`, text: `${tile.title || tile.id}: ${value}`, remove: { type: 'toggle', tile: tile.id, value } })
     }

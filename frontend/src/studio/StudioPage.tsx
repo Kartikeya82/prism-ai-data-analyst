@@ -280,7 +280,8 @@ export default function StudioPage() {
             onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })}
             onLayout={readOnly ? undefined : saveLayout}
             pages={{
-              selections: state.selections,
+              // "Open details" from an ordinary page only: from a detail page the first value would be lost
+              selections: pagesOf(dashboard.spec).find((p) => p.id === page)?.kind === 'detail' ? {} : state.selections,
               onDrill: (tile, values, to) => act({ type: 'drill', tile, value: values[0], values, page: to, from_page: page }),
               onHover,
             }}

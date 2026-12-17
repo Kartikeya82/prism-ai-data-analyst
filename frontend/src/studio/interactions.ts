@@ -1,4 +1,6 @@
-import { allFilters, pageOf, pagesOf } from './pages'
+import { allFilters, detailPagesFor, pageOf, pagesOf } from './pages'
+
+const SELECTABLE_KINDS = ['bar', 'line', 'stacked_bar', 'stacked_bar_100', 'area', 'stacked_area', 'combo', 'pie', 'donut'] // backend spec.SELECTABLE_KINDS
 import type { DateRange, FilterValue, Spec, StudioState } from './types'
 
 // The interaction rules. They are the same rules as backend/studio/state.py; both sides read
@@ -89,7 +91,8 @@ export function prune(state: StudioState, spec: Spec): StudioState {
   const selections = Object.fromEntries(Object.entries(state.selections).filter(([id]) => clickable.has(id)))
   const shown = pagesOf(spec).find((p) => p.id === state.page)
   const source = state.drill && spec.tiles.find((t) => t.id === state.drill!.tile)
-  const keepDrill = !!(shown && source && pageOf(spec, source) === state.drill!.from_page)
+  // ...and only while the tile still has groups of the page's column to click (an edit may have changed it)
+  const keepDrill = !!(shown && source && pageOf(spec, source) === state.drill!.from_page && SELECTABLE_KINDS.includes(source.kind) && detailPagesFor(spec, source).some((p) => p.id === shown.id))
   // A detail page cannot stay open without its value; a page that is gone sends the view to the first page.
   const page = shown && ((shown.kind ?? 'page') === 'page' || keepDrill) ? state.page : undefined
   const same =
