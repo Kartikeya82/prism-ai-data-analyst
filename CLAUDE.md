@@ -183,6 +183,13 @@ so such an export is blocked. Weeks 10-15 are not approved; `v1.5.0`, `v1.6.0`, 
 CI runs the full suite on push. Weeks 2 (973 passed) and 1 (915) were each checked in full before their commits. Weeks 3 (filters, cross-filtering, layout),
 5 (plain-English edits: patches, rules, one model tool `propose_patch`, ambiguity questions, 46 known requests) and 4 (checks with a pandas recount, query planner, run limits and cancel, history and undo, edit lock, dataset events, field remapping) are built and
 committed without the full suite; `tests/studio/` passes.
+On 16-17 Dec 2026 Studio UI changes were made at the user's request: the date range is a drop-down calendar with Apply and
+Clear, the category filter a searchable drop-down with Apply, tile titles follow the grain, "How this is calculated" opens as a
+panel, an opening screen in which a canvas double helix gathers into the home-screen pyramid, which flies to the header logo,
+and a fix for a blank page when a tile changed type. The out-of-scope decision of 17 Dec 2026 (Power BI's cloud connectors,
+MCP model editing, comments and Office embedding) is in `docs/future-work.md`. Full suite on 17 Dec 2026 (at 59976a7): 1193
+passed, 5 skipped (3 PostgreSQL without `PRISM_TEST_PG_DSN`, 2 others), 3 deselected, 0 failed; frontend tsc, eslint and vitest
+(55 tests) clean. The user's click-through guide is `docs/studio-manual-testing.md`.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

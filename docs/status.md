@@ -93,6 +93,9 @@ Stages 4 and 5 are on hold; the user moved to the Studio plan (15 weeks, `v1.5.0
   history, the edit lock, dataset events and field remapping, then plain-English edits (rules first, the model
   second, questions when a request is ambiguous). Weeks 6 to 8 are approved; the full suite runs once at
   the end of Week 8. Week 9 (Power BI check in Desktop: 0 mismatches, see tests/studio/powerbi_results.md) is built. Weeks 10 to 15: not approved.
+- **17 Dec 2026:** UI changes on request (calendar and searchable filter drop-downs, titles follow the grain, an
+  opening animation, a fix for a blank page when a tile changed type); full suite 1193 passed, 5 skipped, 0 failed.
+  Out of scope: `docs/future-work.md`. Manual test guide: `docs/studio-manual-testing.md`.
 
 ## Pending
 
