@@ -120,3 +120,17 @@ export type HierarchyPair = { parent: string; child: string; ok: boolean; breaki
 export type HierarchyCheck = { ok: boolean; levels: string[]; pairs: HierarchyPair[]; reasons: string[] }
 // What POST /dashboards/{id}/tooltip answers: the tooltip page's tiles for one hovered value.
 export type Tooltip = { page: { id: string; title: string }; tiles: Record<string, TileResult> }
+
+// What POST /relationships/suggest answers: a possible link from a main dataset's column to a lookup dataset's column,
+// with its check (why it is refused, the duplicate keys, the main rows that match no lookup row) and what was decided.
+export type LinkEnd = { dataset_id: string; column: string }
+export type LinkCheck = {
+  ok: boolean
+  reasons: string[]
+  cardinality: 'many_to_one' | 'one_to_one' | null
+  main: LinkEnd & { name: string; rows?: number }
+  lookup: LinkEnd & { name: string; rows?: number }
+  duplicates: { keys: { key: string; rows: number }[]; total: number; more: number; at_least: boolean } | null
+  orphans: { total: number; matched: number; unknown: number; missing_key: number; unmatched_key_rows: number; keys: { key: string; rows: number }[]; key_total: number; more: number; adds_up: boolean } | null
+}
+export type LinkSuggestion = { id: string | null; decision: 'proposed' | 'accepted' | 'rejected'; main: LinkEnd; lookup: LinkEnd; check: LinkCheck }
