@@ -11,14 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.studio.spec import SpecError, parse
 
-KINDS = {"tile": "tiles", "measure": "measures", "dimension": "dimensions", "filter": "filters"}
+KINDS = {
+    "tile": "tiles",
+    "measure": "measures",
+    "dimension": "dimensions",
+    "filter": "filters",
+    "page": "pages",
+}
 MAX_OPS = 12
 
 
 class Op(BaseModel):
     model_config = ConfigDict(extra="forbid")
     op: Literal["add", "change", "remove"]
-    kind: Literal["tile", "measure", "dimension", "filter"]
+    kind: Literal["tile", "measure", "dimension", "filter", "page"]
     id: str = Field(min_length=1)
     value: dict | None = None  # add: the whole part; change: the fields to set; remove: none
 

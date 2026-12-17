@@ -570,3 +570,19 @@ def test_pages_helpers_resolve_the_first_page_for_tiles_with_none(paged):
     )
     assert [t.id for t in flat.tiles] == ["s_total", "s_regions"] and state.selections == {}
     assert [f.id for f in flat.filters] == ["when", "second_region"]
+
+
+def test_add_a_page_called_is_understood_by_rule_and_one_step_of_history(dashboard):
+    client, base = dashboard["client"], f"{BASE}/dashboards/{dashboard['id']}"
+    answer = client.post(f"{base}/ask", json={"request": "add a page called Sales details"}).json()
+    assert answer["kind"] == "patch" and answer["source"] == "rules"
+    assert answer["patch"] == [
+        {"op": "add", "kind": "page", "id": "sales_details", "value": {"title": "Sales details"}}
+    ]
+    assert answer["summary"] == "Adds 1 page."
+    applied = client.post(f"{base}/patch", json={"patch": {"ops": answer["patch"]}})
+    assert applied.status_code == 200, applied.text
+    assert [p["id"] for p in applied.json()["spec"]["pages"]] == ["page1", "sales_details"]
+    assert client.post(f"{base}/undo").json()["spec"]["pages"][0]["id"] == "page1"
+    again = client.post(f"{base}/ask", json={"request": "add a page"}).json()
+    assert again["kind"] == "none" and "call the page" in again["message"]
