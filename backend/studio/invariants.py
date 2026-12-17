@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from backend.studio.spec import DERIVED, Measure, Spec, Tile
+from backend.studio.spec import DERIVED, Measure, Spec, Tile, field_kinds
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
 RECOUNT = "Independent recount"
@@ -125,6 +125,17 @@ def ranks_are_consistent(ranks: list[float | None], ties: str) -> Check | None:
     )
 
 
+def join_keeps_rows(joined_rows: int, rows: int) -> Check:
+    """A linked table must add columns, not rows: with every row of the main table once, the totals with and
+    without the join agree. It fails when a lookup now holds a key twice (its data changed after the link
+    was accepted), which would count some rows twice."""
+    return Check(
+        "Linked tables keep every row once",
+        joined_rows == rows,
+        f"The main table has {rows:,} rows; with its linked tables joined on it has {joined_rows:,}.",
+    )
+
+
 def level(checks: list[Check]) -> str:
     if any(not c.ok for c in checks):
         return "Check failed"
@@ -139,18 +150,53 @@ _frames: dict[tuple, pd.DataFrame] = {}
 _frame_lock = threading.Lock()
 
 
+def _readable(record: dict) -> bool:
+    path = Path(record.get("path") or "")
+    return (
+        path.suffix != ".s3" and path.is_file() and path.stat().st_size <= RECOUNT_MB * 1024 * 1024
+    )
+
+
+def joined(main: pd.DataFrame, joins: list, frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """The main rows with each linked table's columns, as `alias.column`: every lookup left-joined on its key
+    in pandas (a main row with no match, or no key, gets missing values; a lookup row with no key is never
+    matched, as in SQL). A lookup that holds a key twice is an error, not a silent repeat of rows.
+    """
+    out = main
+    for (alias, main_column, key, _), rows in zip(joins, frames):
+        rows = rows[rows[key].notna()].rename(columns={c: f"{alias}.{c}" for c in rows.columns})
+        out = out.merge(
+            rows, how="left", left_on=main_column, right_on=f"{alias}.{key}", validate="many_to_one"
+        )
+    return out
+
+
 def load_frame(record: dict, version: str) -> pd.DataFrame | None:
-    """The file as Prism reads it, once per version. None when it is not a local file that fits."""
+    """The file as Prism reads it, once per version. None when it is not a local file that fits. A record
+    that carries `joins` (links.with_joins) gives the main table with its linked tables joined into one.
+    """
+    from backend.data import registry
     from backend.data.schema import typed_table
 
-    path = Path(record.get("path") or "")
-    if path.suffix == ".s3" or not path.is_file() or path.stat().st_size > RECOUNT_MB * 1024 * 1024:
+    if not _readable(record):
         return None
-    key = (record["id"], version)
+    joins = record.get("joins") or []
+    if any(lookup is None or not _readable(lookup) for *_, lookup in joins):
+        return None
+    key = (
+        record["id"],
+        version,
+        *((a, lk["id"], registry.version_id(lk)) for a, _, _, lk in joins),
+    )
     with _frame_lock:
         if key not in _frames:
             _frames.clear()  # one dataset's frame at a time
-            _frames[key] = typed_table(path)
+            frame = typed_table(Path(record["path"]))
+            _frames[key] = (
+                joined(frame, joins, [typed_table(Path(lk["path"])) for *_, lk in joins])
+                if joins
+                else frame
+            )
         return _frames[key]
 
 
@@ -209,7 +255,7 @@ def _by_group(
 
 
 def _recountable(spec: Spec, tile: Tile, conditions: list[Condition]) -> bool:
-    kinds = {c.name: c.type for c in spec.dataset.columns}
+    kinds = field_kinds(spec)
     parts = {m.id: m for m in spec.measures}
     if any(parts[i].op == "growth" for i in tile.measure_ids):
         return False

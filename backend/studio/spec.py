@@ -4,14 +4,13 @@ and the tiles with their layout. A spec is plain data; nothing in it is code.
 `parse` returns a Spec or raises SpecError whose `reasons` are sentences a person can act on.
 """
 
+import re
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-SPEC_VERSION = (
-    2  # 2: pages and hierarchies (Studio v2, Week 13); a version 1 spec is migrated when read
-)
+SPEC_VERSION = 3  # 3: linked tables (Week 15); 2: pages and hierarchies (Week 13). Older specs are migrated when read
 ColumnType = Literal["numeric", "categorical", "datetime", "boolean"]
 Grain = Literal["year", "quarter", "month"]
 Sort = Literal["value_desc", "value_asc", "label_asc", "label_desc"]
@@ -81,6 +80,25 @@ class DatasetRef(_Part):
     dataset_id: str
     version: str  # which state of the data the dashboard was built on
     columns: list[Column]  # the schema at that version, for the compatibility check
+
+
+class TableRef(_Part):
+    """A lookup table linked to the main dataset (Studio v2, Week 15). Its columns are used in the spec as
+    `alias.column`, for example `customers.segment`."""
+
+    alias: str  # lower-case letters, digits and underscores; the name the model and the queries give it
+    dataset_id: str
+    version: str  # the version of the lookup dataset the link was checked on
+    columns: list[Column]  # its schema at that version, for the compatibility check
+
+
+class Relationship(_Part):
+    """Many main rows to one lookup row: `main_column` of the main dataset names `column` of the table `table`.
+    Accepted by the user (and checked for duplicate keys) before it is copied here."""
+
+    main_column: str
+    table: str  # a TableRef alias
+    column: str
 
 
 class Format(_Part):
@@ -273,6 +291,50 @@ class Spec(_Part):
     layout: list[Place] = []
     pages: list[Page] = Field(default_factory=_first_page)
     hierarchies: list[Hierarchy] = []
+    tables: list[TableRef] = []  # linked lookup tables (spec version 3)
+    relationships: list[Relationship] = (
+        []
+    )  # one per table: how its rows are found from the main table
+
+
+ALIAS = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+def lookup_field(spec: "Spec", field: str) -> tuple[TableRef, str] | None:
+    """(table, column) when `field` is `alias.column` of a linked table and not a column of the main
+    dataset; None otherwise (a main column wins over a table's name)."""
+    if "." not in field or any(c.name == field for c in spec.dataset.columns):
+        return None
+    alias, _, name = field.partition(".")
+    table = next((t for t in spec.tables if t.alias == alias), None)
+    if table is None or not any(c.name == name for c in table.columns):
+        return None
+    return table, name
+
+
+def field_kinds(spec: "Spec") -> dict[str, str]:
+    """The kind of every field a dimension, filter or page may use: the main columns by name and the
+    linked tables' columns as `alias.column`."""
+    kinds = {c.name: c.type for c in spec.dataset.columns}
+    for table in spec.tables:
+        for c in table.columns:
+            kinds.setdefault(f"{table.alias}.{c.name}", c.type)
+    return kinds
+
+
+def used_tables(spec: "Spec") -> list[TableRef]:
+    """The linked tables a dimension, filter or page of the spec uses, in spec order: only these are
+    joined into a query and written into the Power BI model."""
+    from backend.studio import pages  # it reads this module, so it is loaded late
+
+    fields = {d.field for d in spec.dimensions} | {f.field for f in pages.all_filters(spec)}
+    fields |= {p.field for p in spec.pages if p.field}
+    found = {t.alias for f in fields if (hit := lookup_field(spec, f)) for t in [hit[0]]}
+    return [t for t in spec.tables if t.alias in found]
+
+
+def relationship_of(spec: "Spec", table: TableRef) -> Relationship:
+    return next(r for r in spec.relationships if r.table == table.alias)
 
 
 def tile_date(spec: "Spec", tile: Tile) -> str | None:
@@ -316,6 +378,11 @@ def _measure_problems(m: Measure, kinds: dict, measures: dict, spec: Spec) -> li
     if m.op in ("sum", "average", "min", "max", "distinct_count") and m.field is None:
         return [f"Measure '{m.id}' works on a column but names none."]
     if m.field is not None and m.field not in kinds:
+        if lookup_field(spec, m.field):
+            return [
+                f"Measure '{m.id}' uses '{m.field}', a column of a linked table; measures can use "
+                "the columns of the main dataset only."
+            ]
         return [f"Measure '{m.id}' uses the column '{m.field}', which the dataset does not have."]
     if m.op in ("sum", "average", "min", "max") and kinds[m.field] != "numeric":
         verb = {
@@ -526,6 +593,7 @@ def problems(spec: Spec) -> list[str]:
             f"this Studio reads version {SPEC_VERSION}."
         )
     kinds = {c.name: c.type for c in spec.dataset.columns}
+    shown = field_kinds(spec)  # dimensions, filters and pages may also use a linked table's columns
     measures = {m.id: m for m in spec.measures}
     tiles = {t.id for t in spec.tiles}
     found += _duplicates("measures", [m.id for m in spec.measures])
@@ -542,12 +610,13 @@ def problems(spec: Spec) -> list[str]:
         found.append(f"The main date '{spec.main_date}' is not a date column of the dataset.")
     for m in spec.measures:
         found += _measure_problems(m, kinds, measures, spec)
+    found += _link_problems(spec)
     for d in spec.dimensions:
-        if d.field not in kinds:
+        if d.field not in shown:
             found.append(
                 f"Dimension '{d.id}' uses the column '{d.field}', which the dataset does not have."
             )
-        elif d.grain and kinds[d.field] != "datetime":
+        elif d.grain and shown[d.field] != "datetime":
             found.append(
                 f"Dimension '{d.id}' groups by {d.grain}, but '{d.field}' is not a date column."
             )
@@ -556,13 +625,13 @@ def problems(spec: Spec) -> list[str]:
                 f"Dimension '{d.id}' is sorted by value, but growth can only follow the dates."
             )
     for f in every_filter:
-        if f.field not in kinds:
+        if f.field not in shown:
             found.append(
                 f"Filter '{f.id}' uses the column '{f.field}', which the dataset does not have."
             )
-        elif f.kind == "date" and kinds[f.field] != "datetime":
+        elif f.kind == "date" and shown[f.field] != "datetime":
             found.append(f"Filter '{f.id}' is a date range, but '{f.field}' is not a date column.")
-        elif f.kind == "category" and kinds[f.field] not in ("categorical", "boolean"):
+        elif f.kind == "category" and shown[f.field] not in ("categorical", "boolean"):
             found.append(
                 f"Filter '{f.id}' lists categories, but '{f.field}' is not a category column."
             )
@@ -577,6 +646,66 @@ def problems(spec: Spec) -> list[str]:
     from backend.studio import pages  # it reads this module, so it is loaded late
 
     return found + pages.problems(spec) + _layout_problems(spec, tiles)
+
+
+def _link_problems(spec: Spec) -> list[str]:
+    """What is wrong with the linked tables, their relationships, and the fields that use them. A linked
+    table's column may be used as a category (a dimension, a category filter, a detail page) only.
+    """
+    found = _duplicates("tables", [t.alias for t in spec.tables])
+    main = {c.name: c.type for c in spec.dataset.columns}
+    aliases = {t.alias: t for t in spec.tables}
+    for t in spec.tables:
+        if not ALIAS.fullmatch(t.alias) or t.alias == "data":
+            found.append(
+                f"'{t.alias}' is not a table name Studio can use: lower-case letters, digits and "
+                "underscores, starting with a letter, and not 'data'."
+            )
+        if t.dataset_id == spec.dataset.dataset_id:
+            found.append(
+                f"The table '{t.alias}' is the main dataset; a dataset is not linked to itself."
+            )
+    for t in spec.tables:
+        links = [r for r in spec.relationships if r.table == t.alias]
+        if len(links) != 1:
+            found.append(
+                f"The table '{t.alias}' needs exactly one relationship, and has {len(links)}."
+            )
+    for r in spec.relationships:
+        table = aliases.get(r.table)
+        if table is None:
+            found.append(f"A relationship names the table '{r.table}', which is not linked.")
+            continue
+        there = {c.name: c.type for c in table.columns}
+        if r.main_column not in main:
+            found.append(
+                f"The link to '{r.table}' uses '{r.main_column}', which the main dataset does not have."
+            )
+        elif r.column not in there:
+            found.append(
+                f"The link to '{r.table}' uses '{r.column}', which that table does not have."
+            )
+        elif main[r.main_column] != there[r.column] or main[r.main_column] not in (
+            "categorical",
+            "numeric",
+        ):
+            found.append(
+                f"The link '{r.main_column}' to '{r.table}.{r.column}' joins columns of different kinds, "
+                "or a kind that cannot be a key."
+            )
+    from backend.studio import pages  # it reads this module, so it is loaded late
+
+    shown = field_kinds(spec)
+    users = [("Dimension", d.id, d.field) for d in spec.dimensions]
+    users += [("Filter", f.id, f.field) for f in pages.all_filters(spec)]
+    users += [("Page", p.id, p.field) for p in spec.pages if p.field]
+    for what, name, field in users:
+        if lookup_field(spec, field) and shown.get(field) != "categorical":
+            found.append(
+                f"{what} '{name}' uses '{field}', a column of a linked table that is not a text category; "
+                "only text columns of a linked table can group or filter."
+            )
+    return found
 
 
 def _layout_problems(spec: Spec, tiles: set[str]) -> list[str]:

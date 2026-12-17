@@ -42,7 +42,7 @@ def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardSta
         f"{semantics._aggregate(spec, parts[i])} AS v{n}" for n, i in enumerate(tile.measures)
     )
     return (
-        f"SELECT {label} AS label, {columns} FROM data{semantics._where(spec, conditions)} "
+        f"SELECT {label} AS label, {columns} FROM {semantics.source(spec)}{semantics._where(spec, conditions)} "
         f"GROUP BY 1 ORDER BY md5({label}) ASC NULLS LAST"
     )
 

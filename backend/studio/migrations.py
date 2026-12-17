@@ -2,7 +2,7 @@
 
 A migration takes a spec dict at version N and returns it at version N+1. Version 1 to 2 (Studio v2,
 Week 13) gives a single-page dashboard its one page and an empty list of hierarchies; its tiles keep
-no page, which means the first page. The tests also run the loop with a made-up version 0.
+no page, which means the first page. Version 2 to 3 (Week 15) adds empty lists of linked tables and relationships. The tests also run the loop with a made-up version 0.
 """
 
 from collections.abc import Callable
@@ -19,7 +19,21 @@ def _pages(spec: dict) -> dict:
     }
 
 
-MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _pages}  # from-version -> function
+def _linked_tables(spec: dict) -> dict:
+    """Version 2 had one dataset. Version 3 may link lookup tables; it begins with none, so every field of
+    a version 2 spec still means what it meant. Links are copied in from the accepted ones when the
+    dashboard is saved (backend/studio/links.py)."""
+    return {
+        **spec,
+        "tables": spec.get("tables", []),
+        "relationships": spec.get("relationships", []),
+    }
+
+
+MIGRATIONS: dict[int, Callable[[dict], dict]] = {
+    1: _pages,
+    2: _linked_tables,
+}  # from-version -> function
 
 
 class MigrationError(ValueError):

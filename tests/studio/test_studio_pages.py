@@ -160,7 +160,7 @@ def test_a_version_1_spec_is_migrated_to_one_page_and_still_runs(studio):
     old["spec_version"] = 1
     store.save(created.json()["id"], old)  # as an old Studio stored it
     opened = client.get(f"{BASE}/dashboards/{created.json()['id']}").json()["spec"]
-    assert opened["spec_version"] == SPEC_VERSION == 2
+    assert opened["spec_version"] == SPEC_VERSION == 3
     assert [p["id"] for p in opened["pages"]] == ["page1"]
     assert opened["hierarchies"] == []
     assert all(t.get("page") is None for t in opened["tiles"])  # no page named: the first page
@@ -172,7 +172,7 @@ def test_a_version_1_spec_is_migrated_to_one_page_and_still_runs(studio):
 def test_the_version_1_to_2_step_keeps_everything_else():
     old = {"spec_version": 1, "tiles": [{"id": "a"}], "measures": []}
     new = migrations.migrate(old)
-    assert new["spec_version"] == 2 and new["tiles"] == old["tiles"]
+    assert new["spec_version"] == 3 and new["tiles"] == old["tiles"]
     assert new["pages"][0]["id"] == "page1"
 
 

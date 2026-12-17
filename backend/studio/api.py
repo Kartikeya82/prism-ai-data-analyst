@@ -12,6 +12,7 @@ from backend.studio import (
     events,
     export_html,
     hierarchies,
+    links,
     migrations,
     pages,
     patches,
@@ -57,11 +58,16 @@ def _prefer(body: dict | None) -> str:
     return asked
 
 
-def _nullable(record: dict) -> set[str] | None:
+def _nullable(record: dict, spec=None) -> set[str] | None:
     try:
-        return metadata.read(record["path"])["nullable"]
+        found = set(metadata.read(record["path"])["nullable"])
     except (OSError, ValueError, KeyError):
         return None  # unknown: every column may hold nulls
+    for table in (
+        spec.tables if spec is not None else []
+    ):  # a join leaves gaps in a linked table's columns
+        found |= {f"{table.alias}.{c.name}" for c in table.columns}
+    return found
 
 
 def _dashboard(dashboard_id: str) -> dict:
@@ -84,13 +90,18 @@ def _view(found: dict, window: str | None = None) -> dict:
     return {
         "id": found["id"],
         "spec": found["spec"],
-        "compatibility": compat.check(parse(found["spec"]), record["schema"]["columns"]),
+        "compatibility": _fit(parse(found["spec"]), record),
         "dataset_version": registry.version_id(record),
         "engine": _engine(found["dataset_id"]),
         "can_undo": found["can_undo"],
         "can_redo": found["can_redo"],
         "lock": {"held_by_another_window": current is not None and current != window},
     }
+
+
+def _fit(spec, record: dict) -> dict:
+    """Whether the dashboard fits the data now: the main dataset and every table it links."""
+    return compat.check(spec, record["schema"]["columns"], links.lookup_state(spec))
 
 
 def _locked(dashboard_id: str, window: str | None) -> JSONResponse | None:
@@ -111,6 +122,7 @@ def create(body: dict):
         "columns": [{"name": c["name"], "type": c["type"]} for c in record["schema"]["columns"]],
     }
     spec = starter.build(dataset, profile.build(record["id"]))
+    spec, _ = links.sync(spec, record["id"])  # the links already accepted for this dataset
     return _view(_dashboard(store.create(record["id"], spec)))
 
 
@@ -131,6 +143,9 @@ def _replace(dashboard_id: str, body: dict, summary: str, window: str | None):
         return _refuse(422, ["A dashboard cannot be moved to a different dataset."])
     if reasons := _unsound_hierarchies(spec, found):
         return _refuse(422, reasons)
+    new, _ = links.sync(spec.model_dump(mode="json"), found["dataset_id"])
+    if new["tables"] != [t.model_dump(mode="json") for t in spec.tables]:
+        spec = parse(new)  # accepted links are copied in, so a dashboard carries its own
     store.save(dashboard_id, spec.model_dump(mode="json"), summary)
     return _view(_dashboard(dashboard_id), window)
 
@@ -149,6 +164,21 @@ def _unsound_hierarchies(spec, found: dict) -> list[str]:
         except ExecutionError as error:
             reasons.append(f"Hierarchy '{h.id}' could not be checked: {error}")
     return reasons
+
+
+@router.post("/dashboards/{dashboard_id}/links")
+def copy_links(dashboard_id: str, x_studio_window: str | None = Header(None)):
+    """Copy the links accepted for this dataset into the dashboard, so that their columns can be picked. Links
+    it already has are kept; one whose data has changed since it was checked is skipped, with the reason.
+    """
+    found = _dashboard(dashboard_id)
+    new, skipped = links.sync(found["spec"], found["dataset_id"])
+    if new["tables"] == found["spec"].get("tables", []):
+        return {**_view(found, x_studio_window), "skipped": skipped}
+    done = _replace(dashboard_id, new, "Linked tables added", x_studio_window)
+    if isinstance(done, dict):
+        done["skipped"] = skipped
+    return done
 
 
 @router.put("/dashboards/{dashboard_id}")
@@ -355,11 +385,13 @@ def tooltip(dashboard_id: str, body: dict):
     prefer = _prefer(body)
     version, engine = registry.version_id(record), _engine(found["dataset_id"], prefer)
     if engine.startswith("spark"):
-        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record, spec))
         if reasons:
             return _refuse(409, reasons)
     page = pages.get(spec, tile.tooltip)
-    done = runner.execute(spec, state, {"dataset_id": found["dataset_id"]}, version, engine, prefer)
+    done = runner.execute(
+        spec, state, links.source(spec, found["dataset_id"]), version, engine, prefer
+    )
     return {
         "page": {"id": page.id, "title": page.title},
         "tiles": done["tiles"],
@@ -432,11 +464,19 @@ def remap_fields(dashboard_id: str, body: dict, x_studio_window: str | None = He
     record = _dataset(found["dataset_id"])
     mapping = body.get("mapping") or {}
     current = {c["name"] for c in record["schema"]["columns"]}
+    tables = {}
+    for table in found["spec"].get(
+        "tables", []
+    ):  # a linked table is renewed from its dataset as it is now
+        there = registry.get(table["dataset_id"])
+        if there is not None:
+            tables[table["alias"]] = (there["schema"]["columns"], registry.version_id(there))
+            current |= {f"{table['alias']}.{c['name']}" for c in there["schema"]["columns"]}
     gone = sorted(new for new in mapping.values() if new not in current)
     if gone:
         return _refuse(422, [f"The data has no column '{name}'." for name in gone])
     new = remap.apply(
-        found["spec"], mapping, record["schema"]["columns"], registry.version_id(record)
+        found["spec"], mapping, record["schema"]["columns"], registry.version_id(record), tables
     )
     return _replace(dashboard_id, new, "Updated to the current data", x_studio_window)
 
@@ -446,7 +486,7 @@ def run(dashboard_id: str, body: dict | None = None):
     found = _dashboard(dashboard_id)
     record = _dataset(found["dataset_id"])
     spec = parse(found["spec"])
-    fit = compat.check(spec, record["schema"]["columns"])
+    fit = _fit(spec, record)
     if fit["state"] == "Broken":
         gone = ", ".join(f"'{n}'" for n in [*fit["missing"], *fit["retyped"]])
         return _refuse(
@@ -460,7 +500,7 @@ def run(dashboard_id: str, body: dict | None = None):
     prefer = _prefer(body)
     version, engine = registry.version_id(record), _engine(found["dataset_id"], prefer)
     if engine.startswith("spark"):
-        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record, spec))
         if reasons:
             return _refuse(409, [*reasons, "Switch this dashboard to DuckDB to run it."])
     note = None
@@ -470,7 +510,7 @@ def run(dashboard_id: str, body: dict | None = None):
             "was switched to a different engine."
         )
     run_id = runner.start(
-        spec, state, {"dataset_id": found["dataset_id"]}, version, engine, prefer, note
+        spec, state, links.source(spec, found["dataset_id"]), version, engine, prefer, note
     )
     return {"run_id": run_id, "dataset_version": version, "engine": engine, "note": note}
 
@@ -511,7 +551,7 @@ def filter_options(dashboard_id: str, filter_id: str):
         output = strategy.run(
             "run_sql_query",
             {"query": semantics.options_sql(spec, filter_)},
-            {"dataset_id": found["dataset_id"]},
+            links.source(spec, found["dataset_id"]),
         )[0]
     except ExecutionError as error:
         raise HTTPException(409, str(error)) from None
@@ -537,8 +577,16 @@ def export(dashboard_id: str, body: dict):
     mode = body.get("mode")
     if mode not in ("aggregated", "include_data"):
         return _refuse(422, ["Choose a mode: aggregated, or include data."])
-    if compat.check(spec, record["schema"]["columns"])["state"] == "Broken":
+    if _fit(spec, record)["state"] == "Broken":
         return _refuse(409, ["Map the dashboard's missing fields before exporting it."])
+    if mode == "include_data" and semantics.used_tables(spec):
+        return _refuse(
+            422,
+            [
+                "The file with the rows cannot hold linked tables yet. Export without the rows, "
+                "or take the linked fields off the dashboard."
+            ],
+        )
     try:
         state = states.parse(spec, body.get("state", {}))
     except states.StateError as error:
@@ -547,12 +595,12 @@ def export(dashboard_id: str, body: dict):
     spec, state = pages.flatten(spec, state)  # the file is one page: the one on show
     prefer = _prefer(body)
     source, version, engine = (
-        {"dataset_id": found["dataset_id"]},
+        links.source(spec, found["dataset_id"]),
         registry.version_id(record),
         _engine(found["dataset_id"], prefer),
     )
     if engine.startswith("spark"):
-        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record, spec))
         if reasons:
             return _refuse(409, [*reasons, "Switch this dashboard to DuckDB to export it."])
     try:
@@ -606,7 +654,7 @@ def export_powerbi(dashboard_id: str, body: dict | None = None):
     found = _dashboard(dashboard_id)
     record = _dataset(found["dataset_id"])
     spec = parse(found["spec"])
-    if compat.check(spec, record["schema"]["columns"])["state"] == "Broken":
+    if _fit(spec, record)["state"] == "Broken":
         return _refuse(409, ["Map the dashboard's missing fields before exporting it."])
     title = record["name"].rsplit(".", 1)[0] + " dashboard"
     try:

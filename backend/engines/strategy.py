@@ -169,9 +169,14 @@ def _remembered_key(tool: str, arguments: dict, dataset: dict, choice: Choice) -
         asked = json.dumps(arguments, sort_keys=True, default=str)
     try:
         stat = Path(record["path"]).stat()
-    except OSError:
+        linked = []  # a linked table's file is part of the question
+        for alias, found in sorted((dataset.get("lookups") or {}).items()):
+            there = registry.get(found)
+            seen = Path(there["path"]).stat()
+            linked.append((alias, there["path"], seen.st_size, seen.st_mtime_ns))
+    except (OSError, TypeError):
         return None
-    return (record["path"], stat.st_size, stat.st_mtime_ns, tool, asked, choice.label)
+    return (record["path"], stat.st_size, stat.st_mtime_ns, tool, asked, choice.label, *linked)
 
 
 def run(tool: str, arguments: dict, dataset: dict, prefer: str = "auto") -> tuple[dict, Choice]:

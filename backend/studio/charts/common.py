@@ -142,7 +142,7 @@ def two_way_sql(
     columns = ", ".join(f"{semantics._aggregate(spec, m)} AS v{n}" for n, m in enumerate(measures))
     return (
         f"SELECT {shown(group)} AS label, {shown(split)} AS grp, {columns} "
-        f"FROM data{semantics._where(spec, conditions)} GROUP BY 1, 2 "
+        f"FROM {semantics.source(spec)}{semantics._where(spec, conditions)} GROUP BY 1, 2 "
         "ORDER BY label ASC NULLS LAST, grp ASC NULLS LAST"
     )
 

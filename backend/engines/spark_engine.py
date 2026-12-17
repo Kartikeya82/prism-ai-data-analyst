@@ -166,10 +166,15 @@ class SparkEngine(ExecutionEngine):
     def execute_sql(self, query: str, dataset: dict) -> dict:
         check_select(query)
         path = _path(dataset)
+        lookups = dataset.get("lookups") or {}
+        lookup_paths = {alias: _path({"dataset_id": found}) for alias, found in lookups.items()}
         try:
-            sql_subset.check(
-                query, metadata.read(registry.get(dataset["dataset_id"])["path"])["nullable"]
-            )
+            nullable = set(metadata.read(registry.get(dataset["dataset_id"])["path"])["nullable"])
+            for alias, found in lookups.items():
+                nullable |= {
+                    f"{alias}.{c}" for c in metadata.read(registry.get(found)["path"])["nullable"]
+                }
+            sql_subset.check(query, nullable, frozenset(lookups) if lookups else None)
         except sql_subset.Unsupported as error:
             raise ExecutionError(
                 f"Spark cannot run this query with the same result as DuckDB: {error}. "
@@ -187,6 +192,9 @@ class SparkEngine(ExecutionEngine):
         timer.start()
         try:
             spark.read.parquet(path).createOrReplaceTempView("data")
+            for alias, where in lookup_paths.items():  # linked tables: columns named "alias.column"
+                rows = spark.read.parquet(where)
+                rows.toDF(*[f"{alias}.{c}" for c in rows.columns]).createOrReplaceTempView(alias)
             frame = spark.sql(query)
             table = frame.limit(MAX_ROWS + 1).toArrow()
             count = table.num_rows

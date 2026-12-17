@@ -23,6 +23,8 @@ from backend.studio.spec import (
     Measure,
     Spec,
     Tile,
+    relationship_of,
+    used_tables,
 )
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
@@ -96,6 +98,21 @@ def _where(spec: Spec, conditions: list[Condition]) -> str:
     return " WHERE " + " AND ".join(parts) if parts else ""
 
 
+def source(spec: Spec) -> str:
+    """What a query reads: the table `data`, with each linked table the dashboard uses joined on. The join
+    is a LEFT JOIN from the main table on the accepted key, so no main row is lost (a row with no match
+    has a missing value, shown as Unknown) and, because a link is accepted only when the lookup holds each
+    key once, none is repeated. A linked table's columns are named `alias.column`."""
+    text = "data"
+    for table in used_tables(spec):
+        link = relationship_of(spec, table)
+        text += (
+            f" LEFT JOIN {table.alias} ON {_name(link.main_column)} = "
+            f"{_name(table.alias + '.' + link.column)}"
+        )
+    return text
+
+
 def _measures(spec: Spec) -> dict[str, Measure]:
     return {m.id: m for m in spec.measures}
 
@@ -140,12 +157,17 @@ def _lowest(measure: Measure) -> str:
     return "0"
 
 
+def rows_sql(spec: Spec, joined: bool) -> str:
+    """How many rows the main table has, with or without its linked tables joined on: the two must agree."""
+    return f"SELECT COUNT(*) AS n FROM {source(spec) if joined else 'data'}"
+
+
 def total_sql(spec: Spec, measure_id: str, conditions: list[Condition]) -> str:
     """One row: the measure over every row that passes, the lowest row value, and how many rows passed."""
     measure = _measures(spec)[measure_id]
     return (
         f"SELECT {_aggregate(spec, measure)} AS value, {_lowest(measure)} AS lowest, "
-        f"COUNT(*) AS matched FROM data{_where(spec, conditions)}"
+        f"COUNT(*) AS matched FROM {source(spec)}{_where(spec, conditions)}"
     )
 
 
@@ -217,7 +239,7 @@ def _kpi_calculation_sql(spec: Spec, measure: Measure, conditions: list[Conditio
         return (
             f"SELECT {_aggregate(spec, base, window)} AS value, "
             f"COUNT(CASE WHEN {window} THEN 1 END) AS matched "
-            f"FROM data{_where(spec, _without_main_range(spec, conditions))}"
+            f"FROM {source(spec)}{_where(spec, _without_main_range(spec, conditions))}"
         )
     start, end = _main_range(
         conditions, spec.main_date, "A comparison needs two periods to compare"
@@ -228,7 +250,7 @@ def _kpi_calculation_sql(spec: Spec, measure: Measure, conditions: list[Conditio
     return (
         f"SELECT {_aggregate(spec, base, between(start, end))} AS current, "
         f"{_aggregate(spec, base, before)} AS previous, {months} AS months "
-        f"FROM data{_where(spec, _without_main_range(spec, conditions))}"
+        f"FROM {source(spec)}{_where(spec, _without_main_range(spec, conditions))}"
     )
 
 
@@ -260,7 +282,7 @@ def tile_sql(
         return (
             f"SELECT {_aggregate(spec, parts[measure.of], now)} AS current, "
             f"{_aggregate(spec, parts[measure.of], then)} AS previous "
-            f"FROM data{_where(spec, others)}"
+            f"FROM {source(spec)}{_where(spec, others)}"
         )
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
     grain = grain_of(dimension, state)
@@ -294,7 +316,7 @@ def grouped_sql(
     limit = f" LIMIT {top}" if top else ""
     return (
         f"SELECT COALESCE({shown}, {_text(UNKNOWN)}) AS label, {columns} "
-        f"FROM data{_where(spec, conditions)} GROUP BY 1 ORDER BY {order}{limit}"
+        f"FROM {source(spec)}{_where(spec, conditions)} GROUP BY 1 ORDER BY {order}{limit}"
     )
 
 
@@ -307,7 +329,7 @@ def coverage_sql(
     return (
         f"SELECT {_group(spec, dimension.field, grain)} AS label, "
         f"COUNT(DISTINCT year({local}) * 100 + month({local})) AS months "
-        f"FROM data{_where(spec, conditions)} GROUP BY 1"
+        f"FROM {source(spec)}{_where(spec, conditions)} GROUP BY 1"
     )
 
 
@@ -340,7 +362,7 @@ def kpis_sql(spec: Spec, measure_ids: list[str], conditions: list[Condition]) ->
         f"{_aggregate(spec, parts[i])} AS value{n}, {_lowest(parts[i])} AS lowest{n}"
         for n, i in enumerate(measure_ids)
     )
-    return f"SELECT {columns}, COUNT(*) AS matched FROM data{_where(spec, conditions)}"
+    return f"SELECT {columns}, COUNT(*) AS matched FROM {source(spec)}{_where(spec, conditions)}"
 
 
 # --- from rows to what a tile shows -------------------------------------------------------------
@@ -512,5 +534,5 @@ def options_sql(spec: Spec, filter_) -> str:
     column = _name(filter_.field)
     return (
         f"SELECT DISTINCT COALESCE(CAST({column} AS STRING), {_text(UNKNOWN)}) AS value "
-        f"FROM data ORDER BY value NULLS LAST LIMIT {OPTIONS_LIMIT + 1}"
+        f"FROM {source(spec)} ORDER BY value NULLS LAST LIMIT {OPTIONS_LIMIT + 1}"
     )

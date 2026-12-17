@@ -57,7 +57,7 @@ def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardSta
     return (
         f"SELECT COALESCE({shown}, {semantics._text(UNKNOWN)}) AS label, COUNT({x}) AS n, MIN({x}) AS lo, "
         f"{quantile('0.25')} AS q1, {quantile('0.5')} AS med, {quantile('0.75')} AS q3, "
-        f"MAX({x}) AS hi, AVG({x}) AS mean FROM data{semantics._where(spec, conditions)} "
+        f"MAX({x}) AS hi, AVG({x}) AS mean FROM {semantics.source(spec)}{semantics._where(spec, conditions)} "
         "GROUP BY 1 ORDER BY label ASC NULLS LAST"
     )
 
