@@ -1,7 +1,11 @@
 """Bugs found by the independent review of Studio Weeks 10-12 (docs/studio-review-week10-12.md), on both
 benchmark datasets. Each test failed before its fix."""
 
+import numpy as np
+import pandas as pd
+
 from tests.studio.helpers import make_dashboard, run, try_save
+from tests.studio.test_studio_calculations import synthetic
 
 MEASURES = [
     {"id": "total", "op": "sum", "field": "amount"},
@@ -92,3 +96,18 @@ def test_a_table_with_one_measure_can_have_formatting_rules(studio):
     assert tile["status"] == "done"
     positive = [n for n, row in enumerate(tile["rows"]) if row[1] > 0]
     assert positive and all(tile["styles"][n][1] == {"background": "#c8e6c9"} for n in positive)
+
+
+def test_a_histogram_of_fractions_between_whole_numbers_is_not_binned_by_one(tmp_path, monkeypatch):
+    """A rate between 0 and 1 has whole numbers at both ends, which was taken to mean a whole-number
+    column: two bins, '0 to 1' and '1 to 2'. Whether the values are whole is now asked of the data.
+    """
+    rate = np.round(np.random.default_rng(1).random(400), 3)
+    rate[:5], rate[5:10] = 0.0, 1.0
+    days = pd.Timestamp("2025-01-01") + pd.to_timedelta(np.arange(400), unit="D")
+    made = synthetic(tmp_path, monkeypatch, pd.DataFrame({"order_date": days, "rate": rate}))
+    tiles = [{"id": "h", "kind": "histogram", "field": "rate", "title": "h"}]
+    tile = run(make_dashboard(made, tiles, [], filters=[]))["tiles"]["h"]
+    assert tile["bin_width"] < 1 and len(tile["bins"]) >= 5, tile["bins"]
+    assert sum(b["count"] for b in tile["bins"]) == 400
+    assert tile["level"] == "Verified", tile["checks"]

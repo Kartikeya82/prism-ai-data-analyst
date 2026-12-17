@@ -48,10 +48,12 @@ def nice_width(raw: float) -> float:
     return round(10 * power, 12)
 
 
-def bin_edges(low: float, high: float, n: int) -> list[float]:
-    """The edges of the bins (one more than the bins) for n values between low and high."""
+def bin_edges(low: float, high: float, n: int, whole: bool | None = None) -> list[float]:
+    """The edges of the bins (one more than the bins) for n values between low and high. `whole`: every
+    value is a whole number (when not known, the lowest and highest value are taken to say)."""
     bins = math.ceil(math.log2(n)) + 1 if n > 1 else 1
-    whole = float(low).is_integer() and float(high).is_integer()
+    if whole is None:
+        whole = float(low).is_integer() and float(high).is_integer()
     width = nice_width((high - low) / bins) if high > low else 1.0
     if whole:
         width = max(width, 1.0)
@@ -65,7 +67,8 @@ def bin_edges(low: float, high: float, n: int) -> list[float]:
 def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardState) -> str:
     column = semantics._name(tile.field)
     return (
-        f"SELECT MIN({column}) AS lo, MAX({column}) AS hi, COUNT({column}) AS n, COUNT(*) AS matched "
+        f"SELECT MIN({column}) AS lo, MAX({column}) AS hi, COUNT({column}) AS n, COUNT(*) AS matched, "
+        f"COUNT(CASE WHEN {column} % 1 <> 0 THEN 1 END) AS fractions "
         f"FROM data{semantics._where(spec, conditions)}"
     )
 
@@ -90,12 +93,12 @@ def _number(value: float) -> str:
 
 
 def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState, ask, conditions) -> dict:
-    low, high, n, matched = output["rows"][0]
+    low, high, n, matched, fractions = output["rows"][0]
     if not matched:
         return {"is_empty": True, "bins": [], "field": tile.field, "count": 0, "cut_off": False}
     if not n:
         raise semantics.NotAvailable(f"'{tile.field}' has no values in the rows that pass.")
-    edges = bin_edges(low, high, n)
+    edges = bin_edges(low, high, n, whole=not fractions)
     counted = ask(bins_sql(spec, tile, list(conditions), edges))["rows"][0]
     bins = [
         {
