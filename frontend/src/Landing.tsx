@@ -132,7 +132,7 @@ export default function Landing() {
           <div className={wrap} data-anim>
             <h2 className="font-display text-[clamp(2.75rem,1.5rem+5vw,6rem)] leading-none tracking-[-0.02em]">Have a look around.</h2>
             <p className={`${lead} mx-auto`}>
-              The workspace opens with a scripted example. Load a file to see its columns and first rows.
+              The workspace starts empty. Load a file to see its columns and first rows.
             </p>
             <a href="/app" onClick={markOpening} className={`${primary} mt-10`}>
               Open the workspace

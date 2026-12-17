@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type RefObject } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { request } from '../api'
 import { ErrorCard } from './ErrorCard'
 
@@ -30,10 +30,8 @@ export const openLoaded = async (table: Loaded): Promise<Dataset> => ({ ...table
 
 const MAX_BYTES = 200 * 1024 * 1024
 
-// `inputRef` lets the chat open the file picker.
-export function FileUpload({ again, onLoad, inputRef }: { again: boolean; onLoad: (dataset: Dataset) => void; inputRef?: RefObject<HTMLInputElement | null> }) {
-  const own = useRef<HTMLInputElement>(null)
-  const input = inputRef ?? own
+export function FileUpload({ again, onLoad }: { again: boolean; onLoad: (dataset: Dataset) => void }) {
+  const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<{ name: string; message: string } | null>(null)
   // Several tables (files, or sheets of a workbook) wait here until one is chosen.

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { postJson, request } from '../api'
 import type { Turn } from '../chats'
-import { ChatShell, UserBubble, ReplyBubble, submitOnEnter } from './ChatShell'
+import { ChatShell, UserBubble, ReplyBubble } from './ChatShell'
 import { ErrorCard } from './ErrorCard'
 import type { Dataset } from './FileUpload'
 
@@ -86,11 +86,18 @@ export function LiveChat({ chatId, dataset, turns, onTurns }: { chatId?: string;
     ask(text.trim())
   }
 
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      event.currentTarget.form?.requestSubmit()
+    }
+  }
+
   return (
     <ChatShell
       source={source}
       onSubmit={send}
-      input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown: submitOnEnter, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
+      input={{ value: text, onChange: (event) => setText(event.target.value), onKeyDown, disabled: !dataset, readOnly: busy, maxLength: 2000, placeholder: `Ask about ${about}` }}
       note={
         dataset ? (
           <>
