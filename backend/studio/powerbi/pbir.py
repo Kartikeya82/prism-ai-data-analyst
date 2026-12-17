@@ -136,7 +136,118 @@ def _top_n(tile: Tile, dimension: Dimension, field: dict, measure: dict, ascendi
     }
 
 
+def _stages_filter(tile: Tile, field: dict) -> dict:
+    """Keep only the funnel's stages: a categorical filter on the dimension's column."""
+    prop = field["Column"]["Property"]
+    source = {"Source": "d"}
+    return {
+        "name": f"stages_{_visual_name(tile.id)}"[:50],
+        "field": field,
+        "type": "Categorical",
+        "filter": {
+            "Version": 2,
+            "From": [{"Name": "d", "Entity": TABLE, "Type": 0}],
+            "Where": [
+                {
+                    "Condition": {
+                        "In": {
+                            "Expressions": [
+                                {"Column": {"Expression": {"SourceRef": source}, "Property": prop}}
+                            ],
+                            "Values": [
+                                [{"Literal": {"Value": "'" + s.replace("'", "''") + "'"}}]
+                                for s in tile.stages
+                            ],
+                        }
+                    }
+                }
+            ],
+        },
+    }
+
+
+def _advanced_tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
+    """The Week 12 charts: waterfall (its change measure by the breakdown), funnel (filtered to its stages),
+    treemap, gauge (the actual against its target) and small multiples (once the well's name is known).
+    """
+    parts = {m.id: m for m in spec.measures}
+    dims = {d.id: d for d in spec.dimensions}
+    names = dax_map.measure_names(spec)
+    filters = []
+    sorts = []
+    if tile.kind == "gauge":
+        target = (
+            pbir_charts.target_measure(tile) if tile.target is not None else names[tile.measures[1]]
+        )
+        state = {
+            "Y": {"projections": [_projection(_measure(names[tile.measure_ids[0]]))]},
+            "TargetValue": {"projections": [_projection(_measure(target))]},
+        }
+        visual_type = "gauge"
+    else:
+        dimension = dims[tile.dimension]
+        category = _category(dimension, grain_of(dimension, DashboardState()))
+        measure = _measure(
+            pbir_charts.change_measure(tile) if tile.kind == "waterfall" else names[tile.measure]
+        )
+        if tile.kind == "small_multiples":
+            series = dims[tile.series]
+            roles = {
+                "Category": category,
+                "Y": measure,
+                pbir_charts.SMALL_MULTIPLES_ROLE: _category(
+                    series, grain_of(series, DashboardState())
+                ),
+            }
+            visual_type = "lineChart" if dimension.grain else "clusteredColumnChart"
+        else:
+            first, second = pbir_charts.ADVANCED_ROLES[tile.kind]
+            roles = {first: category, second: measure}
+            visual_type = dax_map.tile_kinds()[tile.kind]
+        state = {
+            role: {
+                "projections": [
+                    {**_projection(field), **({"active": True} if role == "Category" else {})}
+                ]
+            }
+            for role, field in roles.items()
+        }
+        if tile.kind == "funnel":
+            filters.append(_stages_filter(tile, category))
+        order = sort_name(dimension, grain_of(dimension, DashboardState()), True)
+        if tile.kind in ("funnel", "treemap"):  # biggest first, as Studio draws them
+            order = "value_desc"
+        sorts = {
+            "value_desc": [(measure, "Descending"), (category, "Ascending")],
+            "value_asc": [(measure, "Ascending"), (category, "Ascending")],
+            "label_asc": [(category, "Ascending")],
+            "label_desc": [(category, "Descending")],
+        }[order]
+    query: dict = {"queryState": state}
+    if sorts:
+        query["sortDefinition"] = {
+            "sort": [{"field": f, "direction": d} for f, d in sorts],
+            "isDefaultSort": False,
+        }
+    out = {
+        "$schema": schema("visualContainer"),
+        "name": _visual_name(tile.id),
+        "position": place | {"z": z, "tabOrder": z},
+        "visual": {
+            "visualType": visual_type,
+            "drillFilterOtherVisuals": True,
+            "query": query,
+            "visualContainerObjects": _title(tile.title or tile.id),
+        },
+    }
+    if filters:
+        out["filterConfig"] = {"filters": filters}
+    return out
+
+
 def _tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
+    if tile.kind in pbir_charts.ADVANCED:  # Week 12
+        return _advanced_tile(spec, tile, place, z)
     parts = {m.id: m for m in spec.measures}
     dims = {d.id: d for d in spec.dimensions}
     names = dax_map.measure_names(spec)
