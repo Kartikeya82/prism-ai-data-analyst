@@ -12,6 +12,7 @@ import HierarchyPanel from './HierarchyPanel'
 import { type Action, apply, prune } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
 import PageTabs from './PageTabs'
+import RelationshipEditor from './RelationshipEditor'
 import { allFilters, filtersOn, firstPage, pageView, pagesOf, withPageLayout } from './pages'
 import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
@@ -267,6 +268,7 @@ export default function StudioPage() {
           <PageTabs spec={dashboard.spec} state={state} onAction={act} onAdd={(made) => void addPage(made)} readOnly={readOnly || broken} />
           <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} page={page} />
           <HierarchyPanel datasetId={datasetId} spec={dashboard.spec} disabled={readOnly || broken} onAdd={(levels) => void addHierarchy(levels)} />
+          <RelationshipEditor datasetId={datasetId} disabled={readOnly || broken} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
           <Canvas
             spec={pageView(dashboard.spec, page)}
