@@ -109,7 +109,7 @@ def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardSta
     label = (
         f"COALESCE(CAST({semantics._name(dimension.field)} AS STRING), {semantics._text(UNKNOWN)})"
     )
-    return f"SELECT {label} AS label, {columns} FROM data{where} GROUP BY 1 ORDER BY label ASC NULLS LAST"
+    return f"SELECT {label} AS label, {columns} FROM {semantics.source(spec)}{where} GROUP BY 1 ORDER BY label ASC NULLS LAST"
 
 
 def _signed(measure, value: float) -> str:

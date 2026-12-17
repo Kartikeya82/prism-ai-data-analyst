@@ -9,7 +9,7 @@ import pandas as pd
 
 from backend.data import registry
 from backend.data.connections import read_sqlite_table
-from backend.data.duckdb_runner import check_select, run_frame
+from backend.data.duckdb_runner import check_select, lookup_alias, run_frame
 from backend.data.schema import typed, typed_table
 from backend.execution import sandbox
 from orchestration.validation.sql_recount import recount
@@ -23,6 +23,7 @@ class SqlQueryInput(TypedDict):
     dataset_id: NotRequired[str]
     database: NotRequired[str]
     table: NotRequired[str]
+    lookups: NotRequired[dict[str, str]]  # Studio: alias -> dataset id of a linked table
 
 
 class SqlQueryOutput(TypedDict):
@@ -47,9 +48,18 @@ SPEC = {
 }
 
 
-def query_file(query: str, path: str) -> SqlQueryOutput:
+def query_file(query: str, path: str, lookups: dict[str, str] | None = None) -> SqlQueryOutput:
+    """`lookups` (Studio, linked tables): alias -> the path of a lookup file, which the query sees as a table
+    of that name. The same reader is used for them, so a key is typed as it is in the main file."""
     check_select(query)
     # Read by Prism's own reader, so the query sees exactly what the schema describes.
+    if lookups:
+        rows = {alias: typed_table(Path(file)) for alias, file in lookups.items()}
+        result = run_frame(query, typed_table(Path(path)), rows)
+        return {
+            **_output(result),
+            "recount": None,
+        }  # a join is not one of the shapes that is recounted
     return _run(query, typed_table(Path(path)))
 
 
@@ -57,7 +67,9 @@ def _quoted(text: str) -> str:
     return text.replace("'", "''")
 
 
-def query_parquet_on_disk(query: str, path: str, memory_bytes: int) -> SqlQueryOutput:
+def query_parquet_on_disk(
+    query: str, path: str, memory_bytes: int, lookups: dict[str, str] | None = None
+) -> SqlQueryOutput:
     """For a Parquet file too big to load: DuckDB reads only the columns and row groups the query
     needs, straight from disk, and spills to disk past the memory limit. The pandas recount is not
     done (it would need the whole file in memory), so the answer is not recounted."""
@@ -71,8 +83,28 @@ def query_parquet_on_disk(query: str, path: str, memory_bytes: int) -> SqlQueryO
         connection.execute(
             f"CREATE VIEW data AS SELECT * FROM read_parquet('{_quoted(Path(path).as_posix())}')"
         )
-        # From here the query can read only this file and write only the spill folder.
-        connection.execute(f"SET allowed_paths = ['{_quoted(Path(path).as_posix())}']")
+        allowed = [Path(path).as_posix()]
+        for alias, file in (
+            lookups or {}
+        ).items():  # linked tables: a view with "alias.column" names
+            columns = [
+                row[0]
+                for row in connection.execute(
+                    f"DESCRIBE SELECT * FROM read_parquet('{_quoted(Path(file).as_posix())}')"
+                ).fetchall()
+            ]
+            renamed = ", ".join(
+                f'"{c.replace(chr(34), chr(34) * 2)}" AS "{lookup_alias(alias)}.{c.replace(chr(34), chr(34) * 2)}"'
+                for c in columns
+            )
+            connection.execute(
+                f'CREATE VIEW "{alias}" AS SELECT {renamed} '
+                f"FROM read_parquet('{_quoted(Path(file).as_posix())}')"
+            )
+            allowed.append(Path(file).as_posix())
+        # From here the query can read only these files and write only the spill folder.
+        listed = ", ".join(f"'{_quoted(a)}'" for a in allowed)
+        connection.execute(f"SET allowed_paths = [{listed}]")
         connection.execute(f"SET allowed_directories = ['{_quoted(scratch.as_posix())}']")
         connection.execute("SET enable_external_access = false")
         result = connection.execute(query).df()
@@ -109,4 +141,19 @@ def run_sql_query(args: SqlQueryInput) -> SqlQueryOutput:
     record = registry.get(args["dataset_id"])
     if record is None:
         raise LookupError("unknown dataset")
+    if args.get("lookups"):
+        return sandbox.run(
+            query_file, args["query"], record["path"], lookup_paths(args["lookups"])
+        )["result"]
     return sandbox.run(query_file, args["query"], record["path"])["result"]
+
+
+def lookup_paths(lookups: dict[str, str]) -> dict[str, str]:
+    """alias -> file path, for the linked tables a Studio query reads. An unknown dataset is an error."""
+    found = {}
+    for alias, dataset_id in lookups.items():
+        record = registry.get(dataset_id)
+        if record is None:
+            raise LookupError(f"the linked table '{alias}' is not in Prism any more")
+        found[lookup_alias(alias)] = record["path"]
+    return found

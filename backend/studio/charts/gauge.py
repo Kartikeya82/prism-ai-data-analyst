@@ -56,7 +56,7 @@ def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardSta
     columns = ", ".join(
         f"{semantics._aggregate(spec, parts[i])} AS v{n}" for n, i in enumerate(tile.measure_ids)
     )
-    return f"SELECT {columns}, COUNT(*) AS matched FROM data{semantics._where(spec, conditions)}"
+    return f"SELECT {columns}, COUNT(*) AS matched FROM {semantics.source(spec)}{semantics._where(spec, conditions)}"
 
 
 def target_of(tile: Tile, values: list) -> float | None:

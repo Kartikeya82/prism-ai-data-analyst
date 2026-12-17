@@ -89,6 +89,26 @@ def build(dataset_id: str) -> dict:
     return profile
 
 
+def with_tables(profile: dict, spec: dict) -> dict:
+    """The dataset's profile with the text columns of the dashboard's linked tables added as `alias.column`,
+    so that a request can name them (`sales by customer segment`). A linked column can show Unknown (a row with
+    no match), so it is never reported as having no missing values."""
+    columns = list(profile["columns"])
+    for table in spec.get("tables", []):
+        if registry.get(table["dataset_id"]) is None:
+            continue
+        for c in build(table["dataset_id"])["columns"]:
+            if c["type"] == "categorical":
+                columns.append(
+                    {
+                        **c,
+                        "name": f"{table['alias']}.{c['name']}",
+                        "missing": max(c.get("missing") or 0, 1),
+                    }
+                )
+    return {**profile, "columns": columns}
+
+
 def brief(profile: dict, samples: int = 8) -> list[dict]:
     """The field list given to the model: type, and a few example values or the range."""
     out = []

@@ -23,14 +23,14 @@ from backend.studio.invariants import (
     mask,
     shares_within_bounds,
 )
-from backend.studio.spec import ADDITIVE, Spec, Tile
+from backend.studio.spec import ADDITIVE, Spec, Tile, field_kinds
 from backend.studio.state import UNKNOWN, Condition, DashboardState
 
 JOIN = "\x1f"
 
 
 def _recountable(spec: Spec, conditions: list[Condition], fields: list[str]) -> bool:
-    kinds = {c.name: c.type for c in spec.dataset.columns}
+    kinds = field_kinds(spec)
     for c in conditions:  # category values are compared as text, which only text columns agree on
         if not (c.start or c.end or c.grain) and kinds.get(c.field) != "categorical":
             return False

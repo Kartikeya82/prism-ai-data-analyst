@@ -22,7 +22,7 @@ from backend.data import registry
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import charts, invariants, pages, planner, semantics
+from backend.studio import charts, invariants, links, pages, planner, semantics
 from backend.studio import state as states
 from backend.studio.spec import ADDITIVE, CHART_KINDS, DERIVED, NEVER_RISES, Spec, Tile
 
@@ -95,7 +95,8 @@ def _execute(sql: str, ctx: Context) -> dict:
 def _ask(sql: str, ctx: Context) -> dict:
     """The rows for a query. The same query on the same data version is run once, however many
     tiles or runs ask for it."""
-    key = (ctx.source["dataset_id"], ctx.version, ctx.engine, sql)
+    linked = tuple(sorted((ctx.source.get("lookup_versions") or {}).items()))
+    key = (ctx.source["dataset_id"], ctx.version, ctx.engine, sql, linked)
     with _lock:
         waiting = _CACHE.get(key)
         mine = waiting is None
@@ -221,6 +222,11 @@ def finish_tile(
         if tile.kind != "kpi":
             shown["highlight"] = states.highlighted(state, tile.id)
         checks = _checks(spec, tile, conditions, state, shown, ctx)
+        if semantics.used_tables(
+            spec
+        ):  # a linked table must not repeat rows (its data may have changed)
+            counts = [_ask(semantics.rows_sql(spec, j), ctx)["rows"][0][0] for j in (True, False)]
+            checks.append(invariants.join_keeps_rows(*counts))
         shown.update(
             status="done", checks=[vars(c) for c in checks], level=invariants.level(checks)
         )
@@ -249,11 +255,13 @@ def _checks(
 ) -> list:
     """The checks that apply to this tile. Each may cost one more query, so only applicable ones run."""
     parts = {m.id: m for m in spec.measures}
+    record = links.with_joins(
+        spec, registry.get(ctx.source["dataset_id"])
+    )  # + linked tables, if any
     if charts.own_query(tile):  # its own checks: the parts add up, and a recount in pandas
         return charts.checks.run(
-            spec, tile, conditions, state, shown, lambda q: _ask(q, ctx),
-            registry.get(ctx.source["dataset_id"]), ctx.version,
-        )  # fmt: skip
+            spec, tile, conditions, state, shown, lambda q: _ask(q, ctx), record, ctx.version
+        )
     measure = parts[tile.measure_ids[0]]
     found = charts.checks.extra(tile, shown)
     if tile.kind == "kpi":
@@ -282,7 +290,6 @@ def _checks(
             )
         elif measure.op in ("percent_of_total", "running_total", "rank") and pairs:
             found += _calculation_checks(spec, tile, measure, conditions, shown, pairs, ctx)
-    record = registry.get(ctx.source["dataset_id"])
     if record is not None:
         try:
             found.append(
@@ -382,7 +389,9 @@ def _work(run_id: str, spec: Spec, state: states.DashboardState, ctx: Context) -
             _CANCELLED.pop(run_id, None)
 
 
-def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set[str]) -> list[str]:
+def unsupported_on_spark(
+    spec: Spec, state: states.DashboardState, nullable: set[str] | None
+) -> list[str]:
     """What stops this dashboard from running on Spark, one sentence per tile; [] when it can.
 
     Queries are never translated, so a tile whose query uses anything Spark may read differently
@@ -391,11 +400,14 @@ def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set
     """
     from backend.engines import sql_subset
 
+    linked = frozenset(t.alias for t in semantics.used_tables(spec)) or None
     reasons = []
     for tile in pages.run_tiles(spec, state):
         conditions = states.conditions(spec, state, tile.id)
         try:
             queries = [semantics.tile_sql(spec, tile, conditions, state)]
+            if linked:
+                queries.append(semantics.rows_sql(spec, True))  # the check that no row is repeated
         except semantics.NotAvailable:
             continue  # explains itself without a query
         queries += charts.extra_queries(spec, tile, conditions, state)
@@ -405,7 +417,7 @@ def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set
         queries += semantics.extra_sql(spec, tile, conditions, state).values()
         for sql in queries:
             try:
-                sql_subset.check(sql, nullable)
+                sql_subset.check(sql, nullable, linked)
             except sql_subset.Unsupported as why:
                 reasons.append(f"'{tile.title}' cannot run on Spark: {why}.")
                 break

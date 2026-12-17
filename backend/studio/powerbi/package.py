@@ -19,7 +19,7 @@ from referencing import Registry, Resource
 
 from backend.studio import pages
 from backend.studio.powerbi import dax_map, pbir, pbir_charts, tmdl
-from backend.studio.spec import Spec
+from backend.studio.spec import Spec, lookup_field, relationship_of, used_lookup_fields, used_tables
 
 SCHEMAS = Path(__file__).parent / "schemas"
 PREFIX = "https://developer.microsoft.com/json-schemas/fabric/"
@@ -84,7 +84,7 @@ def validate(files: dict[str, str]) -> list[str]:
     return problems
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=8)  # the main file and the linked tables
 def _frame(path: str, modified: int):
     from backend.data.schema import typed_table
 
@@ -123,9 +123,55 @@ def case_collisions(spec: Spec, frame: pd.DataFrame) -> list[str]:
     return reasons
 
 
-def preflight(spec: Spec, record: dict) -> float:
+def _clash(label: str, values: pd.Series) -> str | None:
+    """A sentence when `values` holds text that differs only by capitals, else None."""
+    seen: dict[str, set] = {}
+    for value in values.dropna().unique():
+        seen.setdefault(str(value).casefold(), set()).add(str(value))
+    clashes = sorted(sorted(v) for v in seen.values() if len(v) > 1)
+    if not clashes:
+        return None
+    shown = "; ".join(" / ".join(f"'{x}'" for x in c) for c in clashes[:3])
+    return (
+        f"'{label}' has values that differ only by capital letters ({shown}). Power BI treats "
+        "them as one value, so its groups, filters and distinct counts would not match Studio's. "
+        "Make the capitals consistent in the data first."
+    )
+
+
+def link_reasons(spec: Spec, main: pd.DataFrame, frames: dict[str, pd.DataFrame]) -> list[str]:
+    """Why the linked tables in use cannot be exported, one sentence each: Power BI matches keys and groups
+    text without regard to capitals, so a lookup field with values that differ only by capitals, a lookup
+    key that does (it would not be unique there), or a main key that matches a lookup key only when capitals
+    are ignored (Studio leaves that row Unknown, Power BI would join it) makes the numbers differ.
+    """
+    reasons = []
+    used = set(used_lookup_fields(spec))
+    for table in used_tables(spec):
+        rows, link = frames[table.alias], relationship_of(spec, table)
+        for field in sorted(f for f in used if lookup_field(spec, f)[0] is table):
+            column = lookup_field(spec, field)[1]
+            reasons.append(_clash(field, rows[column]))
+        if next(c.type for c in table.columns if c.name == link.column) != "categorical":
+            continue
+        keys = rows[link.column].dropna().astype(str)
+        reasons.append(_clash(f"{table.alias}.{link.column}", keys))
+        exact, folded = set(keys), {k.casefold() for k in keys}
+        asked = {str(k) for k in main[link.main_column].dropna().unique()}
+        loose = sorted(k for k in asked - exact if k.casefold() in folded)
+        if loose:
+            reasons.append(
+                f"'{link.main_column}' holds keys ({', '.join(repr(k) for k in loose[:3])}) that match a key of "
+                f"'{table.alias}' only when capital letters are ignored. Studio leaves those rows Unknown; "
+                "Power BI would link them. Make the capitals consistent in the data first."
+            )
+    return [r for r in reasons if r]
+
+
+def preflight(spec: Spec, record: dict, lookups: dict[str, dict] | None = None) -> float:
     """Raise ExportRefused if the dashboard cannot be exported; else the size of the file's rows in MB
-    (before they are written as Parquet). Writes nothing."""
+    (before they are written as Parquet). Writes nothing. `lookups` maps the alias of each linked table in
+    use to its dataset's record: they need the same (local file, size limit) as the main file."""
     spec = pbir_charts.without_studio_only(
         spec
     )  # Power BI has no visual for these: skipped, not blocked
@@ -147,21 +193,38 @@ def preflight(spec: Spec, record: dict) -> float:
                 "Power BI export (PRISM_STUDIO_POWERBI_MB)."
             ]
         )
-    clashes = case_collisions(spec, _frame(str(path), path.stat().st_mtime_ns))
+    main = _frame(str(path), path.stat().st_mtime_ns)
+    clashes = case_collisions(spec, main)
+    frames, size = {}, path.stat().st_size
+    for table in used_tables(spec):
+        there = (lookups or {}).get(table.alias)
+        where = Path((there or {}).get("path") or "")
+        if there is None or where.suffix == ".s3" or not where.is_file():
+            clashes.append(
+                f"The linked table '{table.alias}' is not a file on this computer, so it cannot be exported."
+            )
+            continue
+        size += where.stat().st_size
+        frames[table.alias] = _frame(str(where), where.stat().st_mtime_ns)
+    if size > LIMIT_MB * 1024 * 1024:
+        raise ExportRefused(
+            [
+                f"The files come to {size / 2**20:,.0f} MB, over the {LIMIT_MB} MB limit for a "
+                "Power BI export (PRISM_STUDIO_POWERBI_MB)."
+            ]
+        )
+    if not clashes:
+        clashes = link_reasons(spec, main, frames)
     if clashes:
         raise ExportRefused(clashes)
-    return path.stat().st_size / 2**20
+    return size / 2**20
 
 
-def rows(spec: Spec, record: dict) -> tuple[bytes, frozenset]:
-    """The rows Prism reads the file as, with the columns the dashboard knows, typed for Power Query,
-    as Parquet; and the numeric columns that hold only whole numbers."""
-    preflight(spec, record)
-    path = Path(record["path"])
-    frame = _frame(str(path), path.stat().st_mtime_ns)
+def typed_parquet(frame: pd.DataFrame, columns: list) -> tuple[bytes, frozenset]:
+    """`frame`'s `columns` typed for Power Query, as Parquet; and the numeric ones that hold only whole numbers."""
     out = pd.DataFrame(index=frame.index)
     whole = set()
-    for c in spec.dataset.columns:
+    for c in columns:
         column = frame[c.name]
         if c.type == "categorical":
             out[c.name] = column.astype("string")
@@ -181,6 +244,27 @@ def rows(spec: Spec, record: dict) -> tuple[bytes, frozenset]:
         allow_truncated_timestamps=True,
     )
     return buffer.getvalue(), frozenset(whole)
+
+
+def rows(
+    spec: Spec, record: dict, lookups: dict[str, dict] | None = None
+) -> tuple[bytes, frozenset]:
+    """The rows Prism reads the file as, with the columns the dashboard knows, typed for Power Query,
+    as Parquet; and the numeric columns that hold only whole numbers."""
+    preflight(spec, record, lookups)
+    path = Path(record["path"])
+    return typed_parquet(_frame(str(path), path.stat().st_mtime_ns), spec.dataset.columns)
+
+
+def lookup_rows(spec: Spec, lookups: dict[str, dict]) -> dict[str, bytes]:
+    """The Parquet file of each linked table in use, by alias (typed the same way as the main file)."""
+    found = {}
+    for table in used_tables(spec):
+        path = Path(lookups[table.alias]["path"])
+        found[table.alias] = typed_parquet(
+            _frame(str(path), path.stat().st_mtime_ns), table.columns
+        )[0]
+    return found
 
 
 def _readme(title: str, spec: Spec, left_out: list[str] = ()) -> str:
@@ -204,10 +288,15 @@ What is in it
 - A 'data' table with the columns Prism detected, a measure for each number the dashboard shows,
   and a generated 'Date' table (year, quarter and month names as Prism writes them) joined to
   '{spec.main_date or 'no date'}'.
+- A table for each linked lookup table the dashboard uses (data/<name>.parquet), joined to 'data' by a
+  many-to-one relationship, and a calculated column on 'data' for each field of it that is grouped or
+  filtered, which says Unknown where no lookup row matches (as Prism does).
 - One page with a card for each total, bar, line and table visuals, and a slicer for each filter.
   Clicking a bar or a line filters the other visuals; the clicked one highlights.
 
 Known limits
+- A linked table's field is a column of 'data' worked out with RELATED, so it has to be refreshed with the
+  data; a lookup that holds a key twice, or keys or values that differ only by capitals, blocks the export.
 - A total over no rows shows blank here, 0 in Prism. A missing category is blank here, 'Unknown' in Prism.
 - The grain switch and the filter values chosen in the browser are not carried over; the grain is the
   one saved in the dashboard.
@@ -226,11 +315,12 @@ Written against Power BI Desktop {PINNED_DESKTOP} and the schemas in backend/stu
 """
 
 
-def build(spec: Spec, record: dict, title: str) -> bytes:
-    """The zip file. Raises ExportRefused (cannot be exported) with the reasons."""
+def build(spec: Spec, record: dict, title: str, lookups: dict[str, dict] | None = None) -> bytes:
+    """The zip file. Raises ExportRefused (cannot be exported) with the reasons. `lookups`: the records of the
+    linked tables in use, by alias."""
     left_out = pbir_charts.skipped(spec)
     spec = pbir_charts.without_studio_only(spec)
-    preflight(spec, record)
+    preflight(spec, record, lookups)
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", title).strip("_")[:40] or "dashboard"
     files: dict[str, str] = {
         f"{safe}.pbip": json.dumps(
@@ -258,7 +348,8 @@ def build(spec: Spec, record: dict, title: str) -> bytes:
             indent=2,
         ),
     }
-    data, integral = rows(spec, record)
+    data, integral = rows(spec, record, lookups)
+    linked = lookup_rows(spec, lookups or {})
     files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec, integral).items()}
     files |= {f"{safe}.Report/{p}": t for p, t in pbir.files(spec, title).items()}
     problems = validate(files)
@@ -273,4 +364,6 @@ def build(spec: Spec, record: dict, title: str) -> bytes:
         for path, text in files.items():
             z.writestr(path, text)
         z.writestr("data/data.parquet", data)
+        for alias, content in linked.items():
+            z.writestr(f"data/{alias}.parquet", content)
     return out.getvalue()

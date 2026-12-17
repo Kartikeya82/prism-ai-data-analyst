@@ -30,13 +30,14 @@ class DuckDBEngine(ExecutionEngine):
         from backend.analytics.ml import memory
         from backend.data import registry
         from backend.execution import sandbox
-        from orchestration.tools.sql_tool import query_parquet_on_disk
+        from orchestration.tools.sql_tool import lookup_paths, query_parquet_on_disk
 
         record = registry.get(dataset["dataset_id"])
         try:
-            return sandbox.run(query_parquet_on_disk, query, record["path"], memory.budget())[
-                "result"
-            ]
+            paths = lookup_paths(dataset["lookups"]) if dataset.get("lookups") else None
+            return sandbox.run(
+                query_parquet_on_disk, query, record["path"], memory.budget(), paths
+            )["result"]
         except duckdb.Error as error:
             raise ExecutionError(str(error)) from None
 

@@ -103,6 +103,13 @@ def to_ops(calls: list[dict]) -> list[dict]:
     return ops
 
 
+_LINKED = (
+    "A field written table.column belongs to a linked lookup table. Use it only as the field of a dimension or "
+    "a filter (they are text columns), never as the field of a measure. When two linked tables have a column "
+    "of that name and the request does not say which table, call nothing and ask which table in one sentence.\n"
+)
+
+
 def _system(spec: dict, fields: list[dict]) -> str:
     shown = {k: spec[k] for k in ("main_date", "measures", "dimensions", "filters")}
     shown["tiles"] = [
@@ -119,7 +126,8 @@ def _system(spec: dict, fields: list[dict]) -> str:
         "and dimensions that already exist. A measure or dimension shows nothing by itself: when a request "
         "needs a new one, add it and also add or change a tile so that a tile uses it, in the same call. Ids are short lowercase names. Leave out any setting that does not "
         "apply (grain is only for date columns). If the request cannot be done "
-        "with propose_patch, or a field it needs does not exist, call nothing and answer in one plain sentence.\n\n"
+        "with propose_patch, or a field it needs does not exist, call nothing and answer in one plain sentence.\n"
+        f"{_LINKED if spec.get('tables') else ''}\n"
         f"Fields (name, type, examples or range): {json.dumps(fields)}\n\nDashboard: {json.dumps(shown)}"
     )
 

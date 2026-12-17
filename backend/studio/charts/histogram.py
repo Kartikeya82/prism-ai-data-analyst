@@ -69,7 +69,7 @@ def sql(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardSta
     return (
         f"SELECT MIN({column}) AS lo, MAX({column}) AS hi, COUNT({column}) AS n, COUNT(*) AS matched, "
         f"COUNT(CASE WHEN {column} % 1 <> 0 THEN 1 END) AS fractions "
-        f"FROM data{semantics._where(spec, conditions)}"
+        f"FROM {semantics.source(spec)}{semantics._where(spec, conditions)}"
     )
 
 
@@ -80,7 +80,7 @@ def bins_sql(spec: Spec, tile: Tile, conditions: list[Condition], edges: list[fl
         f"THEN 1 END) AS b{n}"
         for n, (a, b) in enumerate(zip(edges, edges[1:]))
     )
-    return f"SELECT {counts} FROM data{semantics._where(spec, conditions)}"
+    return f"SELECT {counts} FROM {semantics.source(spec)}{semantics._where(spec, conditions)}"
 
 
 def extra_queries(spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardState):

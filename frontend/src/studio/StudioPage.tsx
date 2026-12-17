@@ -12,6 +12,7 @@ import HierarchyPanel from './HierarchyPanel'
 import { type Action, apply, prune } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
 import PageTabs from './PageTabs'
+import LinkedFields from './LinkedFields'
 import RelationshipEditor from './RelationshipEditor'
 import { allFilters, filtersOn, firstPage, pageView, pagesOf, withPageLayout } from './pages'
 import { createRunQueue } from './runQueue'
@@ -268,7 +269,8 @@ export default function StudioPage() {
           <PageTabs spec={dashboard.spec} state={state} onAction={act} onAdd={(made) => void addPage(made)} readOnly={readOnly || broken} />
           <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} page={page} />
           <HierarchyPanel datasetId={datasetId} spec={dashboard.spec} disabled={readOnly || broken} onAdd={(levels) => void addHierarchy(levels)} />
-          <RelationshipEditor datasetId={datasetId} disabled={readOnly || broken} />
+          <RelationshipEditor datasetId={datasetId} disabled={readOnly || broken} onLinked={() => void edit('/links')} />
+          <LinkedFields spec={dashboard.spec} disabled={readOnly || broken} onApply={(ops, summary) => void edit('/patch', { patch: { ops }, summary }).then((got) => { if (got) void refreshChoices(got) })} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
           <Canvas
             spec={pageView(dashboard.spec, page)}

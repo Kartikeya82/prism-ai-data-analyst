@@ -84,7 +84,13 @@ export type SpecFilter = { id: string; field: string; kind: 'category' | 'date';
 // is shown when the pointer rests on such a value. A page's own filters reach its tiles only.
 export type SpecPage = { id: string; title?: string; kind?: 'page' | 'detail' | 'tooltip'; field?: string | null; filters?: SpecFilter[] }
 export type Hierarchy = { id: string; levels: string[] }
+// A linked lookup table (spec version 3): its fields are used as `alias.column`. Many rows of the main dataset to one row of it.
+export type LinkedTable = { alias: string; dataset_id: string; version: string; columns: { name: string; type: string }[] }
+export type SpecRelationship = { main_column: string; table: string; column: string }
 export type Spec = {
+  tables?: LinkedTable[]
+  relationships?: SpecRelationship[]
+  measures?: { id: string; op: string }[]
   pages?: SpecPage[]
   hierarchies?: Hierarchy[]
   filters: SpecFilter[]
@@ -95,7 +101,7 @@ export type Spec = {
 export type Dashboard = {
   id: string
   spec: Spec
-  compatibility: { state: string; missing: string[]; added: string[]; retyped: string[] }
+  compatibility: { state: string; missing: string[]; added: string[]; retyped: string[]; tables?: { alias: string; state: string; version_changed: boolean }[] }
   dataset_version: string
   engine: string
   can_undo: boolean

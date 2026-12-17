@@ -15,6 +15,7 @@ from backend.studio.spec import (
     Page,
     Spec,
     Tile,
+    field_kinds,
 )
 
 
@@ -62,7 +63,8 @@ def drill_dimension(spec: Spec, tile_id: str):
 
 
 def _column_kinds(spec: Spec) -> dict[str, str]:
-    return {c.name: c.type for c in spec.dataset.columns}
+    """The fields a page can be about: the main columns, and a linked table's as `alias.column`."""
+    return field_kinds(spec)
 
 
 def problems(spec: Spec) -> list[str]:
@@ -88,7 +90,7 @@ def problems(spec: Spec) -> list[str]:
     for page in spec.pages:
         found += _page_problems(spec, page, kinds, tiles_by_page[page.id])
     found += _tooltip_links(spec)
-    found += _hierarchy_problems(spec, kinds)
+    found += _hierarchy_problems(spec, {c.name: c.type for c in spec.dataset.columns})
     return found
 
 

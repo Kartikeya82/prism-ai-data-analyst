@@ -16,7 +16,17 @@ values and DISTINCTCOUNT counts a missing value as one.
 from backend.studio import pages
 from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
-from backend.studio.spec import COMPARES, TIME_OPS, VALUE_OPS, Format, Measure, Spec, Tile
+from backend.studio.spec import (
+    COMPARES,
+    TIME_OPS,
+    VALUE_OPS,
+    Format,
+    Measure,
+    Spec,
+    Tile,
+    used_lookup_fields,
+    used_tables,
+)
 from backend.studio.state import DashboardState
 
 TABLE = "data"
@@ -64,6 +74,7 @@ def used_measures(spec: Spec) -> list[Measure]:
 def measure_names(spec: Spec) -> dict[str, str]:
     """The name each measure has in the model: its id, with a suffix if a column already has that name."""
     taken = {c.name for c in spec.dataset.columns} | {day_column(spec) if spec.main_date else ""}
+    taken |= set(used_lookup_fields(spec))  # the calculated columns of the linked tables
     return {m.id: (f"{m.id} (measure)" if m.id in taken else m.id) for m in spec.measures}
 
 
@@ -121,6 +132,13 @@ def check(spec: Spec) -> None:
                     f"'{title}' keeps the first {dimension.top} groups in label order; the export "
                     "can keep the top or bottom groups by value only."
                 )
+    for table in used_tables(spec):
+        if table.alias.casefold() in (TABLE.casefold(), DATE_TABLE.casefold()):
+            reasons.append(
+                f"The linked table '{table.alias}' has the name of a table the export makes "
+                f"('{DATE_TABLE}' or '{TABLE}'), and Power BI does not tell table names apart by capitals. "
+                "Rename the dataset it comes from."
+            )
     for f in pages.all_filters(spec):
         if f.kind == "date" and f.field != spec.main_date:
             reasons.append(
