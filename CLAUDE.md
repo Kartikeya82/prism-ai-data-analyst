@@ -97,7 +97,7 @@ design system is in `DESIGN.md`. Start the backend from the repository root:
 Week 2 (approved 6 Dec 2026) is built: upload, rule-based schema detection, SQLite registry and
 preview. Uploads are kept in `.prism/` (user's choice, instead of a session temp folder); Excel
 files with several sheets are rejected. `/app` starts completely empty (user's choice, 6 Dec 2026); the
-example data in `frontend/src/example.ts` appears only on the landing page.
+example data in `frontend/src/example.ts` appears only on the landing page. (A looping example in the empty `/app` was built on 16-17 Dec 2026 and removed again the same day at the user's request: do not bring it back unless asked.)
 Phase 1 (Weeks 1-5) is built (approved 6 Dec 2026). Decisions are in `docs/phase1-decisions.md`.
 User choices: queries run on Prism's own typed reading of the file; the citation says GROUP BY
 only when the query has one; the backend refuses other websites and unknown host names.
