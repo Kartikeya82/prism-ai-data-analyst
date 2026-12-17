@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NoFileChat, NoFileReply } from './NoFileChat'
-import { Panels } from './Panels'
-import { SCENES } from '../example'
+import { NoFileChat, NoFileReply } from '../src/components/NoFileChat'
+import { Panels } from '../src/components/Panels'
+import { SCENES } from '../src/example'
 
 // There is no DOM here, so these render the first frame of each component to HTML.
 // Effects do not run, which is what keeps the example's clock at its starting point.

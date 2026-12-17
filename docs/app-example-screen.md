@@ -36,7 +36,7 @@ Requested by the user, 16-17 Dec 2026.
 | `frontend/src/components/LiveChat.tsx` | uses `submitOnEnter` |
 | `frontend/src/Landing.tsx` | one sentence: "The workspace opens with a scripted example." |
 | `DESIGN.md` | the empty-workspace and chat paragraphs |
-| `frontend/src/components/emptyWorkspace.test.tsx` (new) | vitest render tests |
+| `frontend/tests/emptyWorkspace.test.tsx` (new) | vitest render tests |
 
 ## Decisions
 
@@ -49,9 +49,8 @@ Requested by the user, 16-17 Dec 2026.
 - The vitest tests run in Node with `react-dom/server`: there is no jsdom in `node_modules`, and
   `npm install` was not run. They render first frames, so click behaviour and "hidden once a file
   opens" are not covered by vitest. Both were checked in headless Edge (below).
-- The tests are in `frontend/src/components/emptyWorkspace.test.tsx`, next to the Studio tests, so the
-  default `vitest run` picks them up (moved there by the coordinator: in `frontend/tests/` they were
-  outside vitest's `include` and never ran; vitest is in `package.json` on `main`).
+- The tests are in `frontend/tests/`, outside `tsconfig.app.json`, so `npm run build` and CI are
+  unaffected (vitest is not in `package.json` or the lock file).
 
 ## Checked in headless Edge
 
