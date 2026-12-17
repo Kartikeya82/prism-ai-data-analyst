@@ -7,7 +7,7 @@ and the tiles with their layout. A spec is plain data; nothing in it is code.
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 SPEC_VERSION = (
     2  # 2: pages and hierarchies (Studio v2, Week 13); a version 1 spec is migrated when read
@@ -37,7 +37,18 @@ CHART_KINDS = (
     "matrix",
     "heatmap",
     "scatter",
+    # Studio v2, Week 12: the advanced charts
+    "waterfall",
+    "funnel",
+    "treemap",
+    "small_multiples",
+    "gauge",
+    "box_plot",
+    "bullet",
+    "sankey",
 )
+# Charts Power BI has no visual for: the Power BI export leaves them out and says so (spec.Tile.studio_only).
+STUDIO_ONLY_KINDS = ("box_plot", "bullet", "sankey")
 # Tiles a click can select on: the value clicked on the category axis (or the slice) filters the others.
 SELECTABLE_KINDS = (
     "bar",
@@ -152,6 +163,14 @@ class FormatRule(_Part):
     high: Colour | None = None  # scale: the colour of the highest value
 
 
+class Period(_Part):
+    """A waterfall's period: whole days, both ends counting. The label is shown on the chart."""
+
+    label: str = ""
+    start: str
+    end: str
+
+
 class Tile(_Part):
     id: str
     kind: Literal[
@@ -170,6 +189,14 @@ class Tile(_Part):
         "matrix",
         "heatmap",
         "scatter",
+        "waterfall",
+        "funnel",
+        "treemap",
+        "small_multiples",
+        "gauge",
+        "box_plot",
+        "bullet",
+        "sankey",
     ]
     measure: str | None = None  # kpi, bar, line and the one-measure charts
     measures: list[str] = []  # table: one column each; combo: bars then line; scatter: x then y
@@ -183,6 +210,18 @@ class Tile(_Part):
     tooltip: str | None = (
         None  # a tooltip page shown when the pointer rests on a value of this tile
     )
+    periods: list[Period] = []  # waterfall: the two periods compared
+    stages: list[str] = []  # funnel: the values of the dimension that are the stages, in order
+    target: float | None = (
+        None  # gauge, bullet: a fixed target (else the second measure is the target)
+    )
+    studio_only: bool = False  # set for box plot, bullet and Sankey: not in the Power BI export
+
+    @model_validator(mode="after")
+    def _flag_studio_only(self):
+        if self.kind in STUDIO_ONLY_KINDS:
+            self.studio_only = True
+        return self
 
     @property
     def measure_ids(self) -> list[str]:
@@ -431,6 +470,9 @@ def _group_calculation_problems(
     if dimension is None:
         return []  # reported already: the tile needs a dimension
     sort = dimension.sort or ("label_asc" if dimension.grain else "value_desc")
+    # The groups are ordered (and a top N is cut) by the value of the tile's first measure.
+    first = next((x for x in spec.measures if x.id == t.measure_ids[0]), None)
+    order_of = first.of if first is not None and first.op in DERIVED else t.measure_ids[0]
     if m.op == "running_total":
         if dimension.grain:
             if dimension.field != spec.main_date:
@@ -443,16 +485,34 @@ def _group_calculation_problems(
                     f"Tile '{t.id}' keeps a running total, which follows the dates, "
                     "so the dimension cannot be sorted by value."
                 ]
+            if dimension.top is not None and sort == "label_desc":
+                return [
+                    f"Tile '{t.id}' keeps a running total but only the last {dimension.top} "
+                    "periods, so it would start part way through. Sort the dates oldest first, "
+                    "or keep every period."
+                ]
         elif not sort.startswith("value"):
             return [
                 f"Tile '{t.id}' keeps a running total over '{dimension.field}', which must be "
                 "ranked by value (highest or lowest first) so that the order means something."
+            ]
+        elif order_of != m.of:
+            return [
+                f"Tile '{t.id}' keeps a running total of '{m.of}' in the order of '{order_of}' "
+                "(its first column). Put a measure of the same values first, so that the order "
+                "follows them."
             ]
     if m.op == "rank" and dimension.top is not None and sort != "value_desc":
         return [
             f"Tile '{t.id}' ranks groups but keeps only the first {dimension.top} in the order "
             f"'{sort}', so the ranks would be among those only. Sort by value, highest first, "
             "to rank the top."
+        ]
+    if m.op == "rank" and dimension.top is not None and order_of != m.of:
+        return [
+            f"Tile '{t.id}' ranks '{m.of}' but keeps the top {dimension.top} by '{order_of}' "
+            "(its first column), so the ranks would be among those only. Put a measure of the "
+            "same values first, or keep every group."
         ]
     return []
 

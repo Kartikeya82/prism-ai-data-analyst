@@ -336,8 +336,208 @@ def top_n_and_sorting(frame: pd.DataFrame):
     return "Top N and sorting", HARD, measures, dims, FILTERS, tiles, states
 
 
-BUILDERS = [every_measure, missing_values, two_currencies, refunds, top_n_and_sorting]
-KINDS = [CLEAN, HARD, HARD, HARD, CLEAN]  # which benchmark dataset each one runs on
+# --- Weeks 10-12 (added by the review of those weeks) ---------------------------------------------------------
+
+
+def _t(tile_id: str, kind: str, title: str, **parts) -> dict:
+    return {"id": tile_id, "kind": kind, "title": title, **parts}
+
+
+def calculations(frame: pd.DataFrame):
+    """Week 10: every calculation the export writes. Comparisons and year to date as single numbers (by
+    group they block the export), shares, a running total by date and ranks by a category."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+        {"id": "yoy", "op": "yoy", "of": "total"},
+        {"id": "mom", "op": "mom", "of": "total"},
+        {"id": "before", "op": "previous_period", "of": "total"},
+        {"id": "ytd", "op": "ytd", "of": "total"},
+        {"id": "yoy_rows", "op": "yoy", "of": "rows"},
+        {"id": "mom_mean", "op": "mom", "of": "mean"},
+        {"id": "share", "op": "percent_of_total", "of": "total", "total": "all_rows"},
+        {"id": "share_ig", "op": "percent_of_total", "of": "rows", "total": "ignore_dimension"},
+        {"id": "cum", "op": "running_total", "of": "total"},
+        {"id": "rank", "op": "rank", "of": "total", "ties": "skip"},
+        {"id": "rank_dense", "op": "rank", "of": "mean", "ties": "dense"},
+    ]
+    tiles = [
+        *[kpi(f"k_{m}", m) for m in ("yoy", "mom", "before", "ytd", "yoy_rows", "mom_mean")],
+        _t("share", "bar", "Share of revenue by region", measure="share", dimension="region"),
+        _t("share_ig", "bar", "Share of rows, all regions", measure="share_ig", dimension="region"),
+        _t("cum", "line", "Running total by month", measure="cum", dimension="month"),
+        _t("ranks", "table", "Ranks", measures=["total", "rank"], dimension="product"),
+        _t(
+            "ranks_dense",
+            "table",
+            "Dense ranks",
+            measures=["mean", "rank_dense"],
+            dimension="status",
+        ),
+    ]
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+        {"id": "product", "field": "product"},
+        {"id": "status", "field": "status"},
+    ]
+    regions = _regions(frame, 2)
+    q1 = {"start": "2026-01-01", "end": "2026-03-31"}
+    states = {
+        "base": {},
+        "first quarter of 2026": {"filters": {"when": q1}},
+        "February 2026": {"filters": {"when": {"start": "2026-02-01", "end": "2026-02-28"}}},
+        "a mid-month window": {"filters": {"when": _range(frame, 400, 45)}},
+        "regions and a window": {"filters": {"when": q1, "region": regions}},
+        "selection": {"selections": {"share": [regions[0]]}, "filters": {"when": q1}},
+    }
+    return "Calculations (Week 10)", CLEAN, measures, dims, FILTERS, tiles, states
+
+
+def intermediate_charts(frame: pd.DataFrame):
+    """Week 11: every exportable chart, and conditional formatting on a table and a matrix."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+        {"id": "units", "op": "sum", "field": "quantity"},
+    ]
+    tiles = [
+        _t("table", "table", "Formatted table", measures=["total", "rows", "mean"], dimension="region",
+           rules=[{"kind": "scale", "measure": "total", "low": "white", "high": "green"},
+                  {"kind": "bars", "measure": "rows", "color": "blue"},
+                  {"kind": "threshold", "measure": "mean", "op": "between", "value": 60, "upper": 70, "color": "amber"}]),
+        _t("matrix", "matrix", "Average by region and status", measure="mean", dimension="region", series="status",
+           rules=[{"kind": "threshold", "op": ">=", "value": 65, "color": "green"},
+                  {"kind": "threshold", "op": "<", "value": 60, "color": "red"}]),
+        _t("stack", "stacked_bar", "Revenue by region and status", measure="total", dimension="region", series="status"),
+        _t("stack100", "stacked_bar_100", "Rows by status and region", measure="rows", dimension="status", series="region"),
+        _t("area", "area", "Average by quarter", measure="mean", dimension="quarter"),
+        _t("sarea", "stacked_area", "Revenue by month and region", measure="total", dimension="month", series="region"),
+        _t("combo", "combo", "Revenue and average by region", measures=["total", "mean"], dimension="region"),
+        _t("pie", "pie", "Rows by status", measure="rows", dimension="status"),
+        _t("donut", "donut", "Units by region", measure="units", dimension="region"),
+        _t("scatter", "scatter", "Revenue against units, by product", measures=["total", "units"], dimension="product"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "status", "field": "status"},
+        {"id": "product", "field": "product"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+        {"id": "quarter", "field": "order_date", "grain": "quarter"},
+    ]
+    regions = _regions(frame, 2)
+    states = {
+        "base": {},
+        "window": {"filters": {"when": _range(frame, 90, 120)}},
+        "regions": {"filters": {"region": regions}},
+        "selection": {"selections": {"stack": [regions[0]]}},
+    }
+    return "Intermediate charts (Week 11)", CLEAN, measures, dims, FILTERS, tiles, states
+
+
+def advanced_charts(frame: pd.DataFrame):
+    """Week 12: waterfall, funnel, treemap (40 products: 30 named and 'Other'), gauges, small multiples."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+        {"id": "units", "op": "sum", "field": "quantity"},
+    ]
+    halves = [
+        {"label": "First half 2025", "start": "2025-01-01", "end": "2025-06-30"},
+        {"label": "Second half 2025", "start": "2025-07-01", "end": "2025-12-31"},
+    ]
+    tiles = [
+        _t("waterfall", "waterfall", "Change by region", measure="total", dimension="region", periods=halves),
+        _t("funnel", "funnel", "Rows by status", measure="rows", dimension="status", stages=["completed", "cancelled"]),
+        _t("treemap", "treemap", "Revenue by product", measure="total", dimension="product"),
+        _t("gauge", "gauge", "Revenue against a target", measure="total", target=1500000),
+        _t("gauge2", "gauge", "Revenue against units", measures=["total", "units"]),
+        _t("multiples", "small_multiples", "Revenue by month, per region", measure="total", dimension="month", series="region"),
+        _t("multiples2", "small_multiples", "Average by status, per region", measure="mean", dimension="status", series="region"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "status", "field": "status"},
+        {"id": "product", "field": "product"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+    ]
+    regions = _regions(frame, 2)
+    states = {
+        "base": {},
+        "window": {"filters": {"when": {"start": "2025-04-01", "end": "2025-09-30"}}},
+        "regions": {"filters": {"region": regions}},
+    }
+    return "Advanced charts (Week 12)", CLEAN, measures, dims, FILTERS, tiles, states
+
+
+def charts_on_hard_data(frame: pd.DataFrame):
+    """Weeks 10-12 on the hard data: missing values, refunds, two currencies (no region: its spellings differ
+    only by capitals, which blocks the export)."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+        {"id": "least", "op": "min", "field": "amount"},
+        {"id": "yoy", "op": "yoy", "of": "total"},
+        {"id": "ytd", "op": "ytd", "of": "rows"},
+        {"id": "share", "op": "percent_of_total", "of": "total", "total": "all_rows"},
+        {"id": "share_ig", "op": "percent_of_total", "of": "rows", "total": "ignore_dimension"},
+        {"id": "cum", "op": "running_total", "of": "rows"},
+        {"id": "rank", "op": "rank", "of": "least", "ties": "skip"},
+    ]
+    tiles = [
+        kpi("k_yoy", "yoy"),
+        kpi("k_ytd", "ytd"),
+        _t("share", "bar", "Share by status", measure="share", dimension="status"),
+        _t("share_ig", "bar", "Share of rows by currency", measure="share_ig", dimension="currency"),
+        _t("cum", "line", "Running rows by month", measure="cum", dimension="month"),
+        _t("rank", "table", "Rank of the largest refund", measures=["least", "rank"], dimension="status"),
+        _t("stack", "stacked_bar", "Revenue by status and currency", measure="total", dimension="status", series="currency"),
+        _t("combo", "combo", "Revenue and largest refund", measures=["total", "least"], dimension="status"),
+        _t("matrix", "matrix", "Average by currency and status", measure="mean", dimension="currency", series="status",
+           rules=[{"kind": "scale", "low": "red", "high": "green"}]),
+        _t("pie", "pie", "Rows by currency", measure="rows", dimension="currency"),
+        _t("waterfall", "waterfall", "Change by status", measure="total", dimension="status",
+           periods=[{"start": "2025-01-01", "end": "2025-06-30"}, {"start": "2025-07-01", "end": "2025-12-31"}]),
+        _t("treemap", "treemap", "Rows by status", measure="rows", dimension="status"),
+        _t("gauge", "gauge", "Revenue against a target", measure="total", target=2000000),
+        _t("scatter", "scatter", "Revenue against rows, by status", measures=["total", "rows"], dimension="status"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "status", "field": "status"},
+        {"id": "currency", "field": "currency"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+    ]
+    filters = [*HARD_FILTERS, {"id": "currency", "field": "currency", "kind": "category"}]
+    states = {
+        "base": {},
+        "window": {"filters": {"when": {"start": "2026-01-01", "end": "2026-03-31"}}},
+        "EUR, unknown status": {
+            "filters": {"currency": ["EUR"], "status": ["Unknown", "completed"]}
+        },
+        "selection": {
+            "selections": {"pie": ["EUR"]},
+            "filters": {"when": {"start": "2026-01-01", "end": "2026-03-31"}},
+        },
+    }
+    return "Weeks 10-12 on the hard data", HARD, measures, dims, filters, tiles, states
+
+
+BUILDERS = [
+    every_measure,
+    missing_values,
+    two_currencies,
+    refunds,
+    top_n_and_sorting,
+    calculations,
+    intermediate_charts,
+    advanced_charts,
+    charts_on_hard_data,
+]
+KINDS = [CLEAN, HARD, HARD, HARD, CLEAN, CLEAN, CLEAN, CLEAN, HARD]  # the dataset each one runs on
 
 
 def spec_for(build, dataset: dict, frame: pd.DataFrame):

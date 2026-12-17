@@ -13,7 +13,7 @@ properties of an object open), so the schema check cannot catch a wrong one; the
 Power BI Desktop. See docs/studio-week11.md.
 """
 
-from backend.studio.spec import FormatRule, Spec, Tile
+from backend.studio.spec import STUDIO_ONLY_KINDS, FormatRule, Spec, Tile
 
 NOT_EXPORTABLE = {
     "histogram": "Power BI has no visual that bins a column by Studio's rule.",
@@ -33,6 +33,63 @@ ROLES = {  # Studio tile kind -> the roles of the visual, in the order the field
 }
 
 
+# Week 12 (not opened in Power BI Desktop; see docs/studio-week12.md). The role names are Power BI's own for
+# these visuals as far as is known; Microsoft's published schema leaves the names of roles open, so the
+# schema check cannot tell a wrong one.
+ADVANCED_ROLES = {
+    "waterfall": ("Category", "Y"),  # the change measure of the tile, by the breakdown
+    "funnel": ("Category", "Y"),
+    "treemap": ("Group", "Values"),
+    "gauge": ("Y", "TargetValue"),
+}
+ADVANCED = (*ADVANCED_ROLES, "small_multiples")
+# The role of the small-multiples well in a line or column chart: "Rows" in the capabilities of Power BI
+# Desktop 2.161.851.0's own cartesian visuals (read from its bundled scripts, and an export opened in
+# Desktop; see tests/studio/powerbi_results.md). None would block the export with a reason.
+SMALL_MULTIPLES_ROLE: str | None = "Rows"
+
+
+def change_measure(tile: Tile) -> str:
+    """The name of the model measure that holds a waterfall's change between its two periods."""
+    return f"{tile.id} (waterfall change)"
+
+
+def target_measure(tile: Tile) -> str:
+    """The name of the model measure that holds a gauge's fixed target."""
+    return f"{tile.id} (gauge target)"
+
+
+def skipped(spec: Spec) -> list[str]:
+    """What the export leaves out because Power BI has no visual for it (one sentence each)."""
+    return [
+        f"'{t.title or t.id}' is a {t.kind.replace('_', ' ')}, which only Studio draws; it is not in "
+        "the Power BI report."
+        for t in spec.tiles
+        if t.kind in STUDIO_ONLY_KINDS
+    ]
+
+
+def without_studio_only(spec: Spec) -> Spec:
+    """The dashboard as the export sees it: the Studio-only tiles and their places are gone."""
+    gone = {t.id for t in spec.tiles if t.studio_only}
+    if not gone:
+        return spec
+    return spec.model_copy(
+        update={
+            "tiles": [t for t in spec.tiles if t.id not in gone],
+            "layout": [p for p in spec.layout if p.tile not in gone],
+            "filters": [
+                (
+                    f.model_copy(update={"applies_to": [i for i in f.applies_to if i not in gone]})
+                    if f.applies_to
+                    else f
+                )
+                for f in spec.filters
+            ],
+        }
+    )
+
+
 def blocked(spec: Spec) -> list[str]:
     """Reasons the new charts of this dashboard cannot be exported (one sentence each)."""
     reasons = []
@@ -41,6 +98,21 @@ def blocked(spec: Spec) -> list[str]:
         title = tile.title or tile.id
         if tile.kind in NOT_EXPORTABLE:
             reasons.append(f"'{title}' is a {tile.kind}: {NOT_EXPORTABLE[tile.kind]}")
+        if tile.kind == "waterfall" and (tile.date or spec.main_date) != spec.main_date:
+            reasons.append(
+                f"'{title}' compares periods of '{tile.date}'; the export has one Date table, "
+                f"for the main date{f' ({spec.main_date})' if spec.main_date else ''}."
+            )
+        if tile.kind == "funnel" and "Unknown" in tile.stages:
+            reasons.append(
+                f"'{title}' has the stage 'Unknown', which stands for missing values in Studio; a "
+                "Power BI filter on that text would not find them."
+            )
+        if tile.kind == "small_multiples" and SMALL_MULTIPLES_ROLE is None:
+            reasons.append(
+                f"'{title}' is small multiples; the export cannot write the visual's small-multiples "
+                "well until its name has been confirmed in Power BI Desktop."
+            )
         series = dims.get(tile.series)
         if series is not None and series.grain and series.field != spec.main_date:
             reasons.append(
@@ -128,8 +200,9 @@ def objects(
             colour = _colour_expression({"FillRule": {"Input": field, "FillRule": fill}})
         else:
             colour = None
-        if colour:
-            values.append({"properties": {"backColor": colour}, "selector": selector})
+        if colour:  # per cell: without the wildcard Desktop draws no colour (checked in Desktop)
+            each = {"data": [{"dataViewWildcard": {"matchingOption": 1}}], **selector}
+            values.append({"properties": {"backColor": colour}, "selector": each})
         for bar in (r for r in mine if r.kind == "bars"):
             hex_ = colors[bar.color or "blue"]
             bars.append(

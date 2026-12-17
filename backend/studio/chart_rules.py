@@ -16,9 +16,20 @@ are found in the spec first and only added when there is none; nothing is applie
 import re
 
 from backend.studio import starter
-from backend.studio.ambiguity import Ask, Say, candidates, norm
+from backend.studio.ambiguity import Ask, Say, candidates, no_column, norm
 
 KINDS = (  # what a person says -> the tile kind; longer phrases first
+    ("small multiples", "small_multiples"),
+    ("small multiple", "small_multiples"),
+    ("waterfall", "waterfall"),
+    ("funnel", "funnel"),
+    ("tree map", "treemap"),
+    ("treemap", "treemap"),
+    ("gauge", "gauge"),
+    ("box plot", "box_plot"),
+    ("boxplot", "box_plot"),
+    ("bullet", "bullet"),
+    ("sankey", "sankey"),
     ("100% stacked bar", "stacked_bar_100"),
     ("100 percent stacked bar", "stacked_bar_100"),
     ("stacked bar", "stacked_bar"),
@@ -39,6 +50,17 @@ KINDS = (  # what a person says -> the tile kind; longer phrases first
 MONEY_WORDS = ("revenue", "sales", "turnover", "income", "money", "takings")
 COUNT_WORDS = ("orders", "order", "rows", "records", "count", "number of orders", "transactions")
 LEAD = r"(?:(?:please\s+)?(?:add|create|make|show|draw|build|plot|give|put)(?:\s+me)?\s+)?(?:(?:a|an|the|one)\s+)?"
+TWO_WAY = (
+    "stacked_bar",
+    "stacked_bar_100",
+    "stacked_area",
+    "matrix",
+    "heatmap",
+    "small_multiples",
+    "sankey",
+)
+ADVANCED = ("waterfall", "funnel", "gauge", "bullet", "box_plot")  # parsed in their own way
+NUMBER = r"-?\d[\d,]*(?:\.\d+)?\s*(?:k|m|thousand|million)?"
 WORDS = {
     "stacked_bar": "stacked bar",
     "stacked_bar_100": "100% stacked bar",
@@ -95,7 +117,7 @@ class _Plan:
             return found[0]
         if found:
             return Ask(f"Which column do you mean by '{phrase}'?", [(n, None) for n in found])
-        return Say(f"The data has no column that matches '{phrase}'.")
+        return Say(no_column(phrase, self.profile["columns"], types))
 
     def measure(self, phrase: str) -> dict | Ask | Say:
         text = norm(phrase)
@@ -172,6 +194,8 @@ def add_chart(text: str, spec: dict, profile: dict):
     kind, rest = got
     plan = _Plan(spec, profile)
     tile = {"kind": kind}
+    if kind in ADVANCED:
+        return advanced(kind, rest, text, plan, spec, profile)
     if kind == "histogram":
         found = re.match(r"^(?:of|for|showing|with)\s+(?P<f>.+)$", rest, re.I)
         if not found:
@@ -211,24 +235,12 @@ def add_chart(text: str, spec: dict, profile: dict):
         if not isinstance(m, dict):
             return _again(m, text, phrase)
         measures.append(m)
-    wanted = _split(found["d"], "and|split by|then by|by")
-    if len(wanted) > 1 and kind not in (
-        "stacked_bar",
-        "stacked_bar_100",
-        "stacked_area",
-        "matrix",
-        "heatmap",
-    ):
+    wanted = _split(found["d"], "and|split by|then by|for each|by")
+    if len(wanted) > 1 and kind not in TWO_WAY:
         return Say(
             f"A {kind.replace('_', ' ')} has one dimension, so it cannot be split by '{wanted[1]}' too."
         )
-    if len(wanted) < 2 and kind in (
-        "stacked_bar",
-        "stacked_bar_100",
-        "stacked_area",
-        "matrix",
-        "heatmap",
-    ):
+    if len(wanted) < 2 and kind in TWO_WAY:
         return Say(
             f"A {kind.replace('_', ' ')} needs two dimensions, for example 'revenue by region and status'."
         )
@@ -275,6 +287,14 @@ def _again(problem, text: str, phrase: str):
 
 def _too_many(kind: str, dims: list[dict], profile: dict):
     limits = {"pie": 8, "donut": 8}
+    if len(dims) == 2 and kind in ("small_multiples", "sankey"):
+        n = _distinct(profile, dims[1]["field"])
+        if n and not dims[1].get("grain") and n > 12:
+            what = "panels" if kind == "small_multiples" else "groups on the right"
+            return Say(
+                f"'{dims[1]['field']}' has {n} different values, and a {kind.replace('_', ' ')} shows at "
+                f"most 12 {what}. Split by a column with fewer values."
+            )
     for d in dims[:1]:
         n = _distinct(profile, d["field"])
         if kind in limits and n and not d.get("grain") and min(n, d.get("top") or n) > limits[kind]:
@@ -302,3 +322,180 @@ def _finish(plan: _Plan, spec: dict, kind: str, tile: dict, name: str):
     tile_id = _unique(f"{kind}_{name}", taken)
     plan.ops.append({"op": "add", "kind": "tile", "id": tile_id, "value": tile})
     return plan.ops
+
+
+# --- the Week 12 charts: waterfall, funnel, gauge, bullet and box plot read their own words --------------------
+
+
+def _amount(text: str) -> float | None:
+    """A number as a person writes it: 1,000,000 or 50k or 2 million. None if it is not one."""
+    if not re.fullmatch(NUMBER, text.strip(), re.I):
+        return None
+    word = re.sub(r"[\d,.\-\s]", "", text.lower())
+    scale = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6}.get(word, 1)
+    return float(re.sub(r"[^\d.\-]", "", text)) * scale
+
+
+def _target(plan: _Plan, phrase: str, text: str):
+    """(a fixed number, or the measure that is the target) for the end of a gauge or bullet request."""
+    number = _amount(phrase)
+    if number is not None:
+        return number, None
+    m = plan.measure(phrase)
+    return (None, m) if isinstance(m, dict) else _again(m, text, phrase)
+
+
+def _additive(measure: dict) -> bool:
+    return measure.get("op") in ("sum", "count")
+
+
+def advanced(kind: str, rest: str, text: str, plan: _Plan, spec: dict, profile: dict):
+    start = r"^(?:of|for|showing|with)\s+"
+    by = r"(?:by|per|across|for each)"
+    if kind == "box_plot":
+        found = re.match(rf"{start}(?P<f>.+?)\s+{by}\s+(?P<d>.+)$", rest, re.I)
+        if not found:
+            return None
+        column = plan.column(found["f"], ("numeric",))
+        if not isinstance(column, str):
+            return _again(column, text, found["f"])
+        d = plan.dimension(found["d"])
+        if not isinstance(d, dict):
+            return _again(d, text, found["d"])
+        n = _distinct(profile, d["field"])
+        if n and not d.get("grain") and n > 12:
+            return Say(
+                f"'{d['field']}' has {n} different values, and a box plot shows at most 12 boxes. "
+                "Filter to fewer, or group by a column with fewer values."
+            )
+        tile = {
+            "kind": kind,
+            "field": column,
+            "dimension": d["id"],
+            "title": f"Spread of {column} by {d.get('grain') or d['field']}",
+        }
+        return _finish(plan, spec, kind, tile, column)
+    if kind == "waterfall":
+        years = (
+            r"\s*,?\s*(?:from|between|in)?\s*(?P<a>\d{4})\s+(?:to|and|vs\.?|versus|against)"
+            r"\s+(?P<b>\d{4})\s*$"
+        )
+        found = re.match(rf"{start}(?P<m>.+?)\s+{by}\s+(?P<d>.+?){years}", rest, re.I)
+        if not found:
+            return Say(
+                "A waterfall compares two periods, for example "
+                "'waterfall of revenue by region from 2025 to 2026'."
+            )
+        m = plan.measure(found["m"])
+        if not isinstance(m, dict):
+            return _again(m, text, found["m"])
+        if not _additive(m):
+            return Say(
+                "A waterfall adds up one step for each group, so its measure must be a total or a count."
+            )
+        d = plan.dimension(found["d"])
+        if not isinstance(d, dict):
+            return _again(d, text, found["d"])
+        if d.get("grain"):
+            return Say("A waterfall breaks the change down by a category, not by a date.")
+        n = _distinct(profile, d["field"])
+        if n and n > 30:
+            return Say(
+                f"'{d['field']}' has {n} different values, and a waterfall shows at most 30 steps. "
+                "Break it down by a column with fewer values."
+            )
+        a, b = found["a"], found["b"]
+        if a == b:
+            return Say("A waterfall compares two different periods.")
+        periods = [{"label": y, "start": f"{y}-01-01", "end": f"{y}-12-31"} for y in (a, b)]
+        tile = {
+            "kind": kind,
+            "measure": m["id"],
+            "dimension": d["id"],
+            "periods": periods,
+            "title": f"Change in {_label(m)} by {d['field']}, {a} to {b}",
+        }
+        return _finish(plan, spec, kind, tile, m["id"])
+    if kind == "funnel":
+        sep = r"(?:\s*:\s*|\s*,\s*|\s+with\s+stages?\s+|\s+stages?\s+|\s+in\s+(?:the\s+)?order\s+|\s+from\s+)"
+        found = re.match(rf"{start}(?P<m>.+?)\s+{by}\s+(?P<d>.+?){sep}(?P<s>.+)$", rest, re.I)
+        if not found:
+            return Say(
+                "A funnel needs its stages in order, for example "
+                "'funnel of orders by status with stages placed, shipped, delivered'."
+            )
+        m = plan.measure(found["m"])
+        if not isinstance(m, dict):
+            return _again(m, text, found["m"])
+        d = plan.dimension(found["d"])
+        if not isinstance(d, dict):
+            return _again(d, text, found["d"])
+        if d.get("grain"):
+            return Say("A funnel's stages are the values of a category, not dates.")
+        wanted = [
+            s.strip()
+            for s in re.split(r"\s*(?:,|>|->|\bthen\b|\band\b)\s*", found["s"])
+            if s.strip()
+        ]
+        known = next((c.get("values") for c in profile["columns"] if c["name"] == d["field"]), None)
+        stages = []
+        for word in wanted:
+            if known:
+                same = [v for v in known if v.lower() == word.lower()]
+                hit = word if word in same else next(iter(same), None)
+                if hit is None:
+                    return Say(
+                        f"'{word}' is not a value of '{d['field']}'. Its values include "
+                        + ", ".join(f"'{v}'" for v in known[:8])
+                        + "."
+                    )
+                word = hit
+            stages.append(word)
+        tile = {
+            "kind": kind,
+            "measure": m["id"],
+            "dimension": d["id"],
+            "stages": stages,
+            "title": f"{_label(m)} by stage of {d['field']}",
+        }
+        return _finish(plan, spec, kind, tile, d["id"])
+    # gauge and bullet: a measure against a target (a number, or another measure)
+    goal = r"(?:against|vs\.?|versus|with an? target of|with target|target of|target)"
+    if kind == "gauge":
+        found = re.match(rf"{start}(?P<m>.+?)\s+{goal}\s+(?P<t>.+)$", rest, re.I)
+    else:
+        found = re.match(
+            rf"{start}(?P<m>.+?)\s+{goal}\s+(?P<t>.+?)\s+{by}\s+(?P<d>.+)$", rest, re.I
+        )
+    if not found:
+        return Say(
+            "A gauge needs a target, for example 'gauge of revenue against 1000000' or "
+            "'gauge of revenue against orders'."
+            if kind == "gauge"
+            else "A bullet chart needs a target and groups, for example "
+            "'bullet chart of revenue against 50000 by region'."
+        )
+    m = plan.measure(found["m"])
+    if not isinstance(m, dict):
+        return _again(m, text, found["m"])
+    got = _target(plan, found["t"], text)
+    if not isinstance(got, tuple):
+        return got
+    number, other = got
+    tile = {"kind": kind, "title": f"{_label(m)} against its target"}
+    if number is not None:
+        if number <= 0:
+            return Say("A target must be above zero.")
+        tile.update(measure=m["id"], target=number)
+    else:
+        if other["id"] == m["id"]:
+            return Say("A target must be a different measure from the one it is compared with.")
+        tile["measures"] = [m["id"], other["id"]]
+    if kind == "bullet":
+        d = plan.dimension(found["d"])
+        if not isinstance(d, dict):
+            return _again(d, text, found["d"])
+        tile.update(
+            dimension=d["id"], title=f"{_label(m)} against target by {d.get('grain') or d['field']}"
+        )
+    return _finish(plan, spec, kind, tile, m["id"])

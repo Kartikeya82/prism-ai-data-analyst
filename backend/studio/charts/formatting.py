@@ -43,7 +43,7 @@ def problems(tile: Tile, measures: dict) -> list[str]:
         if tile.kind == "table":
             if rule.measure is None:
                 found.append(f"{where} must name the table column (a measure) it formats.")
-            elif rule.measure not in tile.measures:
+            elif rule.measure not in tile.measure_ids:
                 found.append(
                     f"{where} formats '{rule.measure}', which is not a column of the table."
                 )
@@ -106,7 +106,7 @@ def apply(tile: Tile, shown: dict) -> None:
     if tile.kind == "table" and shown.get("rows") is not None:
         rows = shown["rows"]
         styles = [[None] for _ in rows]
-        for n, measure in enumerate(tile.measures, start=1):
+        for n, measure in enumerate(tile.measure_ids, start=1):
             mine = [r for r in tile.rules if r.measure == measure]
             column = style_column(mine, [r[n] for r in rows]) if mine else [None] * len(rows)
             for line, style in zip(styles, column):

@@ -88,7 +88,11 @@ def test_each_calculation_has_the_dax_the_plan_names(exportable):
     assert "TOTALYTD([total], 'Date'[Date])" in dax["ytd"]
     assert "ALLSELECTED()" in dax["share"] and "DIVIDE(_now, _all)" in dax["share"]
     assert "ALL('data'[currency])" in dax["share_all"]
-    assert "FILTER(ALLSELECTED('Date'), 'Date'[Date] <= _last)" in dax["cum"]
+    assert (  # no undated rows (the Date table's blank row), no months after the data
+        "FILTER(ALLSELECTED('Date'), NOT ISBLANK('Date'[Date]) && 'Date'[Date] <= _last)"
+        in dax["cum"]
+    )
+    assert "ISEMPTY('data')" in dax["cum"]
     assert "RANKX(ALLSELECTED('data'[currency]), [total], , DESC, Skip)" in dax["rnk"]
     assert "RANKX(ALLSELECTED('Date'[Month]), [rows], , DESC, Dense)" in dax["rnk_dense"]
 

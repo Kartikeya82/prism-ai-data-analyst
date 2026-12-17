@@ -334,6 +334,8 @@ def _calculated_one(
     else:
         step = pd.DateOffset(years=1) if measure.op == "yoy" else pd.DateOffset(months=1)
         a, b = start - step, end - step
+        if end.is_month_end:  # a range to the end of a month looks back to the end of a month
+            b = b + pd.offsets.MonthEnd(0)
     before = over(a, b)
     have = _local(spec, before[spec.main_date]).dt.to_period("M").nunique()
     if have < len(pd.period_range(a, b, freq="M")):
@@ -392,6 +394,8 @@ def recount(
         rows = shown["rows"]
     wrong = []
     for n, measure_id in enumerate(tile.measure_ids):
+        if parts[measure_id].op in ("ytd", "running_total", "rank") and shown.get("engine_cut"):
+            continue  # n/a in the tile: worked out over every group, which the engine cut
         if parts[measure_id].op in DERIVED:
             counted = _calculated(
                 full, frame, labels, parts[measure_id], parts, spec, dimension, grain, conditions

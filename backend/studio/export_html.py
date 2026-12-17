@@ -62,6 +62,21 @@ KEEP = (
     "x_title",
     "y_title",
     "sampled",
+    # the advanced charts (Week 12)
+    "steps",
+    "stages",
+    "tree",
+    "panel_kind",
+    "target",
+    "target_display",
+    "target_name",
+    "reach",
+    "reach_display",
+    "axis",
+    "boxes",
+    "field",
+    "targets",
+    "actual_name",
 )
 READABLE = "Anyone who has this file can read every value in these rows. Share it only with people who may see them."
 
@@ -267,7 +282,67 @@ function chartFigure(t) {
   if (t.kind === 'heatmap') return base(t, [{type: 'heatmap', x: t.column_labels, y: t.row_labels, z: t.cells, text: t.display, texttemplate: '%{text}', hoverongaps: false, colorscale: [[0, '#eef3ee'], [1, '#2b6a49']]}], {yaxis: {type: 'category', autorange: 'reversed'}});
   if (t.kind === 'scatter') return base(t, [{type: 'scatter', mode: 'markers', x: t.points.map((p) => p[1]), y: t.points.map((p) => p[2]), hovertext: t.points.map((p, i) => p[0] + ': ' + t.x_display[i] + ', ' + t.y_display[i]), hoverinfo: 'text', marker: {size: 7, opacity: 0.7, color: '#2b6a49'}}],
     {xaxis: {title: {text: t.x_title}}, yaxis: {title: {text: t.y_title}}});
-  return figure(t);
+  return advanced(t) || figure(t);
+}
+// The Week 12 charts. This file carries the whole Plotly library, so these use its own waterfall, funnel,
+// treemap, gauge and Sankey traces; the app draws the same numbers from bars and shapes.
+function advanced(t) {
+  if (t.kind === 'waterfall') {
+    return base(t, [{type: 'waterfall', x: t.steps.map((s) => s.label), y: t.steps.map((s) => s.value), text: t.steps.map((s) => s.display), textposition: 'outside', hoverinfo: 'x+text',
+      measure: t.steps.map((s, i) => s.kind === 'step' ? 'relative' : (i ? 'total' : 'absolute')), connector: {line: {color: line}},
+      increasing: {marker: {color: '#2b6a49'}}, decreasing: {marker: {color: '#a9c9b6'}}, totals: {marker: {color: '#14432f'}}}], {});
+  }
+  if (t.kind === 'funnel') {
+    return base(t, [{type: 'funnel', y: t.stages.map((s) => s.label), x: t.stages.map((s) => s.value || 0), textinfo: 'text', hoverinfo: 'y+text', marker: {color: '#528f69'},
+      text: t.stages.map((s, i) => i ? s.display + ' (' + s.of_first_display + ' of first)' : s.display)}],
+      {xaxis: {showgrid: false, zeroline: false}, yaxis: {type: 'category', autorange: 'reversed', automargin: true}});
+  }
+  if (t.kind === 'treemap') {
+    return base(t, [{type: 'treemap', labels: t.tree.map((p) => p.label), parents: t.tree.map(() => ''), values: t.tree.map((p) => p.value), textinfo: 'label+text', hoverinfo: 'label+text',
+      text: t.tree.map((p) => p.display + ' (' + p.share_display + ')'), marker: {colors: t.tree.map((p) => p.groups ? '#ddd7c5' : '#8fb597')}}], {margin: {l: 4, r: 4, t: 4, b: 4}});
+  }
+  if (t.kind === 'gauge') {
+    return base(t, [{type: 'indicator', mode: 'gauge', value: t.value, title: {text: t.display + '<br><span style="font-size:0.7em">Target ' + t.target_display + ', ' + t.reach_display + ' reached</span>'},
+      gauge: {axis: {range: t.axis}, bar: {color: '#2b6a49'}, bgcolor: '#ddd7c5', borderwidth: 0, threshold: {line: {color: ink, width: 4}, thickness: 0.8, value: t.target}}}], {margin: {l: 24, r: 24, t: 80, b: 8}});
+  }
+  if (t.kind === 'box_plot') {
+    return base(t, [{type: 'box', x: t.boxes.map((b) => b.label), lowerfence: t.boxes.map((b) => b.min), q1: t.boxes.map((b) => b.q1), median: t.boxes.map((b) => b.median), q3: t.boxes.map((b) => b.q3),
+      upperfence: t.boxes.map((b) => b.max), mean: t.boxes.map((b) => b.mean), boxmean: true, marker: {color: '#2b6a49'}, fillcolor: '#8fb597', line: {color: '#2b6a49'},
+      hovertext: t.boxes.map((b) => b.label + ' (' + b.n + ' rows): lowest ' + b.display.min + ', quartiles ' + b.display.q1 + ' / ' + b.display.median + ' / ' + b.display.q3 + ', highest ' + b.display.max + ', mean ' + b.display.mean), hoverinfo: 'text'}],
+      {yaxis: {title: {text: t.field}}});
+  }
+  if (t.kind === 'bullet') {
+    const labels = t.rows.map((r) => String(r[0])), actual = t.rows.map((r) => r[1]);
+    const hover = labels.map((l, i) => l + ': ' + t.display[i][1] + '; target ' + t.target_display[i] + '; ' + t.reach_display[i] + ' reached');
+    return base(t, [{type: 'bar', orientation: 'h', y: labels, x: t.targets.map((g, i) => Math.max(g, actual[i] || 0) * 1.25), width: 0.7, marker: {color: line}, hoverinfo: 'skip'},
+      {type: 'bar', orientation: 'h', y: labels, x: actual, width: 0.3, text: t.display.map((r) => r[1]), textposition: 'outside', cliponaxis: false, hovertext: hover, hoverinfo: 'text', marker: {color: '#2b6a49'}},
+      {type: 'scatter', mode: 'markers', y: labels, x: t.targets, marker: {symbol: 'line-ns', size: 24, line: {color: ink, width: 3}}, hovertext: hover, hoverinfo: 'text'}],
+      {barmode: 'overlay', yaxis: {type: 'category', autorange: 'reversed', automargin: true}, xaxis: {zeroline: false}});
+  }
+  if (t.kind === 'sankey') {
+    const left = t.categories, right = t.series.map((s) => s.label), source = [], target = [], value = [], label = [];
+    t.series.forEach((s, j) => left.forEach((name, i) => { if (s.values[i]) { source.push(i); target.push(left.length + j); value.push(s.values[i]); label.push(name + ' to ' + s.label + ': ' + s.display[i]); } }));
+    return {data: [{type: 'sankey', node: {label: left.concat(right), pad: 14, thickness: 14, color: '#2b6a49'}, link: {source, target, value, label, color: 'rgba(82,143,105,0.4)'}}],
+      layout: {paper_bgcolor: 'rgba(0,0,0,0)', font: {color: ink, size: 12}, margin: {l: 8, r: 8, t: 8, b: 8}}};
+  }
+  if (t.kind === 'small_multiples') {
+    const panels = t.series, columns = Math.min(Math.max(panels.length, 1), 4), rows = Math.ceil(panels.length / columns);
+    const gx = 0.07, gy = 0.1, w = (1 - (columns - 1) * gx) / columns, hgt = (1 - (rows - 1) * gy) / rows, band = Math.min(0.18 * hgt, 0.08);
+    const all = panels.flatMap((p) => p.values).filter((v) => v != null);
+    const range = all.length ? [Math.min(0, ...all), Math.max(0, ...all) * 1.08 || 1] : undefined;
+    const axis = {gridcolor: line, griddash: 'dash', zerolinecolor: line, linecolor: line};
+    const layout = {paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {color: ink, size: 12}, margin: {l: 40, r: 8, t: 8, b: 32}, showlegend: false, bargap: 0.25, annotations: []};
+    const data = panels.map((p, i) => {
+      const c = i % columns, r = Math.floor(i / columns), left = c * (w + gx), top = 1 - r * (hgt + gy), n = i ? i + 1 : '';
+      layout['xaxis' + n] = {...axis, domain: [left, left + w], anchor: 'y' + n, type: 'category', nticks: 4, tickangle: 0, tickfont: {size: 9}};
+      layout['yaxis' + n] = {...axis, domain: [top - hgt, top - band], anchor: 'x' + n, range, showticklabels: c === 0, tickfont: {size: 9}};
+      layout.annotations.push({x: left + w / 2, y: top, xref: 'paper', yref: 'paper', xanchor: 'center', yanchor: 'top', text: p.label, showarrow: false, font: {size: 11}});
+      const common = {x: t.categories, y: p.values, xaxis: 'x' + n, yaxis: 'y' + n, name: p.label, hovertext: t.categories.map((cat, j) => p.label + ', ' + cat + ': ' + p.display[j]), hoverinfo: 'text'};
+      return t.panel_kind === 'line' ? {type: 'scatter', mode: 'lines', connectgaps: false, line: {color: '#2b6a49'}, ...common} : {type: 'bar', marker: {color: '#2b6a49'}, ...common};
+    });
+    return {data, layout};
+  }
+  return null;
 }
 const styleOf = (s) => !s ? '' : (s.background ? 'background:' + s.background + ';color:' + ink + ';' : '') +
   (s.bar != null ? 'background-image:linear-gradient(90deg,' + s.bar_color + ' ' + (s.bar * 100) + '%,transparent ' + (s.bar * 100) + '%);color:' + ink + ';' : '');
@@ -292,7 +367,8 @@ function body(t) {
     return h('div', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t.measure), t.column_labels.map((c) => h('th', {}, c)))),
       h('tbody', {}, t.row_labels.map((label, r) => h('tr', {}, h('th', {}, label), t.display[r].map((v, i) => h('td', {class: 'n', style: styleOf(t.styles && t.styles[r] && t.styles[r][i])}, v)))))), (t.notes || []).map((n) => h('p', {class: 'small'}, n)));
   }
-  const drawn = {area: 'rows', combo: 'rows', pie: 'rows', donut: 'rows', bar: 'rows', line: 'rows', stacked_bar: 'categories', stacked_bar_100: 'categories', stacked_area: 'categories', histogram: 'bins', heatmap: 'cells', scatter: 'points'};
+  const drawn = {area: 'rows', combo: 'rows', pie: 'rows', donut: 'rows', bar: 'rows', line: 'rows', stacked_bar: 'categories', stacked_bar_100: 'categories', stacked_area: 'categories', histogram: 'bins', heatmap: 'cells', scatter: 'points',
+    waterfall: 'steps', funnel: 'stages', treemap: 'tree', small_multiples: 'series', gauge: 'axis', box_plot: 'boxes', bullet: 'targets', sankey: 'series'};
   if (!t[drawn[t.kind]]) return h('p', {class: 'small'}, t.note || 'Nothing to draw.');  // n/a: the note says why
   const chart = h('div', {class: 'chart', role: 'img', 'aria-label': t.title});
   setTimeout(() => { const f = chartFigure(t); Plotly.newPlot(chart, f.data, f.layout, {displaylogo: false, responsive: true, showSendToCloud: false}); });

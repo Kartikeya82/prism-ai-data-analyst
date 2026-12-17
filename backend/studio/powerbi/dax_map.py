@@ -72,6 +72,8 @@ def needs_date_table(spec: Spec) -> bool:
         return True
     if any(f.kind == "date" for f in spec.filters):
         return True
+    if any(t.kind == "waterfall" for t in spec.tiles):  # its periods are cut on the day column
+        return True
     return any(
         d.grain for d in spec.dimensions if any(d.id in (t.dimension, t.series) for t in spec.tiles)
     )
@@ -285,10 +287,11 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
         )
     if measure.op == "running_total":
         table = f"'{DATE_TABLE}'"
-        return (
+        return (  # a period with no rows is not a group in Studio, so it has no running total here;
+            # rows with no date sit on the blank row, which DAX would count as earlier than every date
             f"VAR _last = MAX({date}) "
-            f"RETURN IF(ISBLANK(_last), BLANK(), "
-            f"CALCULATE({base}, FILTER(ALLSELECTED({table}), {date} <= _last)))"
+            f"RETURN IF(ISBLANK(_last) || ISEMPTY('{TABLE}'), BLANK(), "
+            f"CALCULATE({base}, FILTER(ALLSELECTED({table}), NOT ISBLANK({date}) && {date} <= _last)))"
         )
     ties = "Skip" if measure.ties == "skip" else "Dense"  # rank
     return (
@@ -305,7 +308,7 @@ def tile_kinds() -> dict[str, str]:
         "line": "lineChart",
         "table": "tableEx",
         # Studio draws its stacks as columns, so these are the column versions
-        "stacked_bar": "stackedColumnChart",
+        "stacked_bar": "columnChart",  # Power BI's stacked column chart (checked in Desktop)
         "stacked_bar_100": "hundredPercentStackedColumnChart",
         "area": "areaChart",
         "stacked_area": "stackedAreaChart",
@@ -314,7 +317,51 @@ def tile_kinds() -> dict[str, str]:
         "donut": "donutChart",
         "matrix": "pivotTable",
         "scatter": "scatterChart",
+        "waterfall": "waterfallChart",
+        "funnel": "funnel",
+        "treemap": "treemap",
+        "gauge": "gauge",
     }
+
+
+def _day_between(spec: Spec, period) -> str:
+    """The filter arguments of a CALCULATE that keep the days of one period, both ends counting."""
+    start, end = (
+        f"DATE({int(p[:4])}, {int(p[5:7])}, {int(p[8:10])})" for p in (period.start, period.end)
+    )
+    day = column(TABLE, day_column(spec))
+    return f"{day} >= {start}, {day} <= {end}"
+
+
+def tile_measures(spec: Spec) -> list[tuple[str, str, str, str]]:
+    """The measures the advanced charts need beyond the dashboard's own: (name, DAX, format string, tile id).
+    A waterfall's change between its two periods; a gauge's fixed target."""
+    names = measure_names(spec)
+    parts = {m.id: m for m in spec.measures}
+    out = []
+    for tile in spec.tiles:
+        if tile.kind == "waterfall":
+            base = f"[{names[tile.measure]}]"
+            first, second = (f"CALCULATE({base}, {_day_between(spec, p)})" for p in tile.periods)
+            text = f"VAR _a = {first} VAR _b = {second} RETURN COALESCE(_b, 0) - COALESCE(_a, 0)"
+            out.append(
+                (
+                    pbir_charts.change_measure(tile),
+                    text,
+                    format_string(parts[tile.measure]),
+                    tile.id,
+                )
+            )
+        if tile.kind == "gauge" and tile.target is not None:
+            out.append(
+                (
+                    pbir_charts.target_measure(tile),
+                    f"{tile.target:.15g}",
+                    format_string(parts[tile.measure]),
+                    tile.id,
+                )
+            )
+    return out
 
 
 def tile_is_chart(tile: Tile) -> bool:

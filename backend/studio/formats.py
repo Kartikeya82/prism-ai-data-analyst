@@ -12,7 +12,10 @@ NOT_AVAILABLE = "n/a"
 
 
 def _fixed(value: float, places: int) -> str:
-    return f"{value:,.{places}f}"
+    text = f"{value:,.{places}f}"
+    if text.startswith("-") and not any(digit in text for digit in "123456789"):
+        return text[1:]  # a small negative that rounds to zero is shown as zero, not "-0.0"
+    return text
 
 
 def format_value(value: float | int | None, fmt: Format) -> str:

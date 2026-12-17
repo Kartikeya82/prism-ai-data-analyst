@@ -46,6 +46,16 @@ def candidates(phrase: str, columns: list[dict], types: tuple[str, ...] | None =
     return [n for n in pool if want and all(w in _tokens(n) for w in want)]
 
 
+def no_column(phrase: str, columns: list[dict], types: tuple[str, ...] | None) -> str:
+    """Why no column of these types matches: the column is there but of another type, or it is not there."""
+    other = candidates(phrase, columns) if types else []
+    if len(other) == 1:
+        words = {"categorical": "category", "boolean": "yes or no", "datetime": "date", "numeric": "number"}  # fmt: skip
+        wanted = " or ".join(dict.fromkeys(words[t] for t in types))
+        return f"'{other[0]}' cannot be used here: it is not a {wanted} column."
+    return f"The data has no column that matches '{phrase}'."
+
+
 def named_in(text: str, names: list[str]) -> list[str]:
     """The names that appear in the text as whole words, longest first (so order_date beats date)."""
     padded = f" {norm(text)} "

@@ -3,7 +3,7 @@
 
 export type Check = { name: string; ok: boolean; detail: string }
 
-export type TileKind = 'kpi' | 'bar' | 'line' | 'table' | 'stacked_bar' | 'stacked_bar_100' | 'area' | 'stacked_area' | 'combo' | 'pie' | 'donut' | 'histogram' | 'matrix' | 'heatmap' | 'scatter'
+export type TileKind = 'kpi' | 'bar' | 'line' | 'table' | 'stacked_bar' | 'stacked_bar_100' | 'area' | 'stacked_area' | 'combo' | 'pie' | 'donut' | 'histogram' | 'matrix' | 'heatmap' | 'scatter' | 'waterfall' | 'funnel' | 'treemap' | 'small_multiples' | 'gauge' | 'box_plot' | 'bullet' | 'sankey'
 // A cell's conditional formatting, worked out by the backend: a background, and a data bar as a fraction of the cell.
 export type CellStyle = { background?: string; bar?: number; bar_color?: string } | null
 
@@ -49,6 +49,21 @@ export type TileResult = {
   x_title?: string
   y_title?: string
   sampled?: boolean
+  // the advanced charts (Week 12)
+  steps?: { label: string; value: number; display: string; kind: 'start' | 'step' | 'end' }[] // waterfall: start total, one change per group, end total
+  stages?: { label: string; value: number | null; display: string; of_first: number | null; of_first_display: string; of_previous: number | null; of_previous_display: string }[] // funnel
+  tree?: { label: string; value: number; display: string; share: number | null; share_display: string; groups?: number }[] // treemap; "Other" carries `groups`
+  panel_kind?: 'line' | 'bar' // small multiples: `series` are the panels
+  target?: number // gauge
+  target_display?: string | string[] // gauge: one text; bullet: one per row
+  target_name?: string
+  reach?: number | (number | null)[] // gauge: actual over target; bullet: one per row
+  reach_display?: string | string[]
+  axis?: [number, number] // gauge: the dial's ends
+  boxes?: { label: string; n: number; min: number; q1: number; median: number; q3: number; max: number; mean: number; display: Record<string, string> }[]
+  field?: string // box plot
+  targets?: number[] // bullet
+  actual_name?: string
 }
 
 export type Run = {
@@ -62,7 +77,7 @@ export type Run = {
   note?: string // set when the dashboard was switched to a different engine
 }
 
-export type SpecTile = { id: string; kind: TileKind; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string; series?: string; field?: string }
+export type SpecTile = { id: string; kind: TileKind; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string; series?: string; field?: string; periods?: { label?: string; start: string; end: string }[]; stages?: string[]; target?: number; studio_only?: boolean }
 export type Place = { tile: string; x: number; y: number; w: number; h: number }
 export type SpecFilter = { id: string; field: string; kind: 'category' | 'date'; applies_to?: string[] }
 export type Spec = {

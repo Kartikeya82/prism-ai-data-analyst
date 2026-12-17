@@ -127,6 +127,107 @@ REQUESTS = {
     "add a pie chart of revenue by product": none("a pie shows at most 8"),
     "add a stacked bar of revenue by region": none("needs two dimensions"),
     "scatter of revenue by product": none("needs two measures"),
+    # the Week 12 charts (chart_rules.py): added by rule, no model call
+    "waterfall of revenue by status from 2025 to 2026": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "tile",
+            "waterfall_total",
+            kind="waterfall",
+            measure="total",
+            dimension="by_status",
+            periods=[
+                {"label": "2025", "start": "2025-01-01", "end": "2025-12-31"},
+                {"label": "2026", "start": "2026-01-01", "end": "2026-12-31"},
+            ],
+            title="Change in Total amount by status, 2025 to 2026",
+        ),
+    ),
+    "waterfall of revenue by status": none("compares two periods"),
+    "waterfall of average amount by status from 2025 to 2026": none("must be a total or a count"),
+    "funnel of orders by status with stages completed, cancelled": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "tile",
+            "funnel_by_status",
+            kind="funnel",
+            measure="rows",
+            dimension="by_status",
+            stages=["completed", "cancelled"],
+            title="Rows by stage of status",
+        ),
+    ),
+    "funnel of orders by status": none("needs its stages in order"),
+    "funnel of orders by status with stages completed, refunded": none("'refunded' is not a value"),
+    "treemap of revenue by product": patch(
+        add("dimension", "by_product", field="product"),
+        add(
+            "tile",
+            "treemap_by_product",
+            kind="treemap",
+            title="Total amount by product",
+            measure="total",
+            dimension="by_product",
+        ),
+    ),
+    "small multiples of revenue by month and status": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "tile",
+            "small_multiples_by_month",
+            kind="small_multiples",
+            title="Total amount by month and status",
+            measure="total",
+            dimension="by_month",
+            series="by_status",
+        ),
+    ),
+    "small multiples of revenue by status and product": none("at most 12 panels"),
+    "gauge of revenue against 1,000,000": patch(
+        add(
+            "tile",
+            "gauge_total",
+            kind="gauge",
+            title="Total amount against its target",
+            measure="total",
+            target=1000000.0,
+        ),
+    ),
+    "gauge of revenue against orders": patch(
+        add(
+            "tile",
+            "gauge_total",
+            kind="gauge",
+            title="Total amount against its target",
+            measures=["total", "rows"],
+        ),
+    ),
+    "gauge of revenue": none("needs a target"),
+    "bullet chart of revenue against 50k by status": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "tile",
+            "bullet_total",
+            kind="bullet",
+            title="Total amount against target by status",
+            measure="total",
+            target=50000.0,
+            dimension="by_status",
+        ),
+    ),
+    "box plot of amount by status": patch(
+        add("dimension", "by_status", field="status"),
+        add(
+            "tile",
+            "box_plot_amount",
+            kind="box_plot",
+            title="Spread of amount by status",
+            field="amount",
+            dimension="by_status",
+        ),
+    ),
+    "box plot of amount by product": none("at most 12 boxes"),
+    "sankey of revenue by status": none("needs two dimensions"),
     "make the bar chart a pie chart": patch(change("tile", "breakdown", kind="pie")),
     "make the line chart an area chart": patch(change("tile", "trend", kind="area")),
     # grain
@@ -352,6 +453,19 @@ REQUESTS = {
 # Dataset-specific answers (the hard data has misspelled regions and a negative amount).
 ONLY = {
     "clean": {
+        "sankey of orders by status and currency": patch(
+            add("dimension", "by_status", field="status"),
+            add("dimension", "by_currency", field="currency"),
+            add(
+                "tile",
+                "sankey_by_status",
+                kind="sankey",
+                title="Rows by status and currency",
+                measure="rows",
+                dimension="by_status",
+                series="by_currency",
+            ),
+        ),
         "add a donut chart of orders by currency": patch(
             add("dimension", "by_currency", field="currency"),
             add(
@@ -421,6 +535,18 @@ ONLY = {
     },
     "hard": {
         # the starter's breakdown column is currency here (two values, as close to four as status)
+        "sankey of orders by status and currency": patch(
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "sankey_by_status",
+                kind="sankey",
+                title="Rows by status and currency",
+                measure="rows",
+                dimension="by_status",
+                series="by_category",
+            ),
+        ),
         "add a donut chart of orders by currency": patch(
             add(
                 "tile",
