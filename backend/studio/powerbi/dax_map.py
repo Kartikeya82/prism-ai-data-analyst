@@ -287,10 +287,11 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
         )
     if measure.op == "running_total":
         table = f"'{DATE_TABLE}'"
-        return (
+        return (  # a period with no rows is not a group in Studio, so it has no running total here;
+            # rows with no date sit on the blank row, which DAX would count as earlier than every date
             f"VAR _last = MAX({date}) "
-            f"RETURN IF(ISBLANK(_last), BLANK(), "
-            f"CALCULATE({base}, FILTER(ALLSELECTED({table}), {date} <= _last)))"
+            f"RETURN IF(ISBLANK(_last) || ISEMPTY('{TABLE}'), BLANK(), "
+            f"CALCULATE({base}, FILTER(ALLSELECTED({table}), NOT ISBLANK({date}) && {date} <= _last)))"
         )
     ties = "Skip" if measure.ties == "skip" else "Dense"  # rank
     return (
@@ -307,7 +308,7 @@ def tile_kinds() -> dict[str, str]:
         "line": "lineChart",
         "table": "tableEx",
         # Studio draws its stacks as columns, so these are the column versions
-        "stacked_bar": "stackedColumnChart",
+        "stacked_bar": "columnChart",  # Power BI's stacked column chart (checked in Desktop)
         "stacked_bar_100": "hundredPercentStackedColumnChart",
         "area": "areaChart",
         "stacked_area": "stackedAreaChart",

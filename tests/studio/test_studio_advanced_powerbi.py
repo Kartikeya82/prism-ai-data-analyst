@@ -157,7 +157,10 @@ def test_the_model_has_the_waterfall_change_and_the_gauge_target_as_measures(exp
     assert "definition/tables/Date.tmdl" in files  # the periods are cut on the day column
 
 
-def test_what_power_bi_cannot_hold_blocks_the_export_with_the_reason(studio):
+def test_what_power_bi_cannot_hold_blocks_the_export_with_the_reason(studio, monkeypatch):
+    monkeypatch.setattr(
+        pbir_charts, "SMALL_MULTIPLES_ROLE", None
+    )  # the block, should the well be unknown
     spec, record = build_spec(
         studio,
         [
@@ -171,6 +174,16 @@ def test_what_power_bi_cannot_hold_blocks_the_export_with_the_reason(studio):
     assert "'sm' is small multiples" in said and "has not been confirmed" not in said
     assert "name has been confirmed in Power BI Desktop" in said
     assert "'fu' has the stage 'Unknown'" in said
+
+
+def test_small_multiples_export_with_the_well_desktop_names(studio):
+    """Review of Weeks 10-12: Desktop 2.161.851.0's cartesian visuals call the well 'Rows'."""
+    assert pbir_charts.SMALL_MULTIPLES_ROLE == "Rows"
+    spec, record = build_spec(
+        studio,
+        [{"id": "sm", "kind": "small_multiples", "measure": "total", "dimension": "by_month", "series": "by_currency"}],
+    )  # fmt: skip
+    package.build(spec, record, "x")
 
 
 def test_a_waterfall_on_a_date_other_than_the_main_one_blocks_the_export(studio):
@@ -248,9 +261,11 @@ def test_conditional_format_expressions_are_valid_query_expressions():
     for expression in checked:
         assert list(validator.iter_errors(expression)) == [], expression
     # a rule must refer to its own column: the selector names the measure's query reference
+    # (and every cell: without the wildcard Desktop 2.161.851.0 drew no colour)
+    each = {"data": [{"dataViewWildcard": {"matchingOption": 1}}]}
     assert [v["selector"] for v in out["values"]] == [
-        {"metadata": "data.m"},
-        {"metadata": "data.n"},
+        {**each, "metadata": "data.m"},
+        {**each, "metadata": "data.n"},
     ]
     # the comparison kinds are the schema's: 1 greater, 2 at least, 3 less, 4 at most
     cases = out["values"][0]["properties"]["backColor"]["solid"]["color"]["expr"]["Conditional"][

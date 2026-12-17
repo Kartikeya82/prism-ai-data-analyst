@@ -123,10 +123,17 @@ def shift_month(day: date, months: int) -> date:
 def previous_range(op: str, start: date, end: date) -> tuple[date, date]:
     """The days a one-number comparison looks back to: a year earlier, a month earlier, or the
     stretch of equal length just before."""
-    if op == "yoy":
-        return shift_year(start, -1), shift_year(end, -1)
-    if op == "mom":
-        return shift_month(start, -1), shift_month(end, -1)
+    if op in ("yoy", "mom"):
+        shift = (
+            (lambda day: shift_year(day, -1)) if op == "yoy" else (lambda day: shift_month(day, -1))
+        )
+        before_start, before_end = shift(start), shift(end)
+        if (
+            end.day == calendar.monthrange(end.year, end.month)[1]
+        ):  # to the end of a month: a whole month
+            last = calendar.monthrange(before_end.year, before_end.month)[1]
+            before_end = before_end.replace(day=last)  # all of January before all of February
+        return before_start, before_end
     length = (end - start).days + 1
     return start - timedelta(days=length), start - timedelta(days=1)
 
