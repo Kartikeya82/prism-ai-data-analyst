@@ -81,3 +81,23 @@ decision first (already noted in CLAUDE.md).
 - The walkthrough video (`brag-output/`) predates the v3 and v4 work and needs re-recording (Stage 5).
 - Date-time columns on the on-disk DuckDB path have only the equivalence tests that exist for Spark; add
   a Parquet file with dates and nulls to them.
+
+## Out of scope (decided 17 Dec 2026, user's yes)
+
+Power BI features Prism will not build, with the reason for each.
+
+1. **Cloud and app connectors** (Salesforce, SharePoint, web), DirectQuery against hosted sources,
+   on-premises gateways, Direct Lake. Gateways and Direct Lake only bridge Microsoft's cloud to the data
+   and mean nothing for a local-first app. DirectQuery's useful part already exists: Prism asks live,
+   read-only questions of SQLite and PostgreSQL, and Spark handles files too big for memory. Cloud
+   connectors would send data out or pull it in, against "data stays local", and bring accounts and
+   credentials; exporting a CSV and opening it does the same job. Kept for later instead (not approved):
+   more databases (MySQL, SQL Server).
+2. **AI agents that edit the model through Microsoft's MCP server.** Prism already has its own edit path
+   (plain English, read what it would do, approve). A second path able to edit without that approval would
+   undercut the checking and approval Prism is built on. A possible future idea, not parity and not
+   planned: exposing Prism's own checked analysis tools through an MCP server for other AI tools.
+3. **Comments, the PowerPoint add-in, Teams and SharePoint embedding.** They assume several people,
+   accounts and a hosted service; Prism is single-user and local until a hosted version is approved.
+   Substitutes: the one-file HTML export can be shared, and PDF and image export stays a later item.
+   Comments only make sense after hosting.
