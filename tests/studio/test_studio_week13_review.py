@@ -93,6 +93,22 @@ def test_a_new_tile_goes_under_the_tiles_that_name_the_first_page_too(paged):
     assert second.status_code == 200, second.text
 
 
+def test_the_hierarchy_queries_are_inside_the_spark_subset_when_the_columns_hold_nulls():
+    """Week 13 checked the subset with no nullable columns. On the hard data (missing regions) Spark refused
+    both queries: ORDER BY without NULLS FIRST or LAST (tests/studio/test_studio_week13_review_spark.py ran it).
+    """
+    from backend.engines import sql_subset
+    from backend.studio import hierarchies
+
+    for sql in (
+        hierarchies._breaking_sql("product", "region"),
+        hierarchies._parents_sql("product", "region", ["North"]),
+        hierarchies._breaking_sql("region", "product"),
+        hierarchies._parents_sql("region", "product", ["P0001"]),
+    ):
+        sql_subset.check(sql, None)  # None: every column may hold nulls
+
+
 def test_a_tooltip_on_a_detail_page_tile_is_refused_with_a_reason(paged):
     """The tooltip endpoint replaced the detail page's drill by its own, so a tooltip on the detail page of
     West showed the category's revenue over every region. A detail page's tiles have no tooltip now.

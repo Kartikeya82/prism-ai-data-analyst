@@ -22,7 +22,7 @@ def _breaking_sql(parent: str, child: str) -> str:
     return (
         f"SELECT CAST({c} AS STRING) AS child, COUNT(DISTINCT {p}) AS parents FROM data "
         f"WHERE {c} IS NOT NULL GROUP BY CAST({c} AS STRING) HAVING COUNT(DISTINCT {p}) > 1 "
-        f"ORDER BY parents DESC, child LIMIT {LISTED + 1}"
+        f"ORDER BY parents DESC NULLS LAST, child NULLS LAST LIMIT {LISTED + 1}"  # NULLS: Spark's subset
     )
 
 
@@ -32,7 +32,7 @@ def _parents_sql(parent: str, child: str, children: list[str]) -> str:
     return (
         f"SELECT CAST({c} AS STRING) AS child, {p} AS parent, COUNT(*) AS rows FROM data "
         f"WHERE CAST({c} AS STRING) IN ({listed}) GROUP BY CAST({c} AS STRING), {p} "
-        "ORDER BY child, parent"
+        "ORDER BY child NULLS LAST, parent NULLS LAST"
     )
 
 
