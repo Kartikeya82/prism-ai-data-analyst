@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from backend.studio import chart_rules
 from backend.studio.ambiguity import Ask, Say, candidates, named_in, near, norm
 
 __all__ = ["Ask", "Edit", "Say", "handle"]
@@ -51,7 +52,10 @@ def _tile(phrase: str, spec: dict, ask: str) -> dict | Ask | None:
             return t
     hits = [t for t in tiles if norm(t.get("title", "")) and norm(t["title"]) in word]
     if not hits:
-        kind = next((k for k in ("bar", "line", "table") if _s(rf"\b{k}\b", word)), None)
+        kind = next(
+            (k for k in ("bar", "line", "table", "pie", "donut", "area") if _s(rf"\b{k}\b", word)),
+            None,
+        )
         hits = [t for t in tiles if kind and t["kind"] == kind]
     if not hits and _s(r"\b(kpi|number|total)\b", word):
         hits = [t for t in tiles if t["kind"] == "kpi"]
@@ -100,7 +104,7 @@ def _filter_for(spec: dict, name: str, profile: dict) -> tuple[str, list[dict]]:
 
 def _chart_type(text, spec, profile):
     m = _s(
-        r"\b(?:make|change|turn|switch|convert|show|display)\s+(?P<t>.+?)\s+(?:(?:to|into|as)\s+(?:an?\s+)?|an?\s+)(?P<k>bar|line|table)(?:\s+(?:chart|graph|view))?\s*$",
+        r"\b(?:make|change|turn|switch|convert|show|display)\s+(?P<t>.+?)\s+(?:(?:to|into|as)\s+(?:an?\s+)?|an?\s+)(?P<k>bar|line|table|pie|donut|area)(?:\s+(?:chart|graph|view))?\s*$",
         text,
     )
     if not m:
@@ -118,6 +122,12 @@ def _chart_type(text, spec, profile):
     elif tile.get("measures"):
         value.update(measure=tile["measures"][0], measures=[])
     return Edit([{"op": "change", "kind": "tile", "id": tile["id"], "value": value}])
+
+
+def _add_chart(text, spec, profile):
+    """A new pie, stacked bar, area, combo, matrix, heatmap, scatter or histogram (chart_rules.py)."""
+    got = chart_rules.add_chart(text, spec, profile)
+    return Edit(got) if isinstance(got, list) else got
 
 
 def _add_filter(text, spec, profile):
@@ -375,6 +385,7 @@ RULES = (
     _negative,
     _only_or_exclude,
     _year,
+    _add_chart,
     _chart_type,
     _add_filter,
     _remove_filter,

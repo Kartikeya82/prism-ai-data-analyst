@@ -14,7 +14,7 @@ import duckdb
 
 FUNCTIONS = {
     "count", "count_star", "sum", "avg", "min", "max", "abs", "round", "lower", "upper", "coalesce",
-    "length", "row_number", "rank", "dense_rank", "lag", "lead", "year", "quarter", "month",
+    "length", "md5", "row_number", "rank", "dense_rank", "lag", "lead", "year", "quarter", "month",
     "+", "-", "*", "/", "%", "||", "~~", "!~~",
 }  # fmt: skip
 CLASSES = {

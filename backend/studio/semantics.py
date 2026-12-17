@@ -177,6 +177,12 @@ def tile_sql(
     spec: Spec, tile: Tile, conditions: list[Condition], state: DashboardState | None = None
 ) -> str:
     state = state or DashboardState()
+    from backend.studio import charts  # the charts read this module, so they are loaded late
+
+    if charts.own_query(
+        tile
+    ):  # a chart with a query of its own (the other new charts group like a bar)
+        return charts.sql(spec, tile, conditions, state)
     parts = _measures(spec)
     chosen = [parts[i] for i in tile.measure_ids]
     if tile.kind == "kpi":

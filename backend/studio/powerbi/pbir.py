@@ -6,10 +6,11 @@ written out for every pair of visuals.
 import json
 import re
 
-from backend.studio.powerbi import dax_map
+from backend.studio.charts.formatting import COLORS
+from backend.studio.powerbi import dax_map, pbir_charts
 from backend.studio.powerbi.dax_map import DATE_TABLE, TABLE
 from backend.studio.semantics import grain_of, sort_name
-from backend.studio.spec import Dimension, Spec, Tile
+from backend.studio.spec import SELECTABLE_KINDS, Dimension, Spec, Tile
 from backend.studio.state import DashboardState
 
 SCHEMA = "https://developer.microsoft.com/json-schemas/fabric/item/report/definition"
@@ -152,6 +153,19 @@ def _tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
         order = sort_name(dimension, grain, parts[tile.measure_ids[0]].op != "growth")
         if tile.kind == "table":
             state["Values"] = {"projections": [_projection(category), *map(_projection, measures)]}
+        elif tile.kind in pbir_charts.ROLES:  # the Week 11 charts
+            series = dims.get(tile.series)
+            split = _category(series, grain_of(series, DashboardState())) if series else None
+            fields = pbir_charts.order(tile, category, split, measures)
+            for role, field in zip(pbir_charts.ROLES[tile.kind], fields):
+                state[role] = {
+                    "projections": [
+                        {
+                            **_projection(field),
+                            **({"active": True} if role in ("Category", "Rows") else {}),
+                        }
+                    ]
+                }
         else:
             state["Category"] = {"projections": [{**_projection(category), "active": True}]}
             state["Y"] = {"projections": [_projection(measures[0])]}
@@ -172,6 +186,10 @@ def _tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
             filters.append(_top_n(tile, dimension, category, measures[0], order == "value_asc"))
     if "query" not in visual:
         visual["query"] = {"queryState": state}
+    if tile.rules:  # conditional formatting of a table or a matrix
+        columns = {i: m for i, m in zip(tile.measure_ids, measures)}
+        refs = {i: _projection(m)["queryRef"] for i, m in columns.items()}
+        visual["objects"] = pbir_charts.objects(tile, columns, refs, COLORS)
     visual["visualContainerObjects"] = _title(tile.title or tile.id)
     out = {
         "$schema": schema("visualContainer"),
@@ -233,7 +251,7 @@ def _interactions(spec: Spec, slicers: list[tuple], tiles: list[Tile]) -> list[d
             if target == names[tile.id]:
                 continue
             is_slicer = target not in names.values()
-            filters = tile.kind in ("bar", "line") and not is_slicer
+            filters = tile.kind in SELECTABLE_KINDS and not is_slicer
             out.append(
                 {
                     "source": names[tile.id],

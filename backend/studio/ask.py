@@ -9,7 +9,7 @@ Whatever the source, the patch is checked and applied to a copy of the spec firs
 is refused with the reasons and never offered.
 """
 
-from backend.studio import patches, profile, rules
+from backend.studio import charts, patches, profile, rules
 from backend.studio import state as states
 from backend.studio.spec import parse
 from orchestration import studio_tools
@@ -26,12 +26,16 @@ def _state_lines(spec: dict, state: dict) -> list[str]:
     return said
 
 
-def _proposal(spec: dict, ops: list[dict], state: dict, source: str) -> dict:
+def _proposal(
+    spec: dict, ops: list[dict], state: dict, source: str, data: dict | None = None
+) -> dict:
     try:
         patch = patches.parse_patch({"ops": ops}) if ops else None
         new = patches.apply(spec, patch) if patch else spec
         if state:
             states.parse(parse(new), state)
+        if data and patch and (reasons := charts.profile_problems(parse(new), data)):
+            raise patches.PatchError(reasons)  # a pie or stack the data's columns rule out
     except (patches.PatchError, states.StateError) as error:
         return {"kind": "none", "message": "That change would not work: " + " ".join(error.reasons)}
     count = len((state or {}).get("filters", {}))
@@ -80,7 +84,7 @@ def respond(request: str, spec: dict, dataset_id: str) -> dict:
     if isinstance(got, rules.Say):
         return {"kind": "none", "message": got.message}
     if isinstance(got, rules.Edit):
-        return _proposal(spec, got.ops, got.state, got.source)
+        return _proposal(spec, got.ops, got.state, got.source, data)
     try:
         answer = studio_tools.propose(request, spec, profile.brief(data))
     except studio_tools.ToolError as error:
@@ -102,4 +106,4 @@ def respond(request: str, spec: dict, dataset_id: str) -> dict:
             "kind": "none",
             "message": f"The change would add {unused} but no tile would show it. Say what to show, for example 'add a bar chart of ...'.",
         }
-    return _proposal(spec, answer["ops"], {}, "model")
+    return _proposal(spec, answer["ops"], {}, "model", data)

@@ -10,7 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from backend.studio.spec import Grain, Spec, Tile, tile_date
+from backend.studio.spec import SELECTABLE_KINDS, Grain, Spec, Tile, tile_date
 
 UNKNOWN = "Unknown"  # how a missing value is shown, and how it is selected
 
@@ -134,8 +134,10 @@ def parse(spec: Spec, raw: dict) -> DashboardState:
     for name in given.selections:
         if name not in tiles:
             reasons.append(f"There is no tile called '{name}'.")
-        elif tiles[name].kind not in ("bar", "line"):
-            reasons.append(f"'{name}' is not a bar or a line, so nothing on it can be selected.")
+        elif tiles[name].kind not in SELECTABLE_KINDS:
+            reasons.append(
+                f"'{name}' is not a bar, a line or another chart with groups to pick from, so nothing on it can be selected."
+            )
     if reasons:
         raise StateError(reasons)
     return given
