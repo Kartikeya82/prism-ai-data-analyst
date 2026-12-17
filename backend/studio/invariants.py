@@ -392,6 +392,8 @@ def recount(
         rows = shown["rows"]
     wrong = []
     for n, measure_id in enumerate(tile.measure_ids):
+        if parts[measure_id].op in ("ytd", "running_total", "rank") and shown.get("engine_cut"):
+            continue  # n/a in the tile: worked out over every group, which the engine cut
         if parts[measure_id].op in DERIVED:
             counted = _calculated(
                 full, frame, labels, parts[measure_id], parts, spec, dimension, grain, conditions
