@@ -74,6 +74,25 @@ def nested_spec(spec: dict) -> dict:
     return raw
 
 
+def test_a_new_tile_goes_under_the_tiles_that_name_the_first_page_too(paged):
+    """A tile may name the first page or leave the page out; both are on the first page. A new tile was
+    placed under the tiles that left it out only, on top of one that named it, and the patch was then
+    refused for an overlap."""
+    client, base = paged["client"], f"{BASE}/dashboards/{paged['id']}"
+    named = {"id": "named", "kind": "kpi", "measure": "orders", "page": "overview"}
+    first = client.post(
+        f"{base}/patch",
+        json={"patch": {"ops": [{"op": "add", "kind": "tile", "id": "named", "value": named}]}},
+    )
+    assert first.status_code == 200, first.text
+    plain = {"kind": "kpi", "measure": "revenue"}
+    second = client.post(
+        f"{base}/patch",
+        json={"patch": {"ops": [{"op": "add", "kind": "tile", "id": "plain", "value": plain}]}},
+    )
+    assert second.status_code == 200, second.text
+
+
 def test_a_tooltip_on_a_detail_page_tile_is_refused_with_a_reason(paged):
     """The tooltip endpoint replaced the detail page's drill by its own, so a tooltip on the detail page of
     West showed the category's revenue over every region. A detail page's tiles have no tooltip now.
