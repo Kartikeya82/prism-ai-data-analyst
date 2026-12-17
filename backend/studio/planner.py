@@ -8,7 +8,7 @@ tile's own order, so a tile's numbers do not depend on which tiles sit beside it
 
 from dataclasses import dataclass, field
 
-from backend.studio import semantics
+from backend.studio import charts, semantics
 from backend.studio.spec import TIME_OPS, Dimension, Spec, Tile
 from backend.studio.state import Condition, DashboardState
 
@@ -41,6 +41,9 @@ def plan(
     buckets: dict[tuple, list[tuple[Tile, list[Condition], str]]] = {}
     jobs: list[Job] = []
     for tile, conditions, sql in prepared:
+        if charts.own_query(tile):  # its query is not one a bar or a table could share
+            jobs.extend(_singles([(tile, sql)]))
+            continue
         first = measures[tile.measure_ids[0]]
         if tile.kind == "kpi" and first.op not in TIME_OPS:
             key = ("kpis", tuple(conditions))

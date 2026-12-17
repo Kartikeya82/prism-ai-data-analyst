@@ -13,6 +13,7 @@ DISTINCTCOUNTNOBLANK and not DISTINCTCOUNT, because Studio's distinct count does
 values and DISTINCTCOUNT counts a missing value as one.
 """
 
+from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
 from backend.studio.spec import COMPARES, TIME_OPS, VALUE_OPS, Format, Measure, Spec, Tile
 from backend.studio.state import DashboardState
@@ -71,7 +72,9 @@ def needs_date_table(spec: Spec) -> bool:
         return True
     if any(f.kind == "date" for f in spec.filters):
         return True
-    return any(d.grain for d in spec.dimensions if any(t.dimension == d.id for t in spec.tiles))
+    return any(
+        d.grain for d in spec.dimensions if any(d.id in (t.dimension, t.series) for t in spec.tiles)
+    )
 
 
 def check(spec: Spec) -> None:
@@ -120,6 +123,7 @@ def check(spec: Spec) -> None:
             reasons.append(
                 f"The date filter on '{f.field}' is not on the main date; the export has one Date table."
             )
+    reasons += pbir_charts.blocked(spec)
     for measure in used_measures(spec):
         if measure.op in TIME_OPS and not spec.main_date:
             reasons.append(
@@ -294,8 +298,23 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
 
 
 def tile_kinds() -> dict[str, str]:
-    """Studio tile kind -> Power BI visual type."""
-    return {"kpi": "card", "bar": "clusteredBarChart", "line": "lineChart", "table": "tableEx"}
+    """Studio tile kind -> Power BI visual type. A kind that is not here (histogram, heatmap) blocks the export."""
+    return {
+        "kpi": "card",
+        "bar": "clusteredBarChart",
+        "line": "lineChart",
+        "table": "tableEx",
+        # Studio draws its stacks as columns, so these are the column versions
+        "stacked_bar": "stackedColumnChart",
+        "stacked_bar_100": "hundredPercentStackedColumnChart",
+        "area": "areaChart",
+        "stacked_area": "stackedAreaChart",
+        "combo": "lineClusteredColumnComboChart",
+        "pie": "pieChart",
+        "donut": "donutChart",
+        "matrix": "pivotTable",
+        "scatter": "scatterChart",
+    }
 
 
 def tile_is_chart(tile: Tile) -> bool:

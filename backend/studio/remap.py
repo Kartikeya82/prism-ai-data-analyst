@@ -18,6 +18,8 @@ def apply(spec: dict, mapping: dict[str, str], columns: list[dict], version: str
     for tile in out.get("tiles", []):
         if tile.get("date"):
             tile["date"] = renamed(tile["date"])
+        if tile.get("field"):  # a histogram's column
+            tile["field"] = renamed(tile["field"])
     if out.get("main_date"):
         out["main_date"] = renamed(out["main_date"])
     out["dataset"] = {

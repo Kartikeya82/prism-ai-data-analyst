@@ -19,8 +19,13 @@ _ANSWERS: OrderedDict[str, dict] = OrderedDict()
 
 _VALUE = (
     "add: the whole part. change: only the settings to set. remove: leave out. Settings by kind. "
-    "tile: kind (kpi, bar, line or table), title, measure (a measure id; kpi, bar, line), measures (measure "
-    "ids; table), dimension (a dimension id; bar, line, table; line needs a date dimension). "
+    "tile: kind (kpi, bar, line, table, stacked_bar, stacked_bar_100, area, stacked_area, combo, pie, donut, "
+    "histogram, matrix, heatmap or scatter), title, measure (a measure id; kpi, bar, line, area, pie, donut, "
+    "stacked_bar, stacked_bar_100, stacked_area, matrix, heatmap), measures (measure ids; table, combo: bars then "
+    "line, scatter: x then y), dimension (a dimension id; every kind but kpi and histogram; line, area and "
+    "stacked_area need a date dimension), series (a second dimension id; stacked_bar, stacked_bar_100, "
+    "stacked_area, matrix, heatmap), field (a number column; histogram). A pie or donut shows at most 8 slices "
+    "and its measure must be a sum or a count; so must a stacked chart's. "
     "measure: op (sum, average, min, max, count, distinct_count, ratio, growth, yoy, mom, previous_period, "
     "ytd, percent_of_total, running_total, rank), field (a column; count may "
     "leave it out), numerator and denominator (measure ids, for ratio), of (a measure id: the one that growth, "

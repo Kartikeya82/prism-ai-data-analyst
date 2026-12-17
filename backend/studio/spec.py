@@ -22,6 +22,32 @@ CUMULATIVE = ("ytd", "running_total", "percent_of_total")  # add up groups, so s
 DERIVED = (*TIME_OPS, "running_total", "percent_of_total", "rank")
 VALUE_OPS = ("previous_period", "ytd", "running_total")  # shown like the measure they come from
 GRID_COLUMNS = 12
+# Studio v2, Week 11: the intermediate charts. Their rules and data shaping are in backend/studio/charts/.
+CHART_KINDS = (
+    "stacked_bar",
+    "stacked_bar_100",
+    "area",
+    "stacked_area",
+    "combo",
+    "pie",
+    "donut",
+    "histogram",
+    "matrix",
+    "heatmap",
+    "scatter",
+)
+# Tiles a click can select on: the value clicked on the category axis (or the slice) filters the others.
+SELECTABLE_KINDS = (
+    "bar",
+    "line",
+    "stacked_bar",
+    "stacked_bar_100",
+    "area",
+    "stacked_area",
+    "combo",
+    "pie",
+    "donut",
+)
 NEVER_RISES = (
     "sum",
     "count",
@@ -96,14 +122,51 @@ class Filter(_Part):
     applies_to: list[str] | None = None
 
 
+Colour = Literal["green", "amber", "red", "blue", "grey", "white"]
+
+
+class FormatRule(_Part):
+    """Conditional formatting on a table column or a matrix: colour by threshold, a colour scale, or data bars."""
+
+    kind: Literal["threshold", "scale", "bars"]
+    measure: str | None = None  # the table column (a measure id); a matrix has one measure, so none
+    op: Literal[">", ">=", "<", "<=", "between"] | None = None  # threshold
+    value: float | None = None  # threshold: the number compared with; between: the lower end
+    upper: float | None = None  # between: the upper end (both ends count)
+    color: Colour | None = (
+        None  # threshold: the cell colour; bars: the bar colour (blue if left out)
+    )
+    low: Colour | None = None  # scale: the colour of the lowest value
+    high: Colour | None = None  # scale: the colour of the highest value
+
+
 class Tile(_Part):
     id: str
-    kind: Literal["kpi", "bar", "line", "table"]
-    measure: str | None = None  # kpi, bar, line
-    measures: list[str] = []  # table: one column each
+    kind: Literal[
+        "kpi",
+        "bar",
+        "line",
+        "table",
+        "stacked_bar",
+        "stacked_bar_100",
+        "area",
+        "stacked_area",
+        "combo",
+        "pie",
+        "donut",
+        "histogram",
+        "matrix",
+        "heatmap",
+        "scatter",
+    ]
+    measure: str | None = None  # kpi, bar, line and the one-measure charts
+    measures: list[str] = []  # table: one column each; combo: bars then line; scatter: x then y
     dimension: str | None = None
     date: str | None = None  # the date column this tile is about; date filters bind to it
     title: str = ""
+    series: str | None = None  # a dimension id: the stacks, or the columns of a matrix or heatmap
+    field: str | None = None  # histogram: the number column that is binned
+    rules: list[FormatRule] = []  # table and matrix: conditional formatting
 
     @property
     def measure_ids(self) -> list[str]:
@@ -262,7 +325,11 @@ def _shows_growth(spec: Spec, dimension_id: str, measures: dict) -> bool:
 
 
 def _tile_problems(t: Tile, measures: dict, dimensions: dict, spec: Spec) -> list[str]:
-    found = []
+    from backend.studio import charts  # the charts package reads this module, so it is loaded late
+
+    if t.kind in CHART_KINDS:
+        return charts.problems(spec, t, measures, dimensions)
+    found = charts.plain_problems(t)
     ids = t.measure_ids
     if t.kind == "table":
         if not ids:

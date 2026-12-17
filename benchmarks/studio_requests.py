@@ -83,6 +83,52 @@ REQUESTS = {
     "remove the pie chart": none(
         "no pie chart", model={"content": "There is no pie chart on this dashboard."}
     ),
+    # the Week 11 charts (chart_rules.py): added by rule, no model call
+    "area chart of revenue by month": patch(
+        add(
+            "tile",
+            "area_by_month",
+            kind="area",
+            title="Total amount by month",
+            measure="total",
+            dimension="by_month",
+        )
+    ),
+    "combo chart of revenue and orders by month": patch(
+        add(
+            "tile",
+            "combo_by_month",
+            kind="combo",
+            title="Total amount and Rows by month",
+            measures=["total", "rows"],
+            dimension="by_month",
+        )
+    ),
+    "scatter of revenue against orders by product": patch(
+        add("dimension", "by_product", field="product"),
+        add(
+            "tile",
+            "scatter_by_product",
+            kind="scatter",
+            title="Total amount against Rows by product",
+            measures=["total", "rows"],
+            dimension="by_product",
+        ),
+    ),
+    "histogram of amount": patch(
+        add(
+            "tile",
+            "histogram_of_amount",
+            kind="histogram",
+            title="Distribution of amount",
+            field="amount",
+        )
+    ),
+    "add a pie chart of revenue by product": none("a pie shows at most 8"),
+    "add a stacked bar of revenue by region": none("needs two dimensions"),
+    "scatter of revenue by product": none("needs two measures"),
+    "make the bar chart a pie chart": patch(change("tile", "breakdown", kind="pie")),
+    "make the line chart an area chart": patch(change("tile", "trend", kind="area")),
     # grain
     "change the grain to quarter": patch(change("dimension", "by_month", grain="quarter")),
     "group dates by year": patch(change("dimension", "by_month", grain="year")),
@@ -288,7 +334,7 @@ REQUESTS = {
             add("tile", "profit_kpi", kind="kpi", title="Profit", measure="profit"),
         ),
     ),
-    "add a pie chart of revenue by region": none(
+    "how does revenue split, as a pie?": none(  # a pie with no dimension: the spec refuses it
         "would not work", model=calls(add("tile", "pie", kind="pie", title="Pie", measure="total"))
     ),
     "add a measure nobody sees": none(
@@ -306,6 +352,63 @@ REQUESTS = {
 # Dataset-specific answers (the hard data has misspelled regions and a negative amount).
 ONLY = {
     "clean": {
+        "add a donut chart of orders by currency": patch(
+            add("dimension", "by_currency", field="currency"),
+            add(
+                "tile",
+                "donut_by_currency",
+                kind="donut",
+                title="Rows by currency",
+                measure="rows",
+                dimension="by_currency",
+            ),
+        ),
+        "add a pie chart of revenue by region": patch(
+            add(
+                "tile",
+                "pie_by_category",
+                kind="pie",
+                title="Total amount by region",
+                measure="total",
+                dimension="by_category",
+            )
+        ),
+        "stacked bar of revenue by region and status": patch(
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "stacked_bar_by_category",
+                kind="stacked_bar",
+                title="Total amount by region and status",
+                measure="total",
+                dimension="by_category",
+                series="by_status",
+            ),
+        ),
+        "heatmap of average amount by region and status": patch(
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "heatmap_by_category",
+                kind="heatmap",
+                title="Average amount by region and status",
+                measure="average",
+                dimension="by_category",
+                series="by_status",
+            ),
+        ),
+        "add a 100% stacked bar of orders by product and region": patch(
+            add("dimension", "by_product", field="product"),
+            add(
+                "tile",
+                "stacked_bar_100_by_product",
+                kind="stacked_bar_100",
+                title="Rows by product and region",
+                measure="rows",
+                dimension="by_product",
+                series="by_category",
+            ),
+        ),
         "only North": patch(state={"filters": {"pick": ["North"]}}),
         "only north": ask("'north' is not a value in the data exactly", "region: North"),
         "only Nort": ask("'Nort' is not a value in the data exactly", "region: North"),
@@ -317,6 +420,45 @@ ONLY = {
         ),
     },
     "hard": {
+        # the starter's breakdown column is currency here (two values, as close to four as status)
+        "add a donut chart of orders by currency": patch(
+            add(
+                "tile",
+                "donut_by_category",
+                kind="donut",
+                title="Rows by currency",
+                measure="rows",
+                dimension="by_category",
+            )
+        ),
+        "add a pie chart of revenue by region": none("10 different values"),
+        "stacked bar of revenue by region and status": patch(
+            add("dimension", "by_region", field="region"),
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "stacked_bar_by_region",
+                kind="stacked_bar",
+                title="Total amount by region and status",
+                measure="total",
+                dimension="by_region",
+                series="by_status",
+            ),
+        ),
+        "heatmap of average amount by region and status": patch(
+            add("dimension", "by_region", field="region"),
+            add("dimension", "by_status", field="status"),
+            add(
+                "tile",
+                "heatmap_by_region",
+                kind="heatmap",
+                title="Average amount by region and status",
+                measure="average",
+                dimension="by_region",
+                series="by_status",
+            ),
+        ),
+        "add a 100% stacked bar of orders by product and region": none("10 different values"),
         "only North": patch(
             add("filter", "region", field="region", kind="category"),
             state={"filters": {"region": ["North"]}},

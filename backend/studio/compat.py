@@ -8,7 +8,11 @@ from backend.studio.spec import Spec
 
 
 def _used(spec: Spec) -> set[str]:
-    fields = [m.field for m in spec.measures] + [d.field for d in spec.dimensions]
+    fields = (
+        [m.field for m in spec.measures]
+        + [d.field for d in spec.dimensions]
+        + [t.field for t in spec.tiles]
+    )
     return {f for f in fields + [f.field for f in spec.filters] if f}
 
 

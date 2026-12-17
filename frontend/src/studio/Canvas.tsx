@@ -2,11 +2,14 @@ import { useRef, useState } from 'react'
 import { COLUMNS, moved, relocate, resized, snap } from './layout'
 import ChartTile from './tiles/ChartTile'
 import KpiTile from './tiles/KpiTile'
+import MatrixTile from './tiles/MatrixTile'
 import TableTile from './tiles/TableTile'
 import { tileTitle } from './titles'
 import type { Place, Spec, TileResult } from './types'
 
 const ROW = 88 // px per grid row
+// The charts a click selects on (the value on the category axis, or the slice); the server's SELECTABLE_KINDS.
+const SELECTABLE = ['bar', 'line', 'stacked_bar', 'stacked_bar_100', 'area', 'stacked_area', 'combo', 'pie', 'donut']
 const GAP = 12
 
 // Tiles the layout does not place go underneath, half a row wide each, so none is lost.
@@ -69,7 +72,8 @@ export default function Canvas({ spec, grain, results, updating, onPick, onLayou
           <div key={tile.id} className="group relative min-w-0" style={at(p)}>
             {tile.kind === 'kpi' && <KpiTile {...common} />}
             {tile.kind === 'table' && <TableTile {...common} />}
-            {(tile.kind === 'bar' || tile.kind === 'line') && <ChartTile {...common} onPick={(label, additive) => onPick(tile.id, label, additive)} />}
+            {tile.kind === 'matrix' && <MatrixTile {...common} />}
+            {tile.kind !== 'kpi' && tile.kind !== 'table' && tile.kind !== 'matrix' && <ChartTile {...common} onPick={SELECTABLE.includes(tile.kind) ? (label, additive) => onPick(tile.id, label, additive) : undefined} />}
             {onLayout && (
               <>
                 <button type="button" aria-label={`Move ${common.title}`} title="Drag to move" onPointerDown={begin(tile.id, 'move')} className="absolute top-1 right-1 cursor-grab rounded px-1 text-xs text-[var(--muted)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100" style={{ touchAction: 'none' }}>

@@ -22,9 +22,9 @@ from backend.data import registry
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import invariants, planner, semantics
+from backend.studio import charts, invariants, planner, semantics
 from backend.studio import state as states
-from backend.studio.spec import ADDITIVE, DERIVED, NEVER_RISES, Spec, Tile
+from backend.studio.spec import ADDITIVE, CHART_KINDS, DERIVED, NEVER_RISES, Spec, Tile
 
 RUNS: OrderedDict[str, dict] = OrderedDict()
 KEPT = 50
@@ -205,7 +205,14 @@ def finish_tile(
         extra = semantics.extra_sql(spec, tile, conditions, state)
         if extra:  # a comparison's months with data, a share's total
             output = {**output, "extra": {k: _ask(sql, ctx)["rows"] for k, sql in extra.items()}}
-        shown.update(semantics.shape(spec, tile, output, state, conditions))
+        if tile.kind in CHART_KINDS:
+            shown.update(
+                charts.shape(spec, tile, output, state, lambda q: _ask(q, ctx), conditions)
+            )
+            shown["method"] = charts.method(spec, tile, state, shown, shown["method"])
+        else:
+            shown.update(semantics.shape(spec, tile, output, state, conditions))
+        charts.apply_styles(tile, shown)  # conditional formatting of a table or a matrix
         if shown.pop("is_empty", False):
             shown["empty"] = {
                 "message": "No data for this selection",
@@ -241,8 +248,13 @@ def _checks(
 ) -> list:
     """The checks that apply to this tile. Each may cost one more query, so only applicable ones run."""
     parts = {m.id: m for m in spec.measures}
+    if charts.own_query(tile):  # its own checks: the parts add up, and a recount in pandas
+        return charts.checks.run(
+            spec, tile, conditions, state, shown, lambda q: _ask(q, ctx),
+            registry.get(ctx.source["dataset_id"]), ctx.version,
+        )  # fmt: skip
     measure = parts[tile.measure_ids[0]]
-    found = []
+    found = charts.checks.extra(tile, shown)
     if tile.kind == "kpi":
         if measure.op not in DERIVED and shown["value"] is not None:
             if measure.op in ("count", "distinct_count"):
@@ -383,6 +395,7 @@ def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set
             queries = [semantics.tile_sql(spec, tile, conditions, state)]
         except semantics.NotAvailable:
             continue  # explains itself without a query
+        queries += charts.extra_queries(spec, tile, conditions, state)
         for measure_id in tile.measure_ids:
             queries.append(semantics.total_sql(spec, measure_id, conditions))
             queries.append(semantics.total_sql(spec, measure_id, []))

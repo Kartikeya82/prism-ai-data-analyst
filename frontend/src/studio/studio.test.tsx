@@ -5,7 +5,11 @@ import { EngineNotice } from './Notices'
 import { PowerBiPart, Summary } from './ExportDialog'
 import { openStudio } from './openStudio'
 import Canvas, { placements } from './Canvas'
+import { areaFigure, comboFigure, figureFor, heatmapFigure, histogramFigure, pieFigure, scatterFigure, stackedAreaFigure, stackedFigure } from './chartFigures'
+import { cellStyle } from './cellStyle'
 import { barFigure, lineFigure } from './figures'
+import ChartTile from './tiles/ChartTile'
+import MatrixTile from './tiles/MatrixTile'
 import KpiTile from './tiles/KpiTile'
 import TableTile from './tiles/TableTile'
 import type { Spec, TileResult } from './types'
@@ -77,6 +81,75 @@ describe('calculation tiles (Week 10) use the same tiles', () => {
     const html = renderToStaticMarkup(<TableTile title="Rank by amount" result={ranks} />)
     expect(html).toContain('>3<')
     expect(html).not.toContain('3.0')
+  })
+})
+
+describe('the Week 11 charts', () => {
+  const stack: TileResult = {
+    ...done, tile_id: 's', kind: 'stacked_bar', title: 'Revenue by region and status', highlight: ['North'],
+    categories: ['North', 'South'], totals: [150, 80], rows: [['North', 150], ['South', 80]], display: ['150', '80'],
+    series: [
+      { label: 'cancelled', values: [30, 0], display: ['30', '0'], shares: [0.2, 0] },
+      { label: 'completed', values: [120, 80], display: ['120', '80'], shares: [0.8, 1] },
+    ],
+  }
+  const trend: TileResult = { ...done, tile_id: 'a', kind: 'area', title: 'Revenue by month', highlight: [], rows: [['2026-01', 10], ['2026-02', null]], display: ['10', 'n/a'], reasons: [null, 'There are no values to work out this measure.'] }
+  const combo: TileResult = {
+    ...done, tile_id: 'c', kind: 'combo', title: 'Revenue and orders by region', highlight: [],
+    rows: [['North', 120, 4], ['South', 80, 3]], display: [['North', '$120', '4'], ['South', '$80', '3']],
+    parts: [{ measure: 'total', type: 'bar', axis: 'left' }, { measure: 'rows', type: 'line', axis: 'right' }], names: ['Sum of amount', 'Number of rows'],
+  }
+  const pie: TileResult = { ...done, tile_id: 'p', kind: 'pie', title: 'Rows by status', highlight: ['completed'], rows: [['cancelled', 30], ['completed', 70]], display: ['30', '70'], reasons: [null, null], shares: [0.3, 0.7], share_display: ['30.0%', '70.0%'] }
+  const histogram: TileResult = {
+    ...done, tile_id: 'h', kind: 'histogram', title: 'Distribution of amount', axis_title: 'amount (bin width 50)', count: 5, notes: ['5 values in 2 bins of width 50. Each bin includes its lower edge and leaves out its upper one.'],
+    bins: [{ low: 0, high: 50, count: 3, label: '0 to 50' }, { low: 50, high: 100, count: 2, label: '50 to 100' }],
+  } as TileResult
+  const heat: TileResult = {
+    ...done, tile_id: 'm', kind: 'heatmap', title: 'Average by region and status', measure: 'average', row_labels: ['North', 'South'], column_labels: ['cancelled', 'completed'],
+    cells: [[10, 20], [null, 30]], display: [['10', '20'], ['n/a', '30']], notes: ['An n/a cell is a pair of groups with no rows, or with no values to work the measure out from.'],
+  } as TileResult
+  const matrix: TileResult = { ...heat, kind: 'matrix', title: 'Average amount', styles: [[{ background: '#c8e6c9' }, { bar: 0.5, bar_color: '#bbdefb' }], [null, { background: '#ffcdd2' }]] }
+  const scatter: TileResult = {
+    ...done, tile_id: 'x', kind: 'scatter', title: 'Total against units by product', points: [['P1', 10, 2], ['P2', 30, 5]],
+    x_display: ['10', '30'], y_display: ['2', '5'], x_title: 'total', y_title: 'units', sampled: true, notes: ['The data has more than 1,000 groups, so this shows a sample of 1,000 points. The sample is the same every time.'],
+  }
+  const tooMany: TileResult = { ...done, tile_id: 'p', kind: 'pie', title: 'Rows by product', value: null, display: 'n/a', note: 'This would be a pie of 40 slices; a pie or donut shows at most 8.' }
+
+  it('stacked bar', () => expect(stackedFigure(stack)).toMatchSnapshot())
+  it('100% stacked bar shows each part as a share and runs to 100%', () => {
+    const chart = stackedFigure({ ...stack, kind: 'stacked_bar_100' })
+    expect(chart).toMatchSnapshot()
+    expect((chart.figure.layout.yaxis as { range: number[] }).range).toEqual([0, 1])
+  })
+  it('area', () => expect(areaFigure(trend)).toMatchSnapshot())
+  it('stacked area', () => expect(stackedAreaFigure({ ...stack, kind: 'stacked_area' })).toMatchSnapshot())
+  it('combo has bars on the left axis and a line on the right', () => expect(comboFigure(combo)).toMatchSnapshot())
+  it('pie and donut', () => {
+    expect(pieFigure(pie)).toMatchSnapshot('pie')
+    expect(pieFigure({ ...pie, kind: 'donut' })).toMatchSnapshot('donut')
+  })
+  it('histogram shows the bin width on the axis', () => expect(histogramFigure(histogram)).toMatchSnapshot())
+  it('heatmap', () => expect(heatmapFigure(heat)).toMatchSnapshot())
+  it('scatter', () => expect(scatterFigure(scatter)).toMatchSnapshot())
+  it('matrix with conditional formatting', () => expect(renderToStaticMarkup(<MatrixTile title="Average amount" result={matrix} />)).toMatchSnapshot())
+  it('table cells take their rules\' styles', () => {
+    const styled: TileResult = { ...table, styles: [[null, { background: '#c8e6c9' }]] }
+    expect(renderToStaticMarkup(<TableTile title="By product" result={styled} />)).toMatchSnapshot()
+  })
+  it('a data bar is a part of the cell\'s width', () => {
+    expect(cellStyle({ bar: 0.25, bar_color: '#bbdefb' })?.backgroundImage).toBe('linear-gradient(90deg, #bbdefb 25.0%, transparent 25.0%)')
+    expect(cellStyle(null)).toBeUndefined()
+  })
+  it('a chart that is n/a has no figure and says why', () => {
+    expect(figureFor(tooMany)).toBeNull()
+    const html = renderToStaticMarkup(<ChartTile title="Rows by product" result={tooMany} />)
+    expect(html).toContain('a pie or donut shows at most 8')
+  })
+  it('every drawn kind has a figure', () => {
+    for (const t of [stack, { ...stack, kind: 'stacked_bar_100' as const }, { ...stack, kind: 'stacked_area' as const }, trend, combo, pie, { ...pie, kind: 'donut' as const }, histogram, heat, scatter]) expect(figureFor(t), t.kind).not.toBeNull()
+  })
+  it('notes under a chart are shown with it', () => {
+    expect(renderToStaticMarkup(<ChartTile title="x" result={scatter} />)).toContain('a sample of 1,000 points')
   })
 })
 

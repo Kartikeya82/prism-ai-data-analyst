@@ -41,6 +41,27 @@ KEEP = (
     "empty",
     "columns",
     "highlight",
+    # the Week 11 charts
+    "styles",
+    "categories",
+    "series",
+    "totals",
+    "shares",
+    "share_display",
+    "parts",
+    "names",
+    "bins",
+    "axis_title",
+    "measure",
+    "row_labels",
+    "column_labels",
+    "cells",
+    "points",
+    "x_display",
+    "y_display",
+    "x_title",
+    "y_title",
+    "sampled",
 )
 READABLE = "Anyone who has this file can read every value in these rows. Share it only with people who may see them."
 
@@ -219,6 +240,38 @@ function figure(t) {
     font: {color: ink, size: 12}, margin: {l: 56, r: 16, t: 8, b: 48}, showlegend: false, bargap: 0.25}};
 }
 
+const shades = ['#2b6a49', '#6fa383', '#1f4d36', '#a9c9b6'];
+const base = (t, data, layout) => {
+  const axis = {gridcolor: line, griddash: 'dash', zerolinecolor: line, linecolor: line, automargin: true};
+  return {data, layout: {xaxis: {...axis, type: 'category'}, yaxis: axis, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: {color: ink, size: 12}, margin: {l: 56, r: 16, t: 8, b: 48}, showlegend: false, bargap: 0.25, colorway: shades, ...layout}};
+};
+function chartFigure(t) {
+  const x = (t.rows || []).map((r) => String(r[0]));
+  if (t.kind === 'stacked_bar' || t.kind === 'stacked_bar_100') {
+    const percent = t.kind === 'stacked_bar_100';
+    return base(t, t.series.map((s) => ({type: 'bar', name: s.label, x: t.categories, y: percent ? s.shares : s.values, text: s.display, hoverinfo: 'text+x',
+      hovertext: t.categories.map((c, j) => s.label + ': ' + s.display[j])})), {barmode: 'stack', showlegend: true, yaxis: percent ? {tickformat: '.0%', range: [0, 1]} : {}});
+  }
+  if (t.kind === 'stacked_area') return base(t, t.series.map((s) => ({type: 'scatter', mode: 'lines', stackgroup: 'one', name: s.label, x: t.categories, y: s.values, text: s.display, hoverinfo: 'text+x'})), {showlegend: true});
+  if (t.kind === 'area') return base(t, [{type: 'scatter', mode: 'lines', fill: 'tozeroy', x, y: (t.rows || []).map((r) => r[1]), text: t.display, hoverinfo: 'text+x', connectgaps: false}], {});
+  if (t.kind === 'combo') {
+    const rows = t.rows || [];
+    return base(t, [{type: 'bar', name: t.names[0], x, y: rows.map((r) => r[1]), text: t.display.map((r) => r[1]), hoverinfo: 'text+x'},
+      {type: 'scatter', mode: 'lines+markers', name: t.names[1], yaxis: 'y2', x, y: rows.map((r) => r[2]), text: t.display.map((r) => r[2]), hoverinfo: 'text+x'}],
+      {showlegend: true, yaxis2: {overlaying: 'y', side: 'right', showgrid: false, title: {text: t.names[1]}}, yaxis: {title: {text: t.names[0]}}});
+  }
+  if (t.kind === 'pie' || t.kind === 'donut') return base(t, [{type: 'pie', labels: x, values: (t.rows || []).map((r) => r[1]), hole: t.kind === 'donut' ? 0.55 : 0, sort: false, text: t.share_display, textinfo: 'label+text', hoverinfo: 'label+text'}], {showlegend: true});
+  if (t.kind === 'histogram') return base(t, [{type: 'bar', x: t.bins.map((b) => (b.low + b.high) / 2), y: t.bins.map((b) => b.count), width: t.bins.map((b) => b.high - b.low), hovertext: t.bins.map((b) => b.label + ': ' + b.count), hoverinfo: 'text'}],
+    {bargap: 0.04, xaxis: {title: {text: t.axis_title}}});
+  if (t.kind === 'heatmap') return base(t, [{type: 'heatmap', x: t.column_labels, y: t.row_labels, z: t.cells, text: t.display, texttemplate: '%{text}', hoverongaps: false, colorscale: [[0, '#eef3ee'], [1, '#2b6a49']]}], {yaxis: {type: 'category', autorange: 'reversed'}});
+  if (t.kind === 'scatter') return base(t, [{type: 'scatter', mode: 'markers', x: t.points.map((p) => p[1]), y: t.points.map((p) => p[2]), hovertext: t.points.map((p, i) => p[0] + ': ' + t.x_display[i] + ', ' + t.y_display[i]), hoverinfo: 'text', marker: {size: 7, opacity: 0.7, color: '#2b6a49'}}],
+    {xaxis: {title: {text: t.x_title}}, yaxis: {title: {text: t.y_title}}});
+  return figure(t);
+}
+const styleOf = (s) => !s ? '' : (s.background ? 'background:' + s.background + ';color:' + ink + ';' : '') +
+  (s.bar != null ? 'background-image:linear-gradient(90deg,' + s.bar_color + ' ' + (s.bar * 100) + '%,transparent ' + (s.bar * 100) + '%);color:' + ink + ';' : '');
+
 function how(t) {
   const checks = t.checks && t.checks.length
     ? h('ul', {}, t.checks.map((c) => h('li', {}, (c.ok ? 'Passed: ' : 'Failed: ') + c.name + '. ' + c.detail))) : 'No check applies to this tile.';
@@ -232,10 +285,17 @@ function body(t) {
   if (t.kind === 'kpi') return h('div', {}, h('div', {class: 'kpi'}, t.display), t.note ? h('p', {class: 'small'}, t.note) : null);
   if (t.kind === 'table') {
     return h('div', {}, h('table', {}, h('thead', {}, h('tr', {}, t.columns.map((c) => h('th', {}, c.title)))),
-      h('tbody', {}, t.display.map((row) => h('tr', {}, row.map((v, i) => h('td', {class: i ? 'n' : ''}, v)))))), (t.notes || []).map((n) => h('p', {class: 'small'}, n)));
+      h('tbody', {}, t.display.map((row, r) => h('tr', {}, row.map((v, i) => h('td', {class: i ? 'n' : '', style: styleOf(t.styles && t.styles[r] && t.styles[r][i])}, v)))))), (t.notes || []).map((n) => h('p', {class: 'small'}, n)));
   }
+  if (t.kind === 'matrix') {
+    if (!t.row_labels) return h('p', {class: 'small'}, t.note || '');
+    return h('div', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t.measure), t.column_labels.map((c) => h('th', {}, c)))),
+      h('tbody', {}, t.row_labels.map((label, r) => h('tr', {}, h('th', {}, label), t.display[r].map((v, i) => h('td', {class: 'n', style: styleOf(t.styles && t.styles[r] && t.styles[r][i])}, v)))))), (t.notes || []).map((n) => h('p', {class: 'small'}, n)));
+  }
+  const drawn = {area: 'rows', combo: 'rows', pie: 'rows', donut: 'rows', bar: 'rows', line: 'rows', stacked_bar: 'categories', stacked_bar_100: 'categories', stacked_area: 'categories', histogram: 'bins', heatmap: 'cells', scatter: 'points'};
+  if (!t[drawn[t.kind]]) return h('p', {class: 'small'}, t.note || 'Nothing to draw.');  // n/a: the note says why
   const chart = h('div', {class: 'chart', role: 'img', 'aria-label': t.title});
-  setTimeout(() => { const f = figure(t); Plotly.newPlot(chart, f.data, f.layout, {displaylogo: false, responsive: true, showSendToCloud: false}); });
+  setTimeout(() => { const f = chartFigure(t); Plotly.newPlot(chart, f.data, f.layout, {displaylogo: false, responsive: true, showSendToCloud: false}); });
   return chart;
 }
 

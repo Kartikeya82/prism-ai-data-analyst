@@ -86,8 +86,8 @@ export default function ChartPanel({ charts }: { charts: Chart[] }) {
 export function PlotFigure({ chart, onPick }: { chart: Chart; onPick?: (label: string, additive: boolean) => void }) {
   useTheme()
   const { data, layout } = styled(chart)
-  const pick = onPick && ((event: { points: { x?: unknown }[]; event?: MouseEvent }) => {
-    const x = event.points[0]?.x
+  const pick = onPick && ((event: { points: { x?: unknown; label?: unknown }[]; event?: MouseEvent }) => {
+    const x = event.points[0]?.x ?? event.points[0]?.label // a slice of a pie has a label, not an x
     if (x !== undefined) onPick(String(x), Boolean(event.event?.ctrlKey || event.event?.metaKey))
   })
   return <Plot data={data} layout={layout} config={CONFIG} onClick={pick} useResizeHandler style={{ width: '100%', height: '100%' }} />
