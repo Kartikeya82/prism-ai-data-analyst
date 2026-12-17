@@ -8,11 +8,15 @@ import { Logo } from '../components/Logo'
 import FilterBar from './FilterBar'
 import StudioIntro from './StudioIntro'
 import GrainSwitch from './GrainSwitch'
+import HierarchyPanel from './HierarchyPanel'
 import { type Action, apply, prune } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
+import PageTabs from './PageTabs'
+import { allFilters, filtersOn, firstPage, pageView, pagesOf, withPageLayout } from './pages'
 import { createRunQueue } from './runQueue'
 import { decodeState, encodeState } from './statelink'
-import type { Choices, Dashboard, Place, Proposal, Run, StudioState } from './types'
+import TooltipCard from './TooltipCard'
+import type { Choices, Dashboard, Place, Proposal, Run, StudioState, Tooltip } from './types'
 
 // Prism Studio. Week 4: runs wait 300 ms and replace each other, undo and redo, one editing window
 // at a time, a notice when the data has a newer version, and field mapping when it changed.
@@ -62,7 +66,7 @@ export default function StudioPage() {
       .then(async (body: Dashboard) => {
         if (!live) return
         setDashboard(body)
-        const entries = await Promise.all(body.spec.filters.map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
+        const entries = await Promise.all(allFilters(body.spec).map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
         if (live) setChoices(Object.fromEntries(entries))
       })
       .catch((e: Error) => live && setError(e.message))
@@ -75,6 +79,7 @@ export default function StudioPage() {
   }, [state])
 
   const id = dashboard?.id
+  const page = state.page ?? (dashboard ? firstPage(dashboard.spec) : '')
   const broken = dashboard?.compatibility.state === 'Broken'
   const version = dashboard?.dataset_version
   const queue = useRef<ReturnType<typeof createRunQueue>>(undefined)
@@ -144,15 +149,46 @@ export default function StudioPage() {
   }
 
   // A layout change is saved when the drag is released; if it is refused the old layout comes back.
-  const saveLayout = async (layout: Place[]) => {
+  const saveLayout = async (shown: Place[]) => {
     if (!dashboard) return
     const before = dashboard
+    const layout = withPageLayout(dashboard.spec, page, shown) // the canvas holds one page's places
     setDashboard({ ...dashboard, spec: { ...dashboard.spec, layout } })
     if (!(await edit('', { ...dashboard.spec, layout }, 'PUT'))) setDashboard(before)
   }
 
+  // New pages and hierarchies are saved as a whole spec, so each is one step of undo.
+  const addPage = async (made: { id: string; title: string; kind: string; field?: string }) => {
+    if (!dashboard) return
+    const got = await edit('', { ...dashboard.spec, pages: [...pagesOf(dashboard.spec), made] }, 'PUT')
+    if (got && made.kind === 'page') act({ type: 'open_page', page: made.id })
+  }
+  const addHierarchy = async (levels: string[]) => {
+    if (!dashboard) return
+    const id = `h${(dashboard.spec.hierarchies?.length ?? 0) + 1}`
+    await edit('', { ...dashboard.spec, hierarchies: [...(dashboard.spec.hierarchies ?? []), { id, levels }] }, 'PUT')
+  }
+
+  // The tooltip page for the value under the pointer: asked for after a short rest, kept for the same state.
+  const [hover, setHover] = useState<{ tile: string; label: string; at: { x: number; y: number }; data?: Tooltip } | null>(null)
+  const tips = useRef(new Map<string, Tooltip>())
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const onHover = (tile: string, label: string | null, at?: { x: number; y: number }) => {
+    clearTimeout(rest.current)
+    if (label === null || !at) return setHover(null)
+    const key = `${tile}|${label}|${encodeState(state)}`
+    setHover({ tile, label, at, data: tips.current.get(key) })
+    if (tips.current.has(key)) return
+    rest.current = setTimeout(() => {
+      postJson(`${BASE}/dashboards/${id}/tooltip`, { tile, value: label, state, engine })
+        .then((got: Tooltip) => { tips.current.set(key, got); setHover((now) => (now && now.tile === tile && now.label === label ? { ...now, data: got } : now)) })
+        .catch(() => setHover(null))
+    }, 250)
+  }
+  useEffect(() => { tips.current.clear() }, [version, dashboard?.spec])
+
   const refreshChoices = async (body: Dashboard) => {
-    const entries = await Promise.all(body.spec.filters.map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
+    const entries = await Promise.all(allFilters(body.spec).map(async (f) => [f.id, (await request(`${BASE}/dashboards/${body.id}/filters/${f.id}/options`)) as Choices] as const))
     setChoices(Object.fromEntries(entries))
   }
   // A confirmed proposal: its patch is saved (and recorded for undo), its filter values are set.
@@ -225,12 +261,27 @@ export default function StudioPage() {
           </div>
           {exporting && <ExportDialog dashboardId={dashboard.id} state={state} onClose={() => setExporting(false)} />}
           <div className="flex flex-wrap items-start gap-3">
-            <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} />
+            <FilterBar spec={dashboard.spec} state={state} choices={choices} onAction={act} filters={filtersOn(dashboard.spec, page)} />
             <GrainSwitch spec={dashboard.spec} state={state} onAction={act} />
           </div>
-          <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} />
+          <PageTabs spec={dashboard.spec} state={state} onAction={act} onAdd={(made) => void addPage(made)} readOnly={readOnly || broken} />
+          <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} page={page} />
+          <HierarchyPanel datasetId={datasetId} spec={dashboard.spec} disabled={readOnly || broken} onAdd={(levels) => void addHierarchy(levels)} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
-          <Canvas spec={dashboard.spec} grain={state.grain} results={run?.tiles ?? {}} updating={updating} onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })} onLayout={readOnly ? undefined : saveLayout} />
+          <Canvas
+            spec={pageView(dashboard.spec, page)}
+            grain={state.grain}
+            results={run?.tiles ?? {}}
+            updating={updating}
+            onPick={(tile, label, additive) => act({ type: additive ? 'toggle' : 'click', tile, value: label })}
+            onLayout={readOnly ? undefined : saveLayout}
+            pages={{
+              selections: state.selections,
+              onDrill: (tile, values, to) => act({ type: 'drill', tile, value: values[0], values, page: to, from_page: page }),
+              onHover,
+            }}
+          />
+          {hover && <TooltipCard label={hover.label} at={hover.at} data={hover.data} />}
         </>
       )}
     </main>

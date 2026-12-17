@@ -13,6 +13,7 @@ DISTINCTCOUNTNOBLANK and not DISTINCTCOUNT, because Studio's distinct count does
 values and DISTINCTCOUNT counts a missing value as one.
 """
 
+from backend.studio import pages
 from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
 from backend.studio.spec import COMPARES, TIME_OPS, VALUE_OPS, Format, Measure, Spec, Tile
@@ -70,7 +71,7 @@ def needs_date_table(spec: Spec) -> bool:
     used = {m.id: m for m in used_measures(spec)}
     if any(m.op in TIME_OPS or m.op == "running_total" for m in used.values()):
         return True
-    if any(f.kind == "date" for f in spec.filters):
+    if any(f.kind == "date" for f in pages.all_filters(spec)):
         return True
     if any(t.kind == "waterfall" for t in spec.tiles):  # its periods are cut on the day column
         return True
@@ -120,7 +121,7 @@ def check(spec: Spec) -> None:
                     f"'{title}' keeps the first {dimension.top} groups in label order; the export "
                     "can keep the top or bottom groups by value only."
                 )
-    for f in spec.filters:
+    for f in pages.all_filters(spec):
         if f.kind == "date" and f.field != spec.main_date:
             reasons.append(
                 f"The date filter on '{f.field}' is not on the main date; the export has one Date table."

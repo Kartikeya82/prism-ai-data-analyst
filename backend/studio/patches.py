@@ -11,14 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.studio.spec import SpecError, parse
 
-KINDS = {"tile": "tiles", "measure": "measures", "dimension": "dimensions", "filter": "filters"}
+KINDS = {
+    "tile": "tiles",
+    "measure": "measures",
+    "dimension": "dimensions",
+    "filter": "filters",
+    "page": "pages",
+}
 MAX_OPS = 12
 
 
 class Op(BaseModel):
     model_config = ConfigDict(extra="forbid")
     op: Literal["add", "change", "remove"]
-    kind: Literal["tile", "measure", "dimension", "filter"]
+    kind: Literal["tile", "measure", "dimension", "filter", "page"]
     id: str = Field(min_length=1)
     value: dict | None = None  # add: the whole part; change: the fields to set; remove: none
 
@@ -48,7 +54,8 @@ def parse_patch(data) -> Patch:
 
 def _place(spec: dict, tile: dict) -> dict:
     """Where a new tile goes: under everything else, KPIs small and the rest half the width."""
-    bottom = max([p["y"] + p["h"] for p in spec["layout"]], default=0)
+    here = {t["id"] for t in spec["tiles"] if t.get("page") == tile.get("page")}  # the same page
+    bottom = max([p["y"] + p["h"] for p in spec["layout"] if p["tile"] in here], default=0)
     small = tile.get("kind") == "kpi"
     return {"tile": tile["id"], "x": 0, "y": bottom, "w": 3 if small else 6, "h": 2 if small else 4}
 

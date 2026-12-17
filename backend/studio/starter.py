@@ -118,4 +118,6 @@ def build(dataset: dict, profile: dict) -> dict:
         "filters": filters,
         "tiles": tiles,
         "layout": layout,
+        "pages": [{"id": "page1", "title": "Page 1"}],
+        "hierarchies": [],
     }

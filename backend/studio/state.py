@@ -10,6 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from backend.studio import pages
 from backend.studio.spec import SELECTABLE_KINDS, Grain, Spec, Tile, tile_date
 
 UNKNOWN = "Unknown"  # how a missing value is shown, and how it is selected
@@ -21,11 +22,24 @@ class DateRange(BaseModel):
     end: str | None = None
 
 
+class Drill(BaseModel):
+    """ "Open details" on a value: the detail page is filtered to the value(s) clicked on `tile`, with
+    everything that restricted that tile still applied, so the page's totals equal the clicked value.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    tile: str  # the tile the value was clicked on
+    values: list[str]  # the value or values (UNKNOWN means missing)
+    from_page: str  # where Back goes
+
+
 class DashboardState(BaseModel):
     model_config = ConfigDict(extra="forbid")
     filters: dict[str, list[str] | DateRange] = {}  # by filter id
     selections: dict[str, list[str]] = {}  # by tile id: the clicked values of a bar
     grain: Grain | None = None  # overrides the grain of every date dimension
+    page: str | None = None  # the page on show; left out: the first page
+    drill: Drill | None = None  # set on a detail page (or a tooltip) opened from a value
 
 
 class StateError(ValueError):
@@ -60,7 +74,9 @@ def apply(state: DashboardState, action: dict) -> DashboardState:
 
     click (one value, replacing), toggle (Ctrl or Cmd click: add or remove one value),
     clear_tile, clear_all (selections and the filter bar, not the grain), set_filter (an empty
-    value removes it), remove_filter, set_grain. The rules are in tests/studio/interaction_contract.json,
+    value removes it), remove_filter, set_grain, open_page (a page by id, from nothing), drill (open a
+    detail page on the value or values clicked on a tile, from the page named) and back (leave a detail
+    page for the page it was opened from). The rules are in tests/studio/interaction_contract.json,
     which the page's tests read too.
     """
     kind = action.get("type")
@@ -68,6 +84,7 @@ def apply(state: DashboardState, action: dict) -> DashboardState:
     selections = {k: list(v) for k, v in state.selections.items()}
     filters = dict(state.filters)
     grain = state.grain
+    page, drill = state.page, state.drill
     if kind == "click":
         return click(state, tile, value)
     if kind == "toggle":
@@ -91,10 +108,24 @@ def apply(state: DashboardState, action: dict) -> DashboardState:
         filters.pop(action["filter"], None)
     elif kind == "set_grain":
         grain = action["grain"]
+    elif kind == "open_page":
+        page, drill = action["page"], None
+    elif kind == "drill":
+        values = action.get("values") or [value]
+        page = action["page"]
+        drill = Drill(tile=tile, values=list(values), from_page=action["from_page"])
+    elif kind == "back":
+        page, drill = (drill.from_page if drill else None), None
     else:
         raise StateError([f"'{kind}' is not something that can be done on a dashboard."])
     return DashboardState.model_validate(
-        {"filters": filters, "selections": selections, "grain": grain}
+        {
+            "filters": filters,
+            "selections": selections,
+            "grain": grain,
+            "page": page,
+            "drill": drill,
+        }
     )
 
 
@@ -119,7 +150,7 @@ def parse(spec: Spec, raw: dict) -> DashboardState:
             [f"The dashboard state is not understood ({error.errors()[0]['msg']})."]
         ) from None
     reasons = []
-    filters = {f.id: f for f in spec.filters}
+    filters = {f.id: f for f in pages.all_filters(spec)}
     tiles = {t.id: t for t in spec.tiles}
     for name, value in given.filters.items():
         if name not in filters:
@@ -138,9 +169,42 @@ def parse(spec: Spec, raw: dict) -> DashboardState:
             reasons.append(
                 f"'{name}' is not a bar, a line or another chart with groups to pick from, so nothing on it can be selected."
             )
+    reasons += _page_problems(spec, given)
     if reasons:
         raise StateError(reasons)
     return given
+
+
+def _page_problems(spec: Spec, given: DashboardState) -> list[str]:
+    reasons = []
+    page = pages.get(spec, given.page) if given.page else None
+    if given.page and page is None:
+        reasons.append(f"There is no page called '{given.page}'.")
+    drill = given.drill
+    if drill is None:
+        return reasons
+    dimension = pages.drill_dimension(spec, drill.tile)
+    if page is None:
+        reasons.append("A drill-through needs the detail page it opens.")
+    elif page.kind == "page":
+        reasons.append(f"'{page.id}' is an ordinary page, which a value cannot be drilled into.")
+    elif dimension is None or dimension.grain:
+        reasons.append(
+            f"There is no tile '{drill.tile}' with groups of a category column to open details on."
+        )
+    elif dimension.field != page.field:
+        reasons.append(
+            f"Tile '{drill.tile}' groups '{dimension.field}', but the page '{page.id}' shows '{page.field}'."
+        )
+    if not drill.values:
+        reasons.append("Say which value to open details for.")
+    if pages.get(spec, drill.from_page) is None:
+        reasons.append(f"There is no page called '{drill.from_page}' to go back to.")
+    elif dimension is not None:
+        tile = next(t for t in spec.tiles if t.id == drill.tile)
+        if pages.page_id(spec, tile) != drill.from_page:
+            reasons.append(f"Tile '{drill.tile}' is not on the page '{drill.from_page}'.")
+    return reasons
 
 
 def _binds(spec: Spec, f, tile: Tile) -> bool:
@@ -156,8 +220,22 @@ def conditions(spec: Spec, state: DashboardState, tile_id: str) -> list[Conditio
     """What restricts `tile_id`: the filter bar's filters that apply to it, and the selections on
     every other tile."""
     tile = next(t for t in spec.tiles if t.id == tile_id)
+    found = _own_conditions(spec, state, tile)
+    drill = state.drill
+    if drill and state.page and pages.page_id(spec, tile) == state.page:
+        # A detail page (or a tooltip): what restricted the clicked tile still applies, and the value.
+        source = next(t for t in spec.tiles if t.id == drill.tile)
+        d = next(d for d in spec.dimensions if d.id == source.dimension)
+        found += [c for c in _own_conditions(spec, state, source) if c not in found]
+        found.append(Condition(d.field, values=tuple(drill.values)))
+    return found
+
+
+def _own_conditions(spec: Spec, state: DashboardState, tile: Tile) -> list[Condition]:
+    """The filters that reach `tile` (the dashboard's and its page's) and the selections on the other
+    tiles of its page."""
     found = []
-    for f in spec.filters:
+    for f in pages.filters_for(spec, tile):
         value = state.filters.get(f.id)
         if not _binds(spec, f, tile):
             continue
@@ -166,9 +244,15 @@ def conditions(spec: Spec, state: DashboardState, tile_id: str) -> list[Conditio
         elif isinstance(value, list) and value:
             found.append(Condition(f.field, values=tuple(value)))
     dimensions = {d.id: d for d in spec.dimensions}
+    here = pages.page_id(spec, tile)
     for other in spec.tiles:
         picked = state.selections.get(other.id)
-        if other.id != tile_id and picked and other.dimension:
+        if (
+            other.id != tile.id
+            and picked
+            and other.dimension
+            and pages.page_id(spec, other) == here
+        ):
             d = dimensions[other.dimension]
             grain = (state.grain or d.grain) if d.grain else None
             found.append(Condition(d.field, values=tuple(picked), grain=grain))
@@ -178,8 +262,18 @@ def conditions(spec: Spec, state: DashboardState, tile_id: str) -> list[Conditio
 def describe(spec: Spec, state: DashboardState, tile_id: str) -> list[str]:
     """The restrictions on `tile_id`, in words, for "No data for this selection"."""
     tile = next(t for t in spec.tiles if t.id == tile_id)
+    drill = state.drill
+    if drill and state.page and pages.page_id(spec, tile) == state.page:
+        source = next(t for t in spec.tiles if t.id == drill.tile)
+        d = next(d for d in spec.dimensions if d.id == source.dimension)
+        said = [f"{d.field}: {', '.join(drill.values)}"]
+        return said + [w for w in _own_words(spec, state, source) if w not in said]
+    return _own_words(spec, state, tile)
+
+
+def _own_words(spec: Spec, state: DashboardState, tile: Tile) -> list[str]:
     said = []
-    for f in spec.filters:
+    for f in pages.filters_for(spec, tile):
         value = state.filters.get(f.id)
         if not _binds(spec, f, tile):
             continue
@@ -192,8 +286,14 @@ def describe(spec: Spec, state: DashboardState, tile_id: str) -> list[str]:
             said.append(f"{f.field}: {span}")
         elif isinstance(value, list) and value:
             said.append(f"{f.field}: {', '.join(value)}")
+    here = pages.page_id(spec, tile)
     for other in spec.tiles:
         picked = state.selections.get(other.id)
-        if other.id != tile_id and picked and other.dimension:
+        if (
+            other.id != tile.id
+            and picked
+            and other.dimension
+            and pages.page_id(spec, other) == here
+        ):
             said.append(f"{other.title or other.id}: {', '.join(picked)}")
     return said

@@ -15,6 +15,13 @@ def apply(spec: dict, mapping: dict[str, str], columns: list[dict], version: str
     for part in (*out.get("measures", []), *out.get("dimensions", []), *out.get("filters", [])):
         if part.get("field"):
             part["field"] = renamed(part["field"])
+    for page in out.get("pages", []):
+        if page.get("field"):
+            page["field"] = renamed(page["field"])
+        for f in page.get("filters", []):
+            f["field"] = renamed(f["field"])
+    for h in out.get("hierarchies", []):
+        h["levels"] = [renamed(level) for level in h["levels"]]
     for tile in out.get("tiles", []):
         if tile.get("date"):
             tile["date"] = renamed(tile["date"])

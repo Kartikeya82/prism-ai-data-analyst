@@ -1,15 +1,25 @@
 """Old saved specs are brought up to the current spec version, one step at a time.
 
-A migration takes a spec dict at version N and returns it at version N+1. There are none yet (the
-current version is 1); the table and the loop exist so that the first change to the spec format has
-somewhere to go, and the tests run the loop with a made-up version 0.
+A migration takes a spec dict at version N and returns it at version N+1. Version 1 to 2 (Studio v2,
+Week 13) gives a single-page dashboard its one page and an empty list of hierarchies; its tiles keep
+no page, which means the first page. The tests also run the loop with a made-up version 0.
 """
 
 from collections.abc import Callable
 
 from backend.studio.spec import SPEC_VERSION
 
-MIGRATIONS: dict[int, Callable[[dict], dict]] = {}  # from-version -> function
+
+def _pages(spec: dict) -> dict:
+    """Version 1 had one screen of tiles. It becomes the first (and only) page."""
+    return {
+        **spec,
+        "pages": spec.get("pages") or [{"id": "page1", "title": "Page 1"}],
+        "hierarchies": spec.get("hierarchies", []),
+    }
+
+
+MIGRATIONS: dict[int, Callable[[dict], dict]] = {1: _pages}  # from-version -> function
 
 
 class MigrationError(ValueError):

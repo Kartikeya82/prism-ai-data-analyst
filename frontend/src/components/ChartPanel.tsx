@@ -97,12 +97,17 @@ export default function ChartPanel({ charts }: { charts: Chart[] }) {
 
 // One figure with no card around it, for a Studio tile. Clicking a point reports its label, and whether
 // Ctrl or Cmd was held (add to the selection rather than replace it).
-export function PlotFigure({ chart, onPick }: { chart: Chart; onPick?: (label: string, additive: boolean) => void }) {
+export function PlotFigure({ chart, onPick, onHover }: { chart: Chart; onPick?: (label: string, additive: boolean) => void; onHover?: (label: string | null, at?: { x: number; y: number }) => void }) {
   useTheme()
   const { data, layout } = styled(chart)
   const pick = onPick && ((event: { points: { x?: unknown; label?: unknown }[]; event?: MouseEvent }) => {
     const x = event.points[0]?.x ?? event.points[0]?.label // a slice of a pie has a label, not an x
     if (x !== undefined) onPick(String(x), Boolean(event.event?.ctrlKey || event.event?.metaKey))
   })
-  return <Plot data={data} layout={layout} config={CONFIG} onClick={pick} useResizeHandler style={{ width: '100%', height: '100%' }} />
+  // A tooltip page (Week 13) follows the pointer: the label under it, and where the pointer is.
+  const hover = onHover && ((event: { points: { x?: unknown; label?: unknown }[]; event?: MouseEvent }) => {
+    const x = event.points[0]?.x ?? event.points[0]?.label
+    if (x !== undefined) onHover(String(x), { x: event.event?.clientX ?? 0, y: event.event?.clientY ?? 0 })
+  })
+  return <Plot data={data} layout={layout} config={CONFIG} onClick={pick} onHover={hover} onUnhover={onHover && (() => onHover(null))} useResizeHandler style={{ width: '100%', height: '100%' }} />
 }

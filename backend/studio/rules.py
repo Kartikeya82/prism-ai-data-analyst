@@ -170,6 +170,23 @@ def _remove_filter(text, spec, profile):
     return Edit([{"op": "remove", "kind": "filter", "id": found[0]["id"]}])
 
 
+def _add_page(text, spec, profile):
+    """ "add a page called Details": a new, empty, ordinary page (Week 13)."""
+    m = _m(
+        r"(?:add|create|make|new)\s+(?:a\s+|another\s+)?(?:new\s+)?page(?:\s+(?:called|named)\s+(?P<n>.+))?$",
+        text,
+    )
+    if not m:
+        return None
+    name = _quoted(m["n"] or "") or (m["n"] or "").strip(" .")
+    if not name:
+        return Say("Say what to call the page, for example 'add a page called Details'.")
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "page"
+    return Edit(
+        [{"op": "add", "kind": "page", "id": _id(spec, "pages", slug), "value": {"title": name}}]
+    )
+
+
 def _rename(text, spec, profile):
     m = _s(r"\b(?:rename|retitle|call)\s+(?P<t>.+?)\s+(?:to|as)\s+(?P<n>.+?)\s*$", text)
     if not m:
@@ -607,6 +624,7 @@ def _negative(text, spec, profile):
 
 
 RULES = (
+    _add_page,
     _negative,
     _only_or_exclude,
     _year,

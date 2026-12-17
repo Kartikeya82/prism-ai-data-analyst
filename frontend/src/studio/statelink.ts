@@ -14,9 +14,10 @@ export function decodeState(text: string): StudioState | null {
     const bin = atob(text.replaceAll('-', '+').replaceAll('_', '/'))
     const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))))
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
-    const { filters = {}, selections = {}, grain } = raw
+    const { filters = {}, selections = {}, grain, page, drill } = raw
     if (typeof filters !== 'object' || typeof selections !== 'object') return null
-    return { filters, selections, ...(typeof grain === 'string' ? { grain } : {}) }
+    const drilled = drill && typeof drill === 'object' && Array.isArray(drill.values) && typeof drill.tile === 'string' && typeof drill.from_page === 'string'
+    return { filters, selections, ...(typeof grain === 'string' ? { grain } : {}), ...(typeof page === 'string' ? { page } : {}), ...(drilled ? { drill } : {}) }
   } catch {
     return null
   }

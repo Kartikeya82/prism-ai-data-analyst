@@ -15,6 +15,7 @@ export type Contents = {
   limit_megabytes: number
   warning: string | null
   allowed: boolean
+  page_note?: string // a dashboard of several pages: the file holds the page on show only
 }
 
 export function Summary({ info }: { info: Contents }) {
@@ -24,6 +25,7 @@ export function Summary({ info }: { info: Contents }) {
       <ul className="list-disc pl-5">{info.contains.map((c) => <li key={c}>{c}</li>)}</ul>
       {info.rows !== null && <p>{info.rows.toLocaleString()} rows, about {info.megabytes} MB (limit {info.limit_megabytes} MB).</p>}
       {info.warning && <p role="alert" className="card p-2">{info.warning}</p>}
+      {info.page_note && <p>{info.page_note}</p>}
       {!info.allowed && <p role="alert">The rows are over the size limit. Narrow the filters, or choose the summary file.</p>}
       {info.unavailable.length > 0 && (
         <div>

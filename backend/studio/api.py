@@ -11,7 +11,9 @@ from backend.studio import (
     compat,
     events,
     export_html,
+    hierarchies,
     migrations,
+    pages,
     patches,
     profile,
     remap,
@@ -126,8 +128,26 @@ def _replace(dashboard_id: str, body: dict, summary: str, window: str | None):
         return _refuse(422, error.reasons)
     if spec.dataset.dataset_id != found["dataset_id"]:
         return _refuse(422, ["A dashboard cannot be moved to a different dataset."])
+    if reasons := _unsound_hierarchies(spec, found):
+        return _refuse(422, reasons)
     store.save(dashboard_id, spec.model_dump(mode="json"), summary)
     return _view(_dashboard(dashboard_id), window)
+
+
+def _unsound_hierarchies(spec, found: dict) -> list[str]:
+    """The reasons a new or changed hierarchy does not hold in the data (one already saved is not asked again)."""
+    saved = {
+        (h.get("id"), tuple(h.get("levels", []))) for h in found["spec"].get("hierarchies", [])
+    }
+    reasons = []
+    for h in spec.hierarchies:
+        if (h.id, tuple(h.levels)) in saved:
+            continue
+        try:
+            reasons += hierarchies.check(h.levels, {"dataset_id": found["dataset_id"]})["reasons"]
+        except ExecutionError as error:
+            reasons.append(f"Hierarchy '{h.id}' could not be checked: {error}")
+    return reasons
 
 
 @router.put("/dashboards/{dashboard_id}")
@@ -154,6 +174,74 @@ def patch(dashboard_id: str, body: dict, x_studio_window: str | None = Header(No
     )
 
 
+@router.post("/hierarchies/check")
+def check_hierarchy(body: dict):
+    """body: {"dataset_id", "levels": [broadest, ..., finest]}: whether every value of each level belongs to
+    exactly one value of the level above, and if not, the child values that break it. Without "levels",
+    the hierarchies the data supports."""
+    record = _dataset(body.get("dataset_id", ""))
+    source = {"dataset_id": record["id"]}
+    levels = body.get("levels")
+    try:
+        if levels is None:
+            return {"proposals": hierarchies.propose(record["schema"]["columns"], source)}
+        kinds = {c["name"]: c["type"] for c in record["schema"]["columns"]}
+        if not isinstance(levels, list) or len(levels) < 2 or len(set(levels)) != len(levels):
+            return _refuse(422, ["Name at least two different columns, broadest first."])
+        missing = [n for n in levels if n not in kinds]
+        if missing:
+            return _refuse(422, [f"The data has no column '{name}'." for name in missing])
+        wrong = [n for n in levels if kinds[n] not in ("categorical", "boolean")]
+        if wrong:
+            return _refuse(422, [f"'{name}' is not a category column." for name in wrong])
+        return hierarchies.check(levels, source)
+    except ExecutionError as error:
+        return _refuse(409, [str(error)])
+
+
+@router.post("/dashboards/{dashboard_id}/tooltip")
+def tooltip(dashboard_id: str, body: dict):
+    """body: {"tile", "value", "state"?, "engine"?}: the tooltip page's tiles for one value of `tile`,
+    computed now. Identical queries are answered from the run cache, so a second hover is free."""
+    found = _dashboard(dashboard_id)
+    record = _dataset(found["dataset_id"])
+    spec = parse(found["spec"])
+    tile = next((t for t in spec.tiles if t.id == body.get("tile")), None)
+    if tile is None or tile.tooltip is None:
+        return _refuse(422, ["That tile has no tooltip."])
+    value = body.get("value")
+    if not isinstance(value, str):
+        return _refuse(422, ["Say which value the pointer is on."])
+    try:
+        given = states.parse(spec, body.get("state", {}))
+        state = given.model_copy(
+            update={
+                "page": tile.tooltip,
+                "drill": states.Drill(
+                    tile=tile.id, values=[value], from_page=pages.page_id(spec, tile)
+                ),
+            }
+        )
+        states.parse(spec, state.model_dump(mode="json"))
+    except states.StateError as error:
+        return _refuse(422, error.reasons)
+    prefer = _prefer(body)
+    version, engine = registry.version_id(record), _engine(found["dataset_id"], prefer)
+    if engine.startswith("spark"):
+        reasons = runner.unsupported_on_spark(spec, state, _nullable(record))
+        if reasons:
+            return _refuse(409, reasons)
+    page = pages.get(spec, tile.tooltip)
+    done = runner.execute(spec, state, {"dataset_id": found["dataset_id"]}, version, engine, prefer)
+    return {
+        "page": {"id": page.id, "title": page.title},
+        "tiles": done["tiles"],
+        "queries": done["queries"],
+        "engine": engine,
+        "dataset_version": version,
+    }
+
+
 @router.post("/dashboards/{dashboard_id}/ask")
 def ask(dashboard_id: str, body: dict):
     """body: {"request"}. A proposed change, a question with choices, or a sentence saying why not.
@@ -164,7 +252,17 @@ def ask(dashboard_id: str, body: dict):
         return _refuse(422, ["Say what to change."])
     if len(request) > 500:
         return _refuse(422, ["Keep the request under 500 characters."])
-    return asking.respond(request, found["spec"], found["dataset_id"])
+    answer = asking.respond(request, found["spec"], found["dataset_id"])
+    page = body.get("page")  # a tile asked for on a page lands on that page
+    if page and page != found["spec"]["pages"][0]["id"] and isinstance(answer.get("patch"), list):
+        for op in answer["patch"]:
+            if (
+                op.get("op") == "add"
+                and op.get("kind") == "tile"
+                and isinstance(op.get("value"), dict)
+            ):
+                op["value"].setdefault("page", page)
+    return answer
 
 
 def _step(dashboard_id: str, direction: int, window: str | None):
@@ -279,7 +377,7 @@ def filter_options(dashboard_id: str, filter_id: str):
     """What the filter bar offers for a filter: category values (at most 500), or the date range."""
     found = _dashboard(dashboard_id)
     spec = parse(found["spec"])
-    filter_ = next((f for f in spec.filters if f.id == filter_id), None)
+    filter_ = next((f for f in pages.all_filters(spec) if f.id == filter_id), None)
     if filter_ is None:
         raise HTTPException(404, "That dashboard has no such filter.")
     try:
@@ -318,6 +416,8 @@ def export(dashboard_id: str, body: dict):
         state = states.parse(spec, body.get("state", {}))
     except states.StateError as error:
         return _refuse(422, error.reasons)
+    pages_left_out = len(spec.pages) > 1
+    spec, state = pages.flatten(spec, state)  # the file is one page: the one on show
     prefer = _prefer(body)
     source, version, engine = (
         {"dataset_id": found["dataset_id"]},
@@ -341,6 +441,8 @@ def export(dashboard_id: str, body: dict):
     except (ExecutionError, export_html.ExportRefused) as error:
         return _refuse(422, [str(error)])
     info = export_html.contents(mode, len(views), off, rows, spec)
+    if pages_left_out:
+        info["page_note"] = "The file holds the page on show only; the other pages are not in it."
     if body.get("dry_run"):
         return info
     if not info["allowed"]:

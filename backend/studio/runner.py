@@ -22,7 +22,7 @@ from backend.data import registry
 from backend.data.duckdb_runner import UnsafeQuery
 from backend.engines import strategy
 from backend.execution.sandbox import ExecutionError
-from backend.studio import charts, invariants, planner, semantics
+from backend.studio import charts, invariants, pages, planner, semantics
 from backend.studio import state as states
 from backend.studio.spec import ADDITIVE, CHART_KINDS, DERIVED, NEVER_RISES, Spec, Tile
 
@@ -354,7 +354,7 @@ def _work(run_id: str, spec: Spec, state: states.DashboardState, ctx: Context) -
     run = ctx.run
     try:
         prepared, ready = {}, []
-        for tile in spec.tiles:
+        for tile in pages.run_tiles(spec, state):
             conditions = states.conditions(spec, state, tile.id)
             try:
                 ready.append((tile, conditions, semantics.tile_sql(spec, tile, conditions, state)))
@@ -392,7 +392,7 @@ def unsupported_on_spark(spec: Spec, state: states.DashboardState, nullable: set
     from backend.engines import sql_subset
 
     reasons = []
-    for tile in spec.tiles:
+    for tile in pages.run_tiles(spec, state):
         conditions = states.conditions(spec, state, tile.id)
         try:
             queries = [semantics.tile_sql(spec, tile, conditions, state)]
