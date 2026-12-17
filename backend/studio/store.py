@@ -29,6 +29,13 @@ def _connect() -> sqlite3.Connection:
         "CREATE TABLE IF NOT EXISTS studio_history (dashboard_id TEXT NOT NULL, seq INTEGER NOT NULL, "
         "spec TEXT NOT NULL, summary TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (dashboard_id, seq))"
     )
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS studio_relationships (id TEXT PRIMARY KEY, main_dataset_id TEXT NOT NULL, "
+        "main_column TEXT NOT NULL, lookup_dataset_id TEXT NOT NULL, lookup_column TEXT NOT NULL, "
+        "status TEXT NOT NULL, cardinality TEXT, main_version TEXT NOT NULL, lookup_version TEXT NOT NULL, "
+        "orphans TEXT, decided_at TEXT NOT NULL, "
+        "UNIQUE (main_dataset_id, main_column, lookup_dataset_id, lookup_column))"
+    )
     return connection
 
 
@@ -174,3 +181,84 @@ def acquire(dashboard_id: str, window: str, take_over: bool = False) -> bool:
 def may_edit(dashboard_id: str, window: str | None) -> bool:
     current = holder(dashboard_id)
     return current is None or current == window
+
+
+# --- links between datasets (Studio v2, Week 14) ---------------------------------------------------------
+# A decision about one link, kept apart from any dashboard: the same link serves every dashboard on the main
+# dataset. It remembers the version of each dataset it was checked on, so a changed dataset marks it stale.
+
+
+def _link(row) -> dict:
+    return {
+        "id": row["id"],
+        "status": row["status"],
+        "cardinality": row["cardinality"],
+        "filters": "lookup_to_main",
+        "main": {
+            "dataset_id": row["main_dataset_id"],
+            "column": row["main_column"],
+            "version": row["main_version"],
+        },
+        "lookup": {
+            "dataset_id": row["lookup_dataset_id"],
+            "column": row["lookup_column"],
+            "version": row["lookup_version"],
+        },
+        "orphans": json.loads(row["orphans"]) if row["orphans"] else None,
+        "decided_at": row["decided_at"],
+    }
+
+
+def save_link(
+    main: dict,
+    lookup: dict,
+    status: str,
+    versions: tuple[str, str],
+    cardinality: str | None = None,
+    orphans: dict | None = None,
+) -> dict:
+    """Record a decision ("accepted" or "rejected") about the link main.column -> lookup.column; a second
+    decision about the same link replaces the first."""
+    ends = (main["dataset_id"], main["column"], lookup["dataset_id"], lookup["column"])
+    with closing(_connect()) as connection, connection:
+        found = connection.execute(
+            "SELECT id FROM studio_relationships WHERE main_dataset_id = ? AND main_column = ? "
+            "AND lookup_dataset_id = ? AND lookup_column = ?",
+            ends,
+        ).fetchone()
+        link_id = found["id"] if found else uuid4().hex
+        connection.execute(
+            "INSERT OR REPLACE INTO studio_relationships VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                link_id,
+                *ends,
+                status,
+                cardinality,
+                *versions,
+                json.dumps(orphans) if orphans else None,
+                _now(),
+            ),
+        )
+        row = connection.execute(
+            "SELECT * FROM studio_relationships WHERE id = ?", (link_id,)
+        ).fetchone()
+    return _link(row)
+
+
+def links(dataset_id: str | None = None) -> list[dict]:
+    """Every decided link, or those that have `dataset_id` at either end; oldest first."""
+    with closing(_connect()) as connection:
+        rows = connection.execute(
+            "SELECT * FROM studio_relationships WHERE ? IS NULL OR main_dataset_id = ? "
+            "OR lookup_dataset_id = ? ORDER BY decided_at, rowid",
+            (dataset_id, dataset_id, dataset_id),
+        ).fetchall()
+    return [_link(row) for row in rows]
+
+
+def delete_link(link_id: str) -> bool:
+    with closing(_connect()) as connection, connection:
+        return (
+            connection.execute("DELETE FROM studio_relationships WHERE id = ?", (link_id,)).rowcount
+            > 0
+        )
