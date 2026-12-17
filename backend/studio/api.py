@@ -657,8 +657,9 @@ def export_powerbi(dashboard_id: str, body: dict | None = None):
     if _fit(spec, record)["state"] == "Broken":
         return _refuse(409, ["Map the dashboard's missing fields before exporting it."])
     title = record["name"].rsplit(".", 1)[0] + " dashboard"
+    lookups = {t.alias: registry.get(t.dataset_id) for t in semantics.used_tables(spec)}
     try:
-        source_mb = powerbi.preflight(spec, record)
+        source_mb = powerbi.preflight(spec, record, lookups)
         if (body or {}).get("dry_run"):
             return {
                 "allowed": True,
@@ -666,7 +667,7 @@ def export_powerbi(dashboard_id: str, body: dict | None = None):
                 "limit_megabytes": powerbi.LIMIT_MB,
                 "left_out": powerbi.pbir_charts.skipped(spec),  # Studio-only charts
             }
-        data = powerbi.build(spec, record, title)
+        data = powerbi.build(spec, record, title, lookups)
     except powerbi.ExportRefused as why:
         return _refuse(409, why.reasons)
     name = "".join(c if c.isalnum() else "-" for c in title).strip("-") or "dashboard"

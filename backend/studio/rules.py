@@ -77,9 +77,12 @@ def _column(phrase: str, profile: dict, ask: str, types=None) -> str | Ask | Say
     if len(found) == 1:
         return found[0]
     if found:
-        return Ask(
-            f"Which column do you mean by '{phrase}'?", [(n, ask.format(field=n)) for n in found]
+        which = (
+            f"'{phrase}' is a column of more than one table. Which do you mean?"
+            if any("." in n for n in found)
+            else f"Which column do you mean by '{phrase}'?"
         )
+        return Ask(which, [(n, ask.format(field=n)) for n in found])
     return Say(no_column(phrase, profile["columns"], types))
 
 
@@ -89,11 +92,12 @@ def _filter_for(spec: dict, name: str, profile: dict) -> tuple[str, list[dict]]:
     if have:
         return have["id"], []
     kind = next(c["type"] for c in profile["columns"] if c["name"] == name)
-    return name, [
+    fid = name.replace(".", "_")  # a linked table's column is customers.segment; an id has no dot
+    return fid, [
         {
             "op": "add",
             "kind": "filter",
-            "id": name,
+            "id": fid,
             "value": {"field": name, "kind": "date" if kind == "datetime" else "category"},
         }
     ]
@@ -294,6 +298,9 @@ _WHEN = {  # kind of comparison -> (measure op, what the tile is called)
 
 
 def _id(spec: dict, part: str, wanted: str) -> str:
+    wanted = wanted.replace(
+        ".", "_"
+    )  # a linked table's column is customers.segment; an id has no dot
     taken = {p["id"] for p in spec[part]}
     name, n = wanted, 2
     while name in taken:

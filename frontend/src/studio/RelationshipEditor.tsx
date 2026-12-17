@@ -59,7 +59,7 @@ export function RelationshipList({ items, busy, onConfirm, onReject, onRemove }:
 
 // Linking datasets, kept small: open it, and Prism proposes links from this dataset to the others; confirm or reject
 // each. Nothing is asked of the backend until the section is opened.
-export default function RelationshipEditor({ datasetId, disabled }: { datasetId: string; disabled?: boolean }) {
+export default function RelationshipEditor({ datasetId, disabled, onLinked }: { datasetId: string; disabled?: boolean; onLinked?: () => void }) {
   const [items, setItems] = useState<LinkSuggestion[] | null>(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -80,6 +80,7 @@ export default function RelationshipEditor({ datasetId, disabled }: { datasetId:
       if (step === 'reject') await postJson('/api/studio/relationships/reject', ends)
       if (step === 'remove' && item.id) await request(`/api/studio/relationships/${item.id}`, { method: 'DELETE' })
       await load()
+      if (step !== 'reject') onLinked?.() // a link confirmed (or undone) is copied into the dashboard so its fields can be picked
     } catch (e) {
       setMessage((e as Error).message)
     } finally {

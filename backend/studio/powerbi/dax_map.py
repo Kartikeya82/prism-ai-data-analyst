@@ -16,7 +16,16 @@ values and DISTINCTCOUNT counts a missing value as one.
 from backend.studio import pages
 from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
-from backend.studio.spec import COMPARES, TIME_OPS, VALUE_OPS, Format, Measure, Spec, Tile
+from backend.studio.spec import (
+    COMPARES,
+    TIME_OPS,
+    VALUE_OPS,
+    Format,
+    Measure,
+    Spec,
+    Tile,
+    used_lookup_fields,
+)
 from backend.studio.state import DashboardState
 
 TABLE = "data"
@@ -64,6 +73,7 @@ def used_measures(spec: Spec) -> list[Measure]:
 def measure_names(spec: Spec) -> dict[str, str]:
     """The name each measure has in the model: its id, with a suffix if a column already has that name."""
     taken = {c.name for c in spec.dataset.columns} | {day_column(spec) if spec.main_date else ""}
+    taken |= set(used_lookup_fields(spec))  # the calculated columns of the linked tables
     return {m.id: (f"{m.id} (measure)" if m.id in taken else m.id) for m in spec.measures}
 
 

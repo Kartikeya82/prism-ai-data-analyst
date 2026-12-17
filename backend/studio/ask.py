@@ -73,7 +73,7 @@ def _unused(spec: dict, ops: list[dict]) -> str:
 
 
 def respond(request: str, spec: dict, dataset_id: str) -> dict:
-    data = profile.build(dataset_id)
+    data = profile.with_tables(profile.build(dataset_id), spec)
     got = rules.handle(request, spec, data)
     if isinstance(got, rules.Ask):
         return {

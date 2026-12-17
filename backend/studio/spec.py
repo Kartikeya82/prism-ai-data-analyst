@@ -322,14 +322,19 @@ def field_kinds(spec: "Spec") -> dict[str, str]:
     return kinds
 
 
+def used_lookup_fields(spec: "Spec") -> list[str]:
+    """The `alias.column` fields a dimension, filter or page of the spec uses, in spec order, once each."""
+    from backend.studio import pages  # it reads this module, so it is loaded late
+
+    fields = [d.field for d in spec.dimensions] + [f.field for f in pages.all_filters(spec)]
+    fields += [p.field for p in spec.pages if p.field]
+    return list(dict.fromkeys(f for f in fields if lookup_field(spec, f)))
+
+
 def used_tables(spec: "Spec") -> list[TableRef]:
     """The linked tables a dimension, filter or page of the spec uses, in spec order: only these are
     joined into a query and written into the Power BI model."""
-    from backend.studio import pages  # it reads this module, so it is loaded late
-
-    fields = {d.field for d in spec.dimensions} | {f.field for f in pages.all_filters(spec)}
-    fields |= {p.field for p in spec.pages if p.field}
-    found = {t.alias for f in fields if (hit := lookup_field(spec, f)) for t in [hit[0]]}
+    found = {lookup_field(spec, f)[0].alias for f in used_lookup_fields(spec)}
     return [t for t in spec.tables if t.alias in found]
 
 

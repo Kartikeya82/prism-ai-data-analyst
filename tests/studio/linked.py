@@ -1,5 +1,7 @@
 """Shared by the Week 15 tests: the linked benchmark uploaded, its links accepted, and dashboards on it."""
 
+import io
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -47,6 +49,14 @@ def accept(linked, lookup: str = "customers_unique", key: str = "customer_id", m
     )
     assert got.status_code == 201, got.text
     return got.json()
+
+
+def upload(linked, name: str, frame: pd.DataFrame) -> str:
+    buffer = io.BytesIO()
+    frame.to_parquet(buffer)
+    got = linked["client"].post("/datasets/upload", files={"file": (name, buffer.getvalue())})
+    assert got.status_code == 201, got.text
+    return got.json()["dataset_id"]
 
 
 def accept_both(linked):

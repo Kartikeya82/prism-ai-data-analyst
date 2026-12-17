@@ -610,3 +610,86 @@ ONLY = {
         ),
     },
 }
+
+
+# Studio v2, Week 15: requests made on a dashboard of the linked benchmark (sales, with customers_unique and products
+# linked: the fields of a linked table are written table.column). Replayed by tests/studio/test_studio_linked_ask.py.
+SEGMENT = "customers_unique.segment"
+CATEGORY = "products.category"
+BY_SEGMENT = [
+    add("dimension", "by_segment", field=SEGMENT),
+    add(
+        "tile",
+        "total_by_segment",
+        kind="bar",
+        title="Total amount by customer segment",
+        measure="total",
+        dimension="by_segment",
+    ),
+]
+LINKED = {
+    "only Consumer": patch(
+        add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
+        state={"filters": {"customers_unique_segment": ["Consumer"]}},
+    ),
+    "only Books": patch(
+        add("filter", "products_category", field=CATEGORY, kind="category"),
+        state={"filters": {"products_category": ["Books"]}},
+    ),
+    "exclude Consumer": patch(
+        add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
+        state={"filters": {"customers_unique_segment": ["Corporate", "Small Business", "Unknown"]}},
+    ),
+    "add a filter for customer segment": patch(
+        add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
+    ),
+    "add a filter for category": patch(
+        add("filter", "products_category", field=CATEGORY, kind="category"),
+    ),
+    "rank customer segment by total": patch(
+        add("dimension", "by_customers_unique_segment", field=SEGMENT),
+        add("measure", "total_rank", op="rank", of="total", ties="skip"),
+        add(
+            "tile",
+            "total_rank_table",
+            kind="table",
+            title="Rank by amount",
+            measures=["total", "total_rank"],
+            dimension="by_customers_unique_segment",
+        ),
+    ),
+    "make a pie chart of total by customer segment": patch(
+        add("dimension", "by_customers_unique_segment", field=SEGMENT),
+        add(
+            "tile",
+            "pie_by_customers_unique_segment",
+            kind="pie",
+            title="Total amount by customers_unique.segment",
+            dimension="by_customers_unique_segment",
+            measure="total",
+        ),
+    ),
+    # a plain bar chart is the model's: it is told that table.column is a linked field, for a dimension or filter only
+    "show total amount by customer segment": patch(*BY_SEGMENT, model=calls(*BY_SEGMENT)),
+}
+
+# Two linked tables with a column of the same name: the question names the tables, then the request is asked again.
+LINKED_TWO = {
+    "rank segment by total": ask(
+        "'segment' is a column of more than one table",
+        "customers_unique.segment",
+        "customers_alt.segment",
+    ),
+    "rank customers_alt.segment by total": patch(
+        add("dimension", "by_customers_alt_segment", field="customers_alt.segment"),
+        add("measure", "total_rank", op="rank", of="total", ties="skip"),
+        add(
+            "tile",
+            "total_rank_table",
+            kind="table",
+            title="Rank by amount",
+            measures=["total", "total_rank"],
+            dimension="by_customers_alt_segment",
+        ),
+    ),
+}
