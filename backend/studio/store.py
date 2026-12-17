@@ -120,6 +120,24 @@ def save(dashboard_id: str, spec: dict, summary: str = "Saved") -> None:
         )
 
 
+def rewrite(dashboard_id: str, spec: dict) -> None:
+    """Replace the current spec and its history entry in place (a migration to a newer spec version):
+    no new step, so undo and redo still reach every other entry."""
+    text = json.dumps(spec)
+    with closing(_connect()) as connection, connection:
+        row = connection.execute(
+            "SELECT * FROM studio_dashboards WHERE id = ?", (dashboard_id,)
+        ).fetchone()
+        position = _position(connection, row)
+        connection.execute(
+            "UPDATE studio_history SET spec = ? WHERE dashboard_id = ? AND seq = ?",
+            (text, dashboard_id, position),
+        )
+        connection.execute(
+            "UPDATE studio_dashboards SET spec = ? WHERE id = ?", (text, dashboard_id)
+        )
+
+
 def step(dashboard_id: str, direction: int) -> bool:
     """Move one entry back (-1) or forward (+1) in the history. False when there is nowhere to go."""
     with closing(_connect()) as connection, connection:

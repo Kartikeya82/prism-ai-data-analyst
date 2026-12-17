@@ -72,7 +72,7 @@ def _dashboard(dashboard_id: str) -> dict:
     except migrations.MigrationError as error:
         raise HTTPException(409, str(error)) from None
     if current != found["spec"]:
-        store.save(dashboard_id, current, "Brought up to the current spec version")
+        store.rewrite(dashboard_id, current)  # in place: an undo to an old step must not add a step
         found = store.load(dashboard_id)
     return found
 
@@ -186,7 +186,12 @@ def check_hierarchy(body: dict):
         if levels is None:
             return {"proposals": hierarchies.propose(record["schema"]["columns"], source)}
         kinds = {c["name"]: c["type"] for c in record["schema"]["columns"]}
-        if not isinstance(levels, list) or len(levels) < 2 or len(set(levels)) != len(levels):
+        if (
+            not isinstance(levels, list)
+            or not all(isinstance(n, str) for n in levels)
+            or len(levels) < 2
+            or len(set(levels)) != len(levels)
+        ):
             return _refuse(422, ["Name at least two different columns, broadest first."])
         missing = [n for n in levels if n not in kinds]
         if missing:

@@ -149,6 +149,13 @@ def _tooltip_links(spec: Spec) -> list[str]:
                 f"Tile '{t.id}' shows the tooltip '{t.tooltip}', which is not a tooltip page."
             )
             continue
+        home = get(spec, page_id(spec, t))
+        if home is not None and home.kind != "page":
+            found.append(
+                f"Tile '{t.id}' is on the {home.kind} page '{home.id}', where a tooltip would not keep the value "
+                "the page was opened on; tooltips are shown on ordinary pages only."
+            )
+            continue
         dimension = drill_dimension(spec, t.id)
         if dimension is None or dimension.grain:
             found.append(
