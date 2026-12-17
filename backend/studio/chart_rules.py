@@ -16,7 +16,7 @@ are found in the spec first and only added when there is none; nothing is applie
 import re
 
 from backend.studio import starter
-from backend.studio.ambiguity import Ask, Say, candidates, norm
+from backend.studio.ambiguity import Ask, Say, candidates, no_column, norm
 
 KINDS = (  # what a person says -> the tile kind; longer phrases first
     ("small multiples", "small_multiples"),
@@ -117,7 +117,7 @@ class _Plan:
             return found[0]
         if found:
             return Ask(f"Which column do you mean by '{phrase}'?", [(n, None) for n in found])
-        return Say(f"The data has no column that matches '{phrase}'.")
+        return Say(no_column(phrase, self.profile["columns"], types))
 
     def measure(self, phrase: str) -> dict | Ask | Say:
         text = norm(phrase)
@@ -441,7 +441,8 @@ def advanced(kind: str, rest: str, text: str, plan: _Plan, spec: dict, profile: 
         stages = []
         for word in wanted:
             if known:
-                hit = next((v for v in known if v.lower() == word.lower()), None)
+                same = [v for v in known if v.lower() == word.lower()]
+                hit = word if word in same else next(iter(same), None)
                 if hit is None:
                     return Say(
                         f"'{word}' is not a value of '{d['field']}'. Its values include "
