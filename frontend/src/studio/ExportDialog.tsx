@@ -38,7 +38,7 @@ export function Summary({ info }: { info: Contents }) {
 // The Power BI project: can it be made, and if not, why (the reasons come from the server).
 export function PowerBiPart({ dashboardId }: { dashboardId: string }) {
   const url = `/api/studio/dashboards/${dashboardId}/export/powerbi`
-  const [info, setInfo] = useState<{ source_megabytes: number; limit_megabytes: number } | null>(null)
+  const [info, setInfo] = useState<{ source_megabytes: number; limit_megabytes: number; left_out?: string[] } | null>(null)
   const [why, setWhy] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -66,6 +66,12 @@ export function PowerBiPart({ dashboardId }: { dashboardId: string }) {
     <div className="grid gap-2 border-t pt-3 text-sm" aria-label="Power BI project">
       <p className="font-medium">Power BI project (a zip with the rows inside)</p>
       {info && <p>The file's rows are about {info.source_megabytes} MB (limit {info.limit_megabytes} MB). Opens in Power BI Desktop as a .pbip project; the README in the zip says how.</p>}
+      {info?.left_out && info.left_out.length > 0 && (
+        <div>
+          <p>Left out of the Power BI report:</p>
+          <ul className="list-disc pl-5">{info.left_out.map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>
+      )}
       {why && <p role="alert">{why}</p>}
       <div><button type="button" className="card px-3 py-1" disabled={busy || !info} onClick={() => void download()}>{busy ? 'Making the project…' : 'Download Power BI project'}</button></div>
     </div>

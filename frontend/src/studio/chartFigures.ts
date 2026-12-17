@@ -1,4 +1,5 @@
 import type { Chart } from '../components/ChartPanel'
+import { bulletFigure, boxFigure, funnelFigure, gaugeFigure, sankeyFigure, smallMultiplesFigure, treemapFigure, waterfallFigure } from './advancedFigures'
 import { barFigure, lineFigure } from './figures'
 import type { TileResult } from './types'
 
@@ -139,6 +140,14 @@ export function figureFor(t: TileResult): Chart | null {
     case 'histogram': return t.bins ? histogramFigure(t) : null
     case 'heatmap': return t.cells ? heatmapFigure(t) : null
     case 'scatter': return t.points ? scatterFigure(t) : null
+    case 'waterfall': return t.steps ? waterfallFigure(t) : null
+    case 'funnel': return t.stages ? funnelFigure(t) : null
+    case 'treemap': return t.tree ? treemapFigure(t) : null
+    case 'small_multiples': return t.series ? smallMultiplesFigure(t) : null
+    case 'gauge': return t.axis ? gaugeFigure(t) : null
+    case 'box_plot': return t.boxes ? boxFigure(t) : null
+    case 'bullet': return t.targets ? bulletFigure(t) : null
+    case 'sankey': return t.series ? sankeyFigure(t) : null
     default: return null
   }
 }
