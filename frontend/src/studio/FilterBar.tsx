@@ -1,14 +1,14 @@
 import ChoicePicker from './ChoicePicker'
 import DateRangePicker from './DateRangePicker'
 import type { Action } from './interactions'
-import type { Choices, DateRange, Spec, StudioState } from './types'
+import type { Choices, DateRange, Spec, SpecFilter, StudioState } from './types'
 
 // One control per filter: a drop-down list to tick for a category, a calendar that drops down for a date range.
-export default function FilterBar({ spec, state, choices, onAction }: { spec: Spec; state: StudioState; choices: Record<string, Choices>; onAction: (a: Action) => void }) {
-  if (!spec.filters.length) return null
+export default function FilterBar({ spec, state, choices, onAction, filters = spec.filters }: { spec: Spec; state: StudioState; choices: Record<string, Choices>; onAction: (a: Action) => void; filters?: SpecFilter[] }) {
+  if (!filters.length) return null
   return (
     <div className="flex flex-wrap items-start gap-3" role="group" aria-label="Filters">
-      {spec.filters.map((f) => {
+      {filters.map((f) => {
         const here = choices[f.id]
         if (f.kind === 'date') {
           const range = (state.filters[f.id] as DateRange | undefined) ?? {}

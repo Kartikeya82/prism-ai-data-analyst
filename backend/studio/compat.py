@@ -4,6 +4,7 @@ Broken: a column the dashboard uses is gone or changed type. Changed: the column
 the dashboard does not use. Compatible: the same columns and types.
 """
 
+from backend.studio import pages
 from backend.studio.spec import Spec
 
 
@@ -13,7 +14,9 @@ def _used(spec: Spec) -> set[str]:
         + [d.field for d in spec.dimensions]
         + [t.field for t in spec.tiles]
     )
-    return {f for f in fields + [f.field for f in spec.filters] if f}
+    fields += [f.field for f in pages.all_filters(spec)] + [p.field for p in spec.pages]
+    fields += [level for h in spec.hierarchies for level in h.levels]
+    return {f for f in fields if f}
 
 
 def check(spec: Spec, columns: list[dict]) -> dict:

@@ -17,6 +17,7 @@ import pyarrow.parquet as pq
 from jsonschema import validators
 from referencing import Registry, Resource
 
+from backend.studio import pages
 from backend.studio.powerbi import dax_map, pbir, pbir_charts, tmdl
 from backend.studio.spec import Spec
 
@@ -100,7 +101,8 @@ def case_collisions(spec: Spec, frame: pd.DataFrame) -> list[str]:
         for d in spec.dimensions
         if not d.grain and any(t.dimension == d.id for t in spec.tiles)
     }
-    used |= {f.field for f in spec.filters if f.kind == "category"}
+    used |= {f.field for f in pages.all_filters(spec) if f.kind == "category"}
+    used |= {p.field for p in spec.pages if p.field}  # the column a detail or tooltip page shows
     used |= {m.field for m in parts.values() if m.op == "distinct_count" and m.field}
     kinds = {c.name: c.type for c in spec.dataset.columns}
     reasons = []

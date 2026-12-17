@@ -33,7 +33,7 @@ export function Reply({ answer, busy, onChoose, onApply, onCancel }: { answer: A
   )
 }
 
-export default function AskPanel({ dashboardId, disabled, onApply }: { dashboardId: string; disabled: boolean; onApply: (p: Proposal) => Promise<boolean> }) {
+export default function AskPanel({ dashboardId, disabled, onApply, page }: { dashboardId: string; disabled: boolean; onApply: (p: Proposal) => Promise<boolean>; page?: string }) {
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(false)
@@ -42,7 +42,7 @@ export default function AskPanel({ dashboardId, disabled, onApply }: { dashboard
     if (!request.trim()) return
     setBusy(true)
     try {
-      setAnswer(await postJson(`/api/studio/dashboards/${dashboardId}/ask`, { request }))
+      setAnswer(await postJson(`/api/studio/dashboards/${dashboardId}/ask`, { request, page })) // a tile asked for lands on the page on show
     } catch (e) {
       setAnswer({ kind: 'none', message: (e as Error).message })
     } finally {

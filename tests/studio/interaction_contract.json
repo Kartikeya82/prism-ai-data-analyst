@@ -16,6 +16,12 @@
     {"name": "setting a date range", "start": {}, "action": {"type": "set_filter", "filter": "when", "value": {"start": "2026-02-01", "end": "2026-02-28"}}, "expect": {"filters": {"when": {"start": "2026-02-01", "end": "2026-02-28"}}}},
     {"name": "an empty filter is removed", "start": {"filters": {"region": ["North"]}}, "action": {"type": "set_filter", "filter": "region", "value": []}, "expect": {}},
     {"name": "removing a filter chip", "start": {"filters": {"region": ["North"], "when": {"start": "2026-02-01"}}}, "action": {"type": "remove_filter", "filter": "region"}, "expect": {"filters": {"when": {"start": "2026-02-01"}}}},
-    {"name": "setting the grain", "start": {}, "action": {"type": "set_grain", "grain": "quarter"}, "expect": {"grain": "quarter"}}
+    {"name": "setting the grain", "start": {}, "action": {"type": "set_grain", "grain": "quarter"}, "expect": {"grain": "quarter"}},
+    {"name": "opening a page keeps the selections", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "open_page", "page": "second"}, "expect": {"selections": {"regions": ["North"]}, "page": "second"}},
+    {"name": "opening a value's details names the page, the tile, the value and where to go back to", "start": {"selections": {"regions": ["North"]}}, "action": {"type": "drill", "tile": "regions", "value": "North", "page": "details", "from_page": "overview"}, "expect": {"selections": {"regions": ["North"]}, "page": "details", "drill": {"tile": "regions", "values": ["North"], "from_page": "overview"}}},
+    {"name": "opening details on several picked values", "start": {}, "action": {"type": "drill", "tile": "regions", "value": "North", "values": ["North", "West"], "page": "details", "from_page": "overview"}, "expect": {"page": "details", "drill": {"tile": "regions", "values": ["North", "West"], "from_page": "overview"}}},
+    {"name": "back leaves a detail page for the page it was opened from", "start": {"page": "details", "drill": {"tile": "regions", "values": ["North"], "from_page": "second"}}, "action": {"type": "back"}, "expect": {"page": "second"}},
+    {"name": "opening a page leaves a detail page", "start": {"page": "details", "drill": {"tile": "regions", "values": ["North"], "from_page": "overview"}}, "action": {"type": "open_page", "page": "second"}, "expect": {"page": "second"}},
+    {"name": "Clear all keeps the page and the value it is open on", "start": {"filters": {"region": ["North"]}, "page": "details", "drill": {"tile": "regions", "values": ["North"], "from_page": "overview"}}, "action": {"type": "clear_all"}, "expect": {"page": "details", "drill": {"tile": "regions", "values": ["North"], "from_page": "overview"}}}
   ]
 }

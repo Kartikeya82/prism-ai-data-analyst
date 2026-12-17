@@ -1,12 +1,20 @@
 import type { Action } from './interactions'
+import { filtersOn, firstPage, pageOf } from './pages'
 import type { DateRange, Spec, StudioState } from './types'
 
 export type Chip = { key: string; text: string; remove: Action }
 
-// Every active filter and selection as a chip that removes itself, in the order the filter bar lists them.
+// Every active filter and selection on the page on show as a chip that removes itself, in the order the filter bar
+// lists them. On a detail page the first chip is the value it was opened on; removing it goes back.
 export function chips(spec: Spec, state: StudioState): Chip[] {
   const made: Chip[] = []
-  for (const f of spec.filters) {
+  const page = state.page ?? firstPage(spec)
+  if (state.drill) {
+    const source = spec.tiles.find((t) => t.id === state.drill!.tile)
+    const field = spec.dimensions.find((d) => d.id === source?.dimension)?.field ?? source?.title ?? state.drill.tile
+    made.push({ key: `d:${state.drill.tile}`, text: `${field}: ${state.drill.values.join(', ')}`, remove: { type: 'back' } })
+  }
+  for (const f of filtersOn(spec, page)) {
     const value = state.filters[f.id]
     if (!value) continue
     if (Array.isArray(value)) {
@@ -18,6 +26,7 @@ export function chips(spec: Spec, state: StudioState): Chip[] {
     }
   }
   for (const tile of spec.tiles) {
+    if (pageOf(spec, tile) !== page) continue // a click on one page filters that page only
     for (const value of state.selections[tile.id] ?? []) {
       made.push({ key: `s:${tile.id}:${value}`, text: `${tile.title || tile.id}: ${value}`, remove: { type: 'toggle', tile: tile.id, value } })
     }

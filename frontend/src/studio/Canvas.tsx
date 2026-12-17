@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { COLUMNS, moved, relocate, resized, snap } from './layout'
+import { detailPagesFor } from './pages'
 import ChartTile from './tiles/ChartTile'
 import KpiTile from './tiles/KpiTile'
 import MatrixTile from './tiles/MatrixTile'
@@ -26,7 +27,11 @@ export function placements(spec: Spec): Record<string, Place> {
 
 type Drag = { tile: string; mode: 'move' | 'resize'; x: number; y: number; cols: number; rows: number }
 
-export default function Canvas({ spec, grain, results, updating, onPick, onLayout }: { spec: Spec; grain?: string; results: Record<string, TileResult>; updating: (tile: string) => boolean; onPick: (tile: string, label: string, additive: boolean) => void; onLayout?: (layout: Place[]) => void }) {
+// Pages (Week 13): `spec` is one page's view (pageView). A tile with a value picked and a detail page for its column
+// offers "Open details"; a tile with a tooltip page reports the value under the pointer.
+type Pages = { selections: Record<string, string[]>; onDrill: (tile: string, values: string[], page: string) => void; onHover: (tile: string, label: string | null, at?: { x: number; y: number }) => void }
+
+export default function Canvas({ spec, grain, results, updating, onPick, onLayout, pages }: { spec: Spec; grain?: string; results: Record<string, TileResult>; updating: (tile: string) => boolean; onPick: (tile: string, label: string, additive: boolean) => void; onLayout?: (layout: Place[]) => void; pages?: Pages }) {
   const where = placements(spec)
   const box = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -73,7 +78,13 @@ export default function Canvas({ spec, grain, results, updating, onPick, onLayou
             {tile.kind === 'kpi' && <KpiTile {...common} />}
             {tile.kind === 'table' && <TableTile {...common} />}
             {tile.kind === 'matrix' && <MatrixTile {...common} />}
-            {tile.kind !== 'kpi' && tile.kind !== 'table' && tile.kind !== 'matrix' && <ChartTile {...common} onPick={SELECTABLE.includes(tile.kind) ? (label, additive) => onPick(tile.id, label, additive) : undefined} />}
+            {tile.kind !== 'kpi' && tile.kind !== 'table' && tile.kind !== 'matrix' && <ChartTile {...common} onPick={SELECTABLE.includes(tile.kind) ? (label, additive) => onPick(tile.id, label, additive) : undefined} onHover={pages && tile.tooltip ? (label, at) => pages.onHover(tile.id, label, at) : undefined} />}
+            {pages && (pages.selections[tile.id]?.length ?? 0) > 0 &&
+              detailPagesFor(spec, tile).map((page) => (
+                <button key={page.id} type="button" className="card absolute bottom-1 left-1 px-2 py-0.5 text-xs" onClick={() => pages.onDrill(tile.id, pages.selections[tile.id], page.id)}>
+                  Open details{detailPagesFor(spec, tile).length > 1 ? `: ${page.title || page.id}` : ''}
+                </button>
+              ))}
             {onLayout && (
               <>
                 <button type="button" aria-label={`Move ${common.title}`} title="Drag to move" onPointerDown={begin(tile.id, 'move')} className="absolute top-1 right-1 cursor-grab rounded px-1 text-xs text-[var(--muted)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100" style={{ touchAction: 'none' }}>

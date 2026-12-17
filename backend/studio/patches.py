@@ -48,7 +48,8 @@ def parse_patch(data) -> Patch:
 
 def _place(spec: dict, tile: dict) -> dict:
     """Where a new tile goes: under everything else, KPIs small and the rest half the width."""
-    bottom = max([p["y"] + p["h"] for p in spec["layout"]], default=0)
+    here = {t["id"] for t in spec["tiles"] if t.get("page") == tile.get("page")}  # the same page
+    bottom = max([p["y"] + p["h"] for p in spec["layout"] if p["tile"] in here], default=0)
     small = tile.get("kind") == "kpi"
     return {"tile": tile["id"], "x": 0, "y": bottom, "w": 3 if small else 6, "h": 2 if small else 4}
 

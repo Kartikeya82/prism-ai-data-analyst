@@ -1,11 +1,13 @@
-"""The report as PBIR files: one page, a card for each total, clustered bar, line and table visuals,
-a slicer for each filter, positions scaled from Studio's 12-column grid, and the cross-filter rules
-written out for every pair of visuals.
+"""The report as PBIR files: a Power BI page for each Studio page, a card for each total, clustered bar, line
+and table visuals, a slicer for each filter, positions scaled from Studio's 12-column grid, and the
+cross-filter rules written out for every pair of visuals. A detail page is a drill-through page and a tooltip
+page a tooltip page (Week 13). A one-page dashboard is written exactly as before.
 """
 
 import json
 import re
 
+from backend.studio import pages
 from backend.studio.charts.formatting import COLORS
 from backend.studio.powerbi import dax_map, pbir_charts
 from backend.studio.powerbi.dax_map import DATE_TABLE, TABLE
@@ -26,6 +28,7 @@ PAGE_WIDTH = 1280
 COLUMN = PAGE_WIDTH / 12
 ROW = 80
 BAND = 64  # the strip of slicers above the tiles
+TOOLTIP_WIDTH, TOOLTIP_HEIGHT, TOOLTIP_ROW = 320, 240, 48  # a tooltip page is small
 GAP = 8
 LEVELS = {"year": "Year", "quarter": "Quarter", "month": "Month"}
 ROLES = {"kpi": "Values", "table": "Values", "bar": "Category", "line": "Category"}
@@ -373,58 +376,143 @@ def _interactions(spec: Spec, slicers: list[tuple], tiles: list[Tile]) -> list[d
     return out
 
 
-def files(spec: Spec, title: str) -> dict[str, str]:
-    """Path (inside the Report folder) -> JSON text."""
-    slicers = [(f"slicer_{_visual_name(f.id)}"[:50], f) for f in spec.filters]
+def _page_name(spec: Spec, page) -> str:
+    """The first page keeps the name a one-page report always had; the others are named by their id."""
+    if page.id == spec.pages[0].id:
+        return PAGE_NAME
+    return f"{PAGE_NAME}_{re.sub(r'[^A-Za-z0-9]+', '_', page.id)}"[:50]
+
+
+def _true() -> dict:
+    return {"expr": {"Literal": {"Value": "true"}}}
+
+
+def _binding(spec: Spec, page, name: str) -> dict:
+    """What makes a page a drill-through or tooltip page: it takes one value of its column, which Power BI
+    hands over from the visual (a right-click "Drill through", or the pointer resting on a bar)."""
+    kind = "Drillthrough" if page.kind == "detail" else "Tooltip"
+    bound = f"filter_{_visual_name(page.id)}"[:50]
+    field = _column(TABLE, page.field)
+    return {
+        "type": kind,
+        "visibility": "HiddenInViewMode",
+        "pageBinding": {
+            "name": f"binding_{_visual_name(page.id)}"[:50],
+            "type": kind,
+            "parameters": [
+                {
+                    "name": f"param_{_visual_name(page.id)}"[:50],
+                    "boundFilter": bound,
+                    "fieldExpr": field,
+                }
+            ],
+            **({"acceptsFilterContext": "Default"} if kind == "Drillthrough" else {}),
+        },
+        "filterConfig": {
+            "filters": [
+                {
+                    "name": bound,
+                    "field": field,
+                    "type": "Categorical",
+                    **({"howCreated": "Drillthrough"} if kind == "Drillthrough" else {}),
+                }
+            ]
+        },
+    }
+
+
+def _page_files(spec: Spec, page, title: str) -> dict[str, dict]:
+    """One page: its slicers (the dashboard's filters, then its own), its tiles, and how they interact."""
+    many = len(spec.pages) > 1
+    tooltip = page.kind == "tooltip"
+    width = TOOLTIP_WIDTH if tooltip else PAGE_WIDTH
+    column, row = width / 12, TOOLTIP_ROW if tooltip else ROW
+    tiles = pages.tiles_on(spec, page.id)
+    chosen = [] if tooltip else [*spec.filters, *page.filters]
+    slicers = [(f"slicer_{_visual_name(f.id)}"[:50], f) for f in chosen]
     top = BAND if slicers else 0
     places = {p.tile: p for p in spec.layout}
     rows = 0
     visuals = {}
     z = 0
     if slicers:
-        width = max(200, min(320, (PAGE_WIDTH - GAP) / len(slicers) - GAP))
-        for n, (_, f) in enumerate(slicers):
+        across = max(200, min(320, (PAGE_WIDTH - GAP) / len(slicers) - GAP))
+        for n, (name, f) in enumerate(slicers):
             place = {
-                "x": GAP + n * (width + GAP),
+                "x": GAP + n * (across + GAP),
                 "y": GAP,
-                "width": width,
+                "width": across,
                 "height": BAND - 2 * GAP,
             }
-            visuals[f"slicer_{_visual_name(f.id)}"[:50]] = _slicer(spec, f, place, z)
+            visual = _slicer(spec, f, place, z)
+            if (
+                many and f in spec.filters
+            ):  # a dashboard filter is one filter on every page: synced slicers
+                visual["visual"]["syncGroup"] = {
+                    "groupName": f"sync_{_visual_name(f.id)}"[:50],
+                    "fieldChanges": True,
+                    "filterChanges": True,
+                }
+            visuals[name] = visual
             z += 1
-    for tile in spec.tiles:
+    for tile in tiles:
         p = places.get(tile.id)
         if p is None:  # a tile with no place goes under the others
             p = type("P", (), {"x": 0, "y": rows, "w": 12, "h": 3})()
         place = {
-            "x": p.x * COLUMN + GAP / 2,
-            "y": top + p.y * ROW + GAP / 2,
-            "width": p.w * COLUMN - GAP,
-            "height": p.h * ROW - GAP,
+            "x": p.x * column + GAP / 2,
+            "y": top + p.y * row + GAP / 2,
+            "width": p.w * column - GAP,
+            "height": p.h * row - GAP,
         }
         rows = max(rows, p.y + p.h)
         visuals[_visual_name(tile.id)] = _tile(spec, tile, place, z)
+        if tile.tooltip:  # the pointer resting on a bar shows the tooltip page
+            shown = pages.get(spec, tile.tooltip)
+            visuals[_visual_name(tile.id)]["visual"].setdefault("objects", {})["visualTooltip"] = [
+                {
+                    "properties": {
+                        "show": _true(),
+                        "type": _literal("ReportPage"),
+                        "section": _literal(_page_name(spec, shown)),
+                    }
+                }
+            ]
         z += 1
-    height = top + max(rows, 1) * ROW
-    page = {
+    body = {
         "$schema": schema("page"),
-        "name": PAGE_NAME,
+        "name": _page_name(spec, page),
         "displayName": title,
         "displayOption": "FitToPage",
-        "height": height,
-        "width": PAGE_WIDTH,
-        "visualInteractions": _interactions(spec, slicers, list(spec.tiles)),
+        "height": (
+            max(top + max(rows, 1) * row, TOOLTIP_HEIGHT) if tooltip else top + max(rows, 1) * row
+        ),
+        "width": width,
+        "visualInteractions": _interactions(spec, slicers, tiles),
     }
+    if page.kind != "page":
+        body |= _binding(spec, page, title)
+    return {"page": body, "visuals": visuals}
+
+
+def files(spec: Spec, title: str) -> dict[str, str]:
+    """Path (inside the Report folder) -> JSON text. One Power BI page for each Studio page; a detail page
+    becomes a drill-through page and a tooltip page a tooltip page, both hidden from the page tabs.
+    """
     out = {
         "definition/version.json": {"$schema": schema("versionMetadata"), "version": "2.0.0"},
         "definition/report.json": {"$schema": schema("report"), "themeCollection": {}},
         "definition/pages/pages.json": {
             "$schema": schema("pagesMetadata"),
-            "pageOrder": [PAGE_NAME],
+            "pageOrder": [_page_name(spec, p) for p in spec.pages],
             "activePageName": PAGE_NAME,
         },
-        f"definition/pages/{PAGE_NAME}/page.json": page,
     }
-    for name, visual in visuals.items():
-        out[f"definition/pages/{PAGE_NAME}/visuals/{name}/visual.json"] = visual
+    for page in spec.pages:
+        name = _page_name(spec, page)
+        shown = title if page.id == spec.pages[0].id else (page.title or page.id)
+        built = _page_files(spec, page, shown)
+        out[f"definition/pages/{name}/page.json"] = built["page"]
+        for visual_name, visual in built["visuals"].items():
+            out[f"definition/pages/{name}/visuals/{visual_name}/visual.json"] = visual
     return {path: json.dumps(body, indent=2) + "\n" for path, body in out.items()}

@@ -6,7 +6,7 @@ import json
 
 from backend.data import registry
 from backend.studio import events, migrations, store
-from backend.studio.spec import parse
+from backend.studio.spec import SPEC_VERSION, parse
 from tests.studio.helpers import BASE, run
 
 
@@ -129,8 +129,8 @@ def test_migration_framework_brings_a_fake_version_zero_up_to_date():
         return out
 
     old = {"spec_version": 0, "totals": [{"id": "m", "op": "count"}]}
-    new = migrations.migrate(old, {0: from_zero})
-    assert new["spec_version"] == 1 and new["measures"] == [{"id": "m", "op": "count"}]
+    new = migrations.migrate(old, {**migrations.MIGRATIONS, 0: from_zero})
+    assert new["spec_version"] == SPEC_VERSION and new["measures"] == [{"id": "m", "op": "count"}]
     assert "totals" not in new
 
 

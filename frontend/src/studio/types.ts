@@ -77,10 +77,16 @@ export type Run = {
   note?: string // set when the dashboard was switched to a different engine
 }
 
-export type SpecTile = { id: string; kind: TileKind; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string; series?: string; field?: string; periods?: { label?: string; start: string; end: string }[]; stages?: string[]; target?: number; studio_only?: boolean }
+export type SpecTile = { page?: string; tooltip?: string; id: string; kind: TileKind; title?: string; dimension?: string; measure?: string; measures?: string[]; date?: string; series?: string; field?: string; periods?: { label?: string; start: string; end: string }[]; stages?: string[]; target?: number; studio_only?: boolean }
 export type Place = { tile: string; x: number; y: number; w: number; h: number }
 export type SpecFilter = { id: string; field: string; kind: 'category' | 'date'; applies_to?: string[] }
+// A page is a screen of tiles. A detail page opens from a value of its `field` ("Open details"); a tooltip page
+// is shown when the pointer rests on such a value. A page's own filters reach its tiles only.
+export type SpecPage = { id: string; title?: string; kind?: 'page' | 'detail' | 'tooltip'; field?: string | null; filters?: SpecFilter[] }
+export type Hierarchy = { id: string; levels: string[] }
 export type Spec = {
+  pages?: SpecPage[]
+  hierarchies?: Hierarchy[]
   filters: SpecFilter[]
   dimensions: { id: string; field: string; grain?: string }[]
   tiles: SpecTile[]
@@ -98,7 +104,9 @@ export type Dashboard = {
 }
 export type DateRange = { start?: string; end?: string }
 export type FilterValue = string[] | DateRange
-export type StudioState = { filters: Record<string, FilterValue>; selections: Record<string, string[]>; grain?: string }
+// "Open details" on a value: the detail page is the state's page, filtered to these values of `tile`'s dimension.
+export type Drill = { tile: string; values: string[]; from_page: string }
+export type StudioState = { filters: Record<string, FilterValue>; selections: Record<string, string[]>; grain?: string; page?: string; drill?: Drill }
 export type Choices = { values?: string[]; truncated?: boolean; min?: string; max?: string }
 
 // What POST /dashboards/{id}/ask answers. Nothing is changed until a proposal is applied.
@@ -106,3 +114,9 @@ export type Proposal = { kind: 'patch'; patch: unknown[]; summary: string; lines
 export type Question = { kind: 'ask'; question: string; choices: { label: string; request: string }[] }
 export type Nothing = { kind: 'none'; message: string }
 export type Answer = Proposal | Question | Nothing
+
+// What POST /hierarchies/check answers: whether every child value belongs to one parent value, and the rows that break it.
+export type HierarchyPair = { parent: string; child: string; ok: boolean; breaking: { child: string; parents: string[] }[]; more: boolean }
+export type HierarchyCheck = { ok: boolean; levels: string[]; pairs: HierarchyPair[]; reasons: string[] }
+// What POST /dashboards/{id}/tooltip answers: the tooltip page's tiles for one hovered value.
+export type Tooltip = { page: { id: string; title: string }; tiles: Record<string, TileResult> }
