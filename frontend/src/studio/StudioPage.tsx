@@ -228,7 +228,7 @@ export default function StudioPage() {
   }
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-3 p-6">
+    <main className="studio mx-auto grid max-w-6xl gap-3 p-6">
       <StudioIntro ready={!!dashboard || !!error} />
       <h1 className="flex items-center gap-3">
         <Logo />

@@ -879,3 +879,33 @@
     opacity: 0;
   }
 }
+
+/* Prism Studio: what can be clicked glows in the accent colour when it is pointed at or reached with the keyboard,
+   and presses in while it is held down. */
+.studio button.card:not(:disabled):hover,
+.studio button.card:not(:disabled):focus-visible,
+.studio button[role='tab']:hover,
+.studio button[aria-pressed='false']:hover {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent),
+    0 0 18px 2px color-mix(in oklab, var(--accent) 42%, transparent);
+}
+.studio button.card:not(:disabled):active,
+.studio button[aria-pressed='false']:active {
+  box-shadow: 0 0 8px 0 color-mix(in oklab, var(--accent) 50%, transparent);
+  transform: translateY(1px) scale(0.98);
+}
+.studio button:disabled {
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio button.card,
+  .studio button[role='tab'],
+  .studio button[aria-pressed] {
+    transition:
+      box-shadow 180ms ease,
+      border-color 180ms ease,
+      transform 90ms ease;
+  }
+}
