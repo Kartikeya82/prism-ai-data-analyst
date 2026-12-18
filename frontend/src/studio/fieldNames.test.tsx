@@ -47,12 +47,12 @@ describe('fields of linked tables', () => {
   it('the section lists each field with its table and buttons to filter and chart', () => {
     const html = renderToStaticMarkup(<LinkedFields spec={spec} onApply={() => {}} />)
     expect(html).toContain('Linked fields')
-    expect(html).toContain('2 from 1 linked table')
+    expect(html).toContain('1 from 1 linked table') // customer_id is the link key: not offered
     expect(html).toContain('<details open')
     expect(html).toContain('segment')
     expect(html).toContain('<h3 class="font-semibold">customers</h3>')
     expect(html).toContain('show as Unknown')
-    expect(html.match(/Add bar chart by/g)).toHaveLength(2)
+    expect(html.match(/Add bar chart by/g)).toHaveLength(1)
   })
   it('a field that is already a filter cannot be added again; nothing is shown without links', () => {
     const html = renderToStaticMarkup(<LinkedFields spec={spec} onApply={() => {}} />)
@@ -61,7 +61,7 @@ describe('fields of linked tables', () => {
   })
   it('is disabled when the dashboard is read-only or broken', () => {
     const html = renderToStaticMarkup(<LinkedFields spec={spec} disabled onApply={() => {}} />)
-    expect(html.match(/disabled=""/g)).toHaveLength(4)
+    expect(html.match(/disabled=""/g)).toHaveLength(2)
   })
   it('the patches are ordinary operations with ids that have no dot', () => {
     expect(filterOps('customers.segment')).toEqual([{ op: 'add', kind: 'filter', id: 'customers_segment', value: { field: 'customers.segment', kind: 'category' } }])

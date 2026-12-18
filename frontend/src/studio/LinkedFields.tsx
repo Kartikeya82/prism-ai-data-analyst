@@ -5,7 +5,9 @@ import type { Spec } from './types'
 // chart the first measure by it and one to filter by it. Open by default: once a link is accepted, this is what it is for.
 // A row with no match in the table shows as Unknown.
 export default function LinkedFields({ spec, disabled, onApply }: { spec: Spec; disabled?: boolean; onApply: (ops: unknown[], summary: string) => void }) {
-  const fields = lookupFields(spec)
+  // The column a link joins on repeats the main table's own column, so it is not offered here.
+  const keys = new Set((spec.relationships ?? []).map((r) => `${r.table}.${r.column}`))
+  const fields = lookupFields(spec).filter((f) => !keys.has(f.field))
   if (!fields.length) return null
   const filtered = new Set((spec.filters ?? []).map((f) => f.field))
   const grouped = new Set((spec.dimensions ?? []).map((d) => d.field))
