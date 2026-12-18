@@ -269,9 +269,9 @@ export default function StudioPage() {
           </div>
           <PageTabs spec={dashboard.spec} state={state} onAction={act} onAdd={(made) => void addPage(made)} readOnly={readOnly || broken} />
           <AskPanel dashboardId={dashboard.id} disabled={readOnly || broken} onApply={applyProposal} page={page} />
+          <LinkedFields spec={dashboard.spec} disabled={readOnly || broken} onApply={(ops, summary) => void edit('/patch', { patch: { ops }, summary }).then((got) => { if (got) void refreshChoices(got) })} />
           <HierarchyPanel datasetId={datasetId} spec={dashboard.spec} disabled={readOnly || broken} onAdd={(levels) => void addHierarchy(levels)} />
           <RelationshipEditor datasetId={datasetId} disabled={readOnly || broken} onLinked={() => void edit('/links')} />
-          <LinkedFields spec={dashboard.spec} disabled={readOnly || broken} onApply={(ops, summary) => void edit('/patch', { patch: { ops }, summary }).then((got) => { if (got) void refreshChoices(got) })} />
           <ChipRow spec={dashboard.spec} state={state} onAction={act} />
           <Canvas
             spec={pageView(dashboard.spec, page)}

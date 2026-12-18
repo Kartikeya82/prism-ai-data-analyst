@@ -46,15 +46,17 @@ describe('fields of linked tables', () => {
   })
   it('the section lists each field with its table and buttons to filter and chart', () => {
     const html = renderToStaticMarkup(<LinkedFields spec={spec} onApply={() => {}} />)
-    expect(html).toContain('Fields from linked tables (2)')
+    expect(html).toContain('Linked fields')
+    expect(html).toContain('2 from 1 linked table')
+    expect(html).toContain('<details open')
     expect(html).toContain('segment')
-    expect(html).toContain('from customers')
+    expect(html).toContain('<h3 class="font-semibold">customers</h3>')
     expect(html).toContain('show as Unknown')
-    expect(html.match(/Add bar chart/g)).toHaveLength(2)
+    expect(html.match(/Add bar chart by/g)).toHaveLength(2)
   })
   it('a field that is already a filter cannot be added again; nothing is shown without links', () => {
     const html = renderToStaticMarkup(<LinkedFields spec={spec} onApply={() => {}} />)
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Add filter/) // customers.segment is already filtered
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Filtered/) // customers.segment is already filtered
     expect(renderToStaticMarkup(<LinkedFields spec={none} onApply={() => {}} />)).toBe('')
   })
   it('is disabled when the dashboard is read-only or broken', () => {
