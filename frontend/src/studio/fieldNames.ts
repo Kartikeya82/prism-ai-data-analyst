@@ -29,6 +29,14 @@ export function firstMeasure(spec: Spec): string | undefined {
   return (spec.measures ?? []).find((m) => plain.includes(m.op))?.id
 }
 
+// What the dashboard calls a measure: the title of the number tile that shows it ("Total amount"), else its id in words.
+function measureName(spec: Spec, id: string): string {
+  const shown = spec.tiles.find((t) => t.kind === 'kpi' && t.measure === id)?.title
+  if (shown) return shown
+  const words = id.replace(/_/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 const slug = (field: string) => field.replace(/[^a-z0-9]+/gi, '_').toLowerCase()
 
 // The patch that adds a filter on a linked field, or a dimension and a bar chart of it. Ids have no dot.
@@ -41,6 +49,6 @@ export function barOps(spec: Spec, field: string) {
   const id = `by_${slug(field)}`
   return [
     { op: 'add', kind: 'dimension', id, value: { field } },
-    { op: 'add', kind: 'tile', id: `bar_${slug(field)}`, value: { kind: 'bar', measure, dimension: id, title: `${measure} by ${fieldLabel(spec, field)}` } },
+    { op: 'add', kind: 'tile', id: `bar_${slug(field)}`, value: { kind: 'bar', measure, dimension: id, title: `${measureName(spec, measure)} by ${fieldLabel(spec, field)}` } },
   ]
 }

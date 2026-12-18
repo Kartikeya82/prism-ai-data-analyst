@@ -68,6 +68,7 @@ describe('fields of linked tables', () => {
     const ops = barOps(spec, 'customers.segment') as { id: string; value: Record<string, unknown> }[]
     expect(ops.map((o) => o.id)).toEqual(['by_customers_segment', 'bar_customers_segment'])
     expect(ops[1].value).toMatchObject({ kind: 'bar', measure: 'revenue', dimension: 'by_customers_segment' })
+    expect(ops[1].value.title).toBe('Revenue by segment · customers') // the measure's words, not its id
     expect(JSON.stringify(ops)).not.toMatch(/"id":"[^"]*\./)
     expect(barOps({ ...spec, measures: [] } as unknown as Spec, 'customers.segment')).toEqual([])
   })
