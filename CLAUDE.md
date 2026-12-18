@@ -190,6 +190,12 @@ and a fix for a blank page when a tile changed type. The out-of-scope decision o
 MCP model editing, comments and Office embedding) is in `docs/future-work.md`. Full suite on 17 Dec 2026 (at 59976a7): 1193
 passed, 5 skipped (3 PostgreSQL without `PRISM_TEST_PG_DSN`, 2 others), 3 deselected, 0 failed; frontend tsc, eslint and vitest
 (55 tests) clean. The user's click-through guide is `docs/studio-manual-testing.md`.
+Studio Weeks 10-15 (calculations, 19 more chart kinds, pages and drill-through, linked tables; spec versions 2 and 3) were approved
+on 17-18 Dec 2026 ("complete the further task upto week 15") and are built, each week reviewed by an Opus tester and merged on `main`
+(decisions: `docs/studio-week10.md` to `-week15.md`, reviews `docs/studio-review-*.md`, summary in `docs/studio-decisions.md`). Full suite on
+18 Dec 2026: 1769 passed, 7 skipped, 0 failed; Power BI Desktop 2.161.851.0: 538 comparisons, 0 mismatches. Nothing is pushed after `v1.3.0` and
+no tag exists for `v1.5.0` to `v1.8.0`: both need the user's yes, as do the many "needs the user's yes" items in those files. The Studio plan has no
+week after 15. Browser click-through of the new features, the Docker Spark/S3 path and slicers in Desktop are not verified.
 
 Run tests: `.venv/Scripts/python -m pytest -rxXs`
 

@@ -316,3 +316,34 @@ The page opens a saved dashboard with `?dashboard=<id>`.
   one Desktop version was used. Sorting, top-N and layout were read from screenshots.
 - **Needs the user's yes:** the `DataFolder` parameter in place of the plan's "relative path"; `DISTINCTCOUNTNOBLANK`
   in place of `DISTINCTCOUNT`; the `jsonschema` dependency. `v1.7.0` is not tagged.
+
+## Weeks 10 to 15 (Studio v2), 17-18 Dec 2026
+
+Built by Sonnet builders in separate worktrees, one week at a time, each followed by an independent Opus review that
+wrote tests and fixed what it found. The detail is in one file per week (`docs/studio-week10.md` to `studio-week15.md`)
+and one per review (`docs/studio-review-week10-12.md`, `-week13.md`, `-week14-15.md`).
+
+- **Week 10, calculations.** Seven measure kinds worked out in Python from base rows (`calculations.py`). The new
+  charts accept base measures only, so a calculation on them is refused.
+- **Weeks 11 and 12, charts.** Eleven intermediate kinds (stacked, 100% stacked, area, stacked area, combo, pie,
+  donut, histogram, matrix, heatmap, scatter) and eight advanced ones (waterfall, funnel, treemap, small multiples,
+  gauge, and the Studio-only box plot, bullet and sankey). Studio-only kinds block the Power BI export.
+- **Week 13, pages.** Spec version 2: pages, hierarchies, drill-through, tooltip pages.
+- **Weeks 14 and 15, linked tables.** Spec version 3: `tables` and `relationships`; fields are written
+  `alias.column`. Many-to-one links only; a lookup with repeated keys is refused; unmatched rows show as "Unknown";
+  filters flow from the lookup to the main table. Same SQL on DuckDB and local Spark (Spark needs Parquet files); the
+  Power BI model has the tables, single-direction relationships and a calculated column with "Unknown".
+- **Results.** Reviews fixed 19 (Weeks 10-12), 10 (Week 13) and 8 (Weeks 14-15) bugs. Power BI Desktop 2.161.851.0:
+  14 dashboards, 538 comparisons, 0 mismatches, 17 known differences (`tests/studio/powerbi_results.md`). Full suite:
+  1769 passed, 7 skipped, 3 deselected, 0 failed.
+- **Fixed after merging (not by a builder).** `charts/common.py` called a measure formatter whose signature Week 10 had
+  changed; the Week 13 review test hard-coded spec version 2.
+- **Needs the user's yes (all unapproved; lists are in each week's file and review file).** Beyond the Week 9
+  items: the scatter limit of 1,000 points; the SQL functions `md5` and `quantile_cont` on Spark; the widened join
+  check in `sql_subset`; one-to-one links accepted; spec versions 2 and 3; Power BI exports now covering waterfall,
+  funnel, treemap, small multiples; export blocked for text differing by trailing spaces or capitals, and when a saved
+  column is gone; key-less lookup rows left out of the Power BI file; the quoted join name and the edited assertion in
+  `test_studio_linked_engines.py`; refusing a spec whose linked field is named like a main column.
+- **Known and not fixed.** Reloading `/studio?dataset=<id>` makes a new starter dashboard instead of reopening the
+  last one. Remap does not re-check a renewed lookup link. A dashboard whose unused lookup dataset was deleted stays
+  Broken. Chips show raw field names. Items in the review files. `v1.5.0` to `v1.8.0` are not tagged.

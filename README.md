@@ -98,7 +98,10 @@ the rows as Parquet) that opens in Power BI Desktop; a dashboard it cannot repro
 by capitals, which Power BI would merge). Open the `.pbip`, set the `DataFolder` parameter to the folder holding `data/` when Power BI
 asks, and refresh. Checked against Power BI Desktop 2.161.732.0: every tile's numbers match Studio's in the five test dashboards
 (`tests/studio/powerbi_results.md`, with the known differences: blank where Studio shows 0 or "Unknown", abbreviated card values).
-Timings on the 1 GB benchmark
+Studio also does calculations (year over year, running total, rank), pie, area, waterfall, funnel and other
+charts, several pages with drill-through, and linked tables (a many-to-one link between two files, with
+unmatched rows shown as "Unknown"), on DuckDB and Spark and in the Power BI export (Desktop 2.161.851.0: 538
+comparisons, 0 mismatches). Timings on the 1 GB benchmark
 file are in `benchmarks/studio_timings.json`. Decisions: [docs/studio-decisions.md](docs/studio-decisions.md).
 
 ## Your data

@@ -1,6 +1,6 @@
 # Prism: what is done and what is pending
 
-Last updated 10 Dec 2026. This file is a summary. The decisions behind each item are in the
+Last updated 18 Dec 2026. This file is a summary. The decisions behind each item are in the
 `docs/*-decisions.md` and `docs/v4-amendments.md` files named below.
 
 ## What Prism is
@@ -92,10 +92,20 @@ Stages 4 and 5 are on hold; the user moved to the Studio plan (15 weeks, `v1.5.0
   cross-filtering, then checks with an independent recount, a query planner, run limits and cancel, undo
   history, the edit lock, dataset events and field remapping, then plain-English edits (rules first, the model
   second, questions when a request is ambiguous). Weeks 6 to 8 are approved; the full suite runs once at
-  the end of Week 8. Week 9 (Power BI check in Desktop: 0 mismatches, see tests/studio/powerbi_results.md) is built. Weeks 10 to 15: not approved.
+  the end of Week 8. Week 9 (Power BI check in Desktop: 0 mismatches, see tests/studio/powerbi_results.md) is built.
 - **17 Dec 2026:** UI changes on request (calendar and searchable filter drop-downs, titles follow the grain, an
   opening animation, a fix for a blank page when a tile changed type); full suite 1193 passed, 5 skipped, 0 failed.
   Out of scope: `docs/future-work.md`. Manual test guide: `docs/studio-manual-testing.md`.
+- **Weeks 10 to 15: built** (18 Dec 2026, each reviewed by a separate tester; nothing pushed or tagged):
+  calculations (year over year, month over month, previous period, year to date, percent of total, running total,
+  rank), 11 intermediate and 8 advanced chart kinds, pages with hierarchies, drill-through and tooltips (spec
+  version 2), relationships between datasets and linked tables in dashboards, on both engines and in the Power BI
+  export (spec version 3). Decisions per week: `docs/studio-week10.md` to `studio-week15.md`; reviews:
+  `docs/studio-review-week10-12.md`, `-week13.md`, `-week14-15.md` (37 bugs fixed in all). Power BI Desktop
+  2.161.851.0: 14 dashboards, 538 comparisons, 0 mismatches, 17 known differences. Full suite on 18 Dec 2026:
+  1769 passed, 7 skipped, 3 deselected, 0 failed; frontend tsc and eslint clean, vitest 126 passed. Not checked:
+  a browser click-through of the new tiles, pages and relationship editor, the Docker Spark cluster with S3,
+  and slicers and drill-through clicked in Desktop. The Studio plan has no weeks after 15.
 
 ## Pending
 

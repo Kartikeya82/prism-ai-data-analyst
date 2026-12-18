@@ -266,6 +266,32 @@ buttons above.
 8. The full automated comparison (212 tile-and-filter comparisons, 0 mismatches, 6 known differences)
    is in `tests/studio/powerbi_results.md`.
 
+## 13b. Weeks 10 to 15: calculations, charts, pages, linked tables
+
+These were built on 17-18 Dec 2026 and have not been clicked through in a browser. Restart the backend first
+(`uvicorn backend.main:app --reload`) so the new routes are loaded.
+
+1. **Calculations.** Open `studio_clean.parquet`. Type `show year over year revenue`, then `add a running total of
+   revenue by month`, `rank products by revenue`, `percent of total revenue by region`. Each should add a tile whose
+   title says what it is. Hover "How this is calculated" on one: it should name the base figure.
+2. **Charts.** Ask for `a pie of revenue by region`, `stacked bar of revenue by region and channel`, `a histogram of
+   revenue`, `a heatmap of revenue by region and month`, `a waterfall of revenue year over year`, `a funnel`, `a
+   treemap`, `a gauge of revenue target 100000`. Each should draw; ask for a calculation on a pie and it should say
+   charts take base measures only.
+3. **Pages.** Ask `add a page called Details`. A page tab bar appears. Add a tile to the second page, switch pages,
+   and check the filters follow the page's rule.
+4. **Drill-through and tooltips.** Add a detail page and a tooltip page, then click a bar: the drill-through should
+   open the detail page filtered to that bar. Hover a bar with a tooltip page set.
+5. **Linked tables.** Open `benchmarks/studio_linked/` files as three datasets (sales, customers_unique, products).
+   In the relationship editor, link `sales.customer_id` to `customers_unique.customer_id`. Then ask `revenue by
+   customers_unique segment`: a group "Unknown" should hold the orphan rows (customers C9001 to C9020 and blanks) and
+   the groups should add up to the total. Try linking `sales` to `customers` (with C0007 twice): it should be refused
+   and name C0007.
+6. **Export of linked tables.** Download the Power BI project for that dashboard, set `DataFolder`, refresh: the
+   model view should show many-to-one links, and the "Unknown" group should be there.
+7. **Spark.** Switch the Engine menu to Spark on the linked dashboard (Parquet files): the numbers should equal
+   DuckDB's.
+
 ## 14. Still waiting on a manual test (main app, `/app`)
 
 CLAUDE.md lists two manual tests that have not been done yet. Both are in the main app, not in
@@ -305,7 +331,8 @@ Load `data/demo_orders.csv` (5,000 orders), then ask:
 
 ## Known limits (from `docs/studio-decisions.md`, the Power BI README and CLAUDE.md)
 
-- Only four tile types: number, bar, line, table. No pie or share.
+- Tile types: number, bar, line, table, plus the 19 chart kinds of Weeks 11 and 12 (box plot, bullet and sankey are
+  Studio-only and cannot be exported to Power BI). Calculations (year over year and so on) work on the original four.
 - Missing values show as "Unknown"; a real value spelt "Unknown" would merge with them.
 - Currencies are not converted: USD and EUR amounts are added as they are.
 - A table shows at most 500 rows (with a note giving the real count).
