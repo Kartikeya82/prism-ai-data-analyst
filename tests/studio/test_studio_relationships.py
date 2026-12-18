@@ -496,3 +496,22 @@ def test_a_filter_on_the_lookup_reaches_the_main_rows_that_match_and_unknown_rea
         sales, customers, link, "segment", list(customers["segment"].unique()) + ["Unknown"]
     )
     assert both.all()  # every row is reached once every value, Unknown included, is chosen
+
+
+def _upload_again(linked, name: str, table: str) -> str:
+    frame = linked["frames"][table]
+    got = linked["client"].post("/datasets/upload", files={"file": (name, frame.to_parquet())})
+    assert got.status_code == 201, got.text
+    return got.json()["dataset_id"]
+
+
+def test_a_file_uploaded_twice_is_offered_once_and_never_as_a_copy_of_the_main_file(linked):
+    again_products = _upload_again(linked, "products.parquet", "products")
+    again_sales = _upload_again(linked, "sales.parquet", "sales")
+    got = linked["client"].post(f"{URL}/suggest", json={"main_dataset_id": linked["ids"]["sales"]})
+    assert got.status_code == 200, got.text
+    lookups = [s["lookup"]["dataset_id"] for s in got.json()["suggestions"]]
+    assert again_sales not in lookups  # a copy of the main file is not a lookup
+    assert (
+        again_products in lookups and linked["ids"]["products"] not in lookups
+    )  # the newest copy only

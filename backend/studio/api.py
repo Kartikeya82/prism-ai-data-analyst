@@ -275,9 +275,22 @@ def suggest_relationships(body: dict):
     (all the others when no list is given), each with its check and what was decided about it before.
     """
     main_id = body.get("main_dataset_id", "")
-    _dataset(main_id)
+    main = _dataset(main_id)
     asked = body.get("lookup_dataset_ids")
-    lookups = [r["id"] for r in registry.recent()] if asked is None else asked
+    if asked is None:
+        # The same file uploaded twice is one table: offer the newest copy of each file name, never a copy of the
+        # main file itself, and keep any dataset a decision was already made about.
+        decided_before = {link["lookup"]["dataset_id"] for link in store.links(main_id)}
+        seen: set[str] = set()
+        lookups = []
+        for r in registry.recent():
+            if r["id"] in decided_before:
+                lookups.append(r["id"])
+            elif r["name"] != main["name"] and r["name"] not in seen:
+                lookups.append(r["id"])
+            seen.add(r["name"])
+    else:
+        lookups = asked
     if not isinstance(lookups, list):
         raise HTTPException(422, "lookup_dataset_ids must be a list.")
     try:
