@@ -74,6 +74,7 @@ export function PowerBiPart({ dashboardId }: { dashboardId: string }) {
           <ul className="list-disc pl-5">{info.left_out.map((line) => <li key={line}>{line}</li>)}</ul>
         </div>
       )}
+      {why && !info && <p role="alert" className="font-medium">This dashboard cannot be exported to Power BI as it is. Remove or change the tiles below (Undo brings them back), then open Export again.</p>}
       {why && <p role="alert">{why}</p>}
       <div><button type="button" className="card px-3 py-1" disabled={busy || !info} onClick={() => void download()}>{busy ? 'Making the project…' : 'Download Power BI project'}</button></div>
     </div>

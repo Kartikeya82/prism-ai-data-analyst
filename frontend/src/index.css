@@ -898,6 +898,7 @@
 }
 .studio button:disabled {
   cursor: not-allowed;
+  opacity: 0.5;
 }
 @media (prefers-reduced-motion: no-preference) {
   .studio button.card,
