@@ -528,7 +528,7 @@ def _only_or_exclude(text, spec, profile):
     if not m:
         return None
     word = re.sub(r"\s+(?:orders|rows|region|regions|sales|data|only|please)$", "", m["v"]).strip()
-    column = _m(r'^(\w+)\s+"(.+)"$', word)
+    column = _m(r'^([\w.]+)\s+"(.+)"$', word)  # a linked table's column is written table.column
     if column:  # the exact form the clarifying questions send: only region "North"
         pairs = [(column[1], column[2])] if column[2] in _values(profile).get(column[1], []) else []
     else:
@@ -591,7 +591,7 @@ def _ask_first(text: str, spec: dict, profile: dict):
         r"\b(?:excluding|exclude|without|except|not|no)\s+(?:the\s+)?(?P<w>cancel|refund|return)\w*",
         text,
     )
-    if gone and not _s(r'\b(?:exclude|excluding)\s+\w+\s+"', text):
+    if gone and not _s(r'\b(?:exclude|excluding)\s+[\w.]+\s+"', text):
         return _marked(text, gone["w"].lower(), profile)
     m = _m(
         r"^(?:only|just|keep only|show only|exclude|excluding|without|except)\s+(?:the\s+)?(?P<v>[\w' -]+?)(?:\s+(?:orders|rows|region|regions|sales|data))?\s*$",

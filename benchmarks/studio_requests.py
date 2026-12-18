@@ -632,6 +632,14 @@ LINKED = {
         add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
         state={"filters": {"customers_unique_segment": ["Consumer"]}},
     ),
+    'only customers_unique.segment "Consumer"': patch(
+        add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
+        state={"filters": {"customers_unique_segment": ["Consumer"]}},
+    ),
+    'exclude customers_unique.segment "Consumer"': patch(
+        add("filter", "customers_unique_segment", field=SEGMENT, kind="category"),
+        state={"filters": {"customers_unique_segment": ["Corporate", "Small Business", "Unknown"]}},
+    ),
     "only Books": patch(
         add("filter", "products_category", field=CATEGORY, kind="category"),
         state={"filters": {"products_category": ["Books"]}},
