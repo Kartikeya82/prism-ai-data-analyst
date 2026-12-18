@@ -72,7 +72,7 @@ def _unused(spec: dict, ops: list[dict]) -> str:
     return ""
 
 
-def respond(request: str, spec: dict, dataset_id: str) -> dict:
+def respond(request: str, spec: dict, dataset_id: str, page: str | None = None) -> dict:
     data = profile.with_tables(profile.build(dataset_id), spec)
     got = rules.handle(request, spec, data)
     if isinstance(got, rules.Ask):
@@ -86,7 +86,7 @@ def respond(request: str, spec: dict, dataset_id: str) -> dict:
     if isinstance(got, rules.Edit):
         return _proposal(spec, got.ops, got.state, got.source, data)
     try:
-        answer = studio_tools.propose(request, spec, profile.brief(data))
+        answer = studio_tools.propose(request, spec, profile.brief(data), *([page] if page else []))
     except studio_tools.ToolError as error:
         return {"kind": "none", "message": str(error)}
     except (

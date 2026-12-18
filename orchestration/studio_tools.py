@@ -110,16 +110,25 @@ _LINKED = (
 )
 
 
-def _system(spec: dict, fields: list[dict]) -> str:
+def _system(spec: dict, fields: list[dict], page: str | None = None) -> str:
     shown = {k: spec[k] for k in ("main_date", "measures", "dimensions", "filters")}
+    pages = spec.get("pages") or []
+    first = pages[0]["id"] if pages else None
     shown["tiles"] = [
         {
             k: t.get(k)
             for k in ("id", "kind", "title", "measure", "measures", "dimension")
             if t.get(k)
         }
+        | ({"page": t.get("page") or first} if len(pages) > 1 else {})
         for t in spec["tiles"]
     ]
+    where = (
+        f"The person is looking at the page '{page}'. A tile on another page is not on this page, so "
+        "if they ask for something that exists only on another page, add it as a new tile; do not say it is already there.\n"
+        if page and len(pages) > 1
+        else ""
+    )
     return (
         "You change a data dashboard by calling propose_patch once, with every change the request needs; "
         "nothing is applied until the person confirms it. Use only the fields listed below, spelled exactly. Prefer measures "
@@ -127,20 +136,22 @@ def _system(spec: dict, fields: list[dict]) -> str:
         "needs a new one, add it and also add or change a tile so that a tile uses it, in the same call. Ids are short lowercase names. Leave out any setting that does not "
         "apply (grain is only for date columns). If the request cannot be done "
         "with propose_patch, or a field it needs does not exist, call nothing and answer in one plain sentence.\n"
-        f"{_LINKED if spec.get('tables') else ''}\n"
+        f"{where}{_LINKED if spec.get('tables') else ''}\n"
         f"Fields (name, type, examples or range): {json.dumps(fields)}\n\nDashboard: {json.dumps(shown)}"
     )
 
 
-def propose(request: str, spec: dict, fields: list[dict]) -> dict:
+def propose(request: str, spec: dict, fields: list[dict], page: str | None = None) -> dict:
     """{"ops": [...]} or {"message": sentence}. Raises ToolError for a call that makes no sense."""
-    key = hashlib.sha256(json.dumps([spec, fields, request], sort_keys=True).encode()).hexdigest()
+    key = hashlib.sha256(
+        json.dumps([spec, fields, request, page], sort_keys=True).encode()
+    ).hexdigest()
     if key in _ANSWERS:
         _ANSWERS.move_to_end(key)
         return _ANSWERS[key]
     got = complete(
         [
-            {"role": "system", "content": _system(spec, fields)},
+            {"role": "system", "content": _system(spec, fields, page)},
             {"role": "user", "content": request},
         ],
         TOOLS,

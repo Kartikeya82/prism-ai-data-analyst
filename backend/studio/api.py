@@ -416,8 +416,8 @@ def ask(dashboard_id: str, body: dict):
         return _refuse(422, ["Say what to change."])
     if len(request) > 500:
         return _refuse(422, ["Keep the request under 500 characters."])
-    answer = asking.respond(request, found["spec"], found["dataset_id"])
     page = body.get("page")  # a tile asked for on a page lands on that page
+    answer = asking.respond(request, found["spec"], found["dataset_id"], page)
     if page and page != found["spec"]["pages"][0]["id"] and isinstance(answer.get("patch"), list):
         for op in answer["patch"]:
             if (

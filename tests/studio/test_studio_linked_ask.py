@@ -130,3 +130,28 @@ def test_a_rule_answers_without_a_model(linked, monkeypatch, request_text):
         f"{BASE}/dashboards/{made['id']}/ask", json={"request": request_text}
     )
     assert got.json()["kind"] == "patch" and got.json()["source"] == "rules"
+
+
+def test_the_model_is_told_which_page_is_open_and_which_page_each_tile_is_on():
+    spec = {
+        "main_date": None,
+        "measures": [],
+        "dimensions": [],
+        "filters": [],
+        "tables": [],
+        "pages": [{"id": "page1"}, {"id": "details"}],
+        "tiles": [
+            {"id": "a", "kind": "bar", "title": "A"},
+            {"id": "b", "kind": "bar", "title": "B", "page": "details"},
+        ],
+    }
+    prompt = studio_tools._system(spec, [], "details")
+    assert (
+        "looking at the page 'details'" in prompt
+        and '"page": "page1"' in prompt
+        and '"page": "details"' in prompt
+    )
+    assert "looking at the page" not in studio_tools._system(spec, [])
+    assert "looking at the page" not in studio_tools._system(
+        {**spec, "pages": [{"id": "page1"}]}, [], "page1"
+    )

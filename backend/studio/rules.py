@@ -177,7 +177,7 @@ def _remove_filter(text, spec, profile):
 def _add_page(text, spec, profile):
     """ "add a page called Details": a new, empty, ordinary page (Week 13)."""
     m = _m(
-        r"(?:add|create|make|new)\s+(?:a\s+|another\s+)?(?:new\s+)?page(?:\s+(?:called|named)\s+(?P<n>.+))?$",
+        r"(?:add|create|make|new)\s+(?:a\s+|another\s+)?(?:new\s+)?page(?:\s+(?:(?:called|named)\s+|(?!filter\b))(?P<n>.+))?$",
         text,
     )
     if not m:

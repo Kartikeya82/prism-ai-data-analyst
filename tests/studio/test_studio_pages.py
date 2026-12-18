@@ -586,3 +586,19 @@ def test_add_a_page_called_is_understood_by_rule_and_one_step_of_history(dashboa
     assert client.post(f"{base}/undo").json()["spec"]["pages"][0]["id"] == "page1"
     again = client.post(f"{base}/ask", json={"request": "add a page"}).json()
     assert again["kind"] == "none" and "call the page" in again["message"]
+
+
+def test_a_page_can_be_added_without_the_word_called(dashboard):
+    client, base = dashboard["client"], f"{BASE}/dashboards/{dashboard['id']}"
+    for request, title in (
+        ("add page sale details", "sale details"),
+        ("new page Overview", "Overview"),
+    ):
+        answer = client.post(f"{base}/ask", json={"request": request}).json()
+        assert answer["kind"] == "patch" and answer["patch"][0]["value"] == {
+            "title": title
+        }, request
+    other = client.post(f"{base}/ask", json={"request": "add page filter on region"}).json()
+    assert not any(
+        op.get("kind") == "page" for op in other.get("patch") or []
+    )  # not a page called "filter on region"
