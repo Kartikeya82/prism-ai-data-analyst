@@ -9,7 +9,7 @@ import FilterBar from './FilterBar'
 import StudioIntro from './StudioIntro'
 import GrainSwitch from './GrainSwitch'
 import HierarchyPanel from './HierarchyPanel'
-import { type Action, apply, prune } from './interactions'
+import { type Action, apply, needsRun, prune } from './interactions'
 import { EngineNotice, LockNotice, NewerNotice, RemapPanel } from './Notices'
 import PageTabs from './PageTabs'
 import LinkedFields from './LinkedFields'
@@ -142,6 +142,7 @@ export default function StudioPage() {
       const got: Dashboard = await request(`${BASE}/dashboards/${id}${path}`, { method, headers: { 'Content-Type': 'application/json', ...asWindow }, body: body === undefined ? undefined : JSON.stringify(body) })
       setDashboard(got)
       setState((now) => prune(now, got.spec))
+      if (!dashboard || needsRun(dashboard.spec, got.spec)) setAgain((n) => n + 1) // a new or changed tile has no result yet
       setError('')
       return got
     } catch (e) {

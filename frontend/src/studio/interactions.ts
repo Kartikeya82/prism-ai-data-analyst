@@ -84,6 +84,12 @@ export function compact(state: StudioState): Record<string, unknown> {
 // After the dashboard changes (an edit, an undo), the view may name a filter or a tile that is no longer there,
 // or a selection on a tile that is no longer a bar or a line. The backend refuses such a state, so it is dropped.
 // Pages: the page on show, and a detail page's value, go with the page or the tile they belong to.
+// An edit has to be run again when it changed what the tiles compute. Moving or resizing a tile
+// changes only `layout`, so it does not.
+export function needsRun(before: Spec, after: Spec): boolean {
+  return JSON.stringify({ ...before, layout: null }) !== JSON.stringify({ ...after, layout: null })
+}
+
 export function prune(state: StudioState, spec: Spec): StudioState {
   const known = new Set(allFilters(spec).map((f) => f.id))
   const filters = Object.fromEntries(Object.entries(state.filters).filter(([id]) => known.has(id)))

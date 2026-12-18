@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import contract from '../../../tests/studio/interaction_contract.json'
 import { chips } from './ChipRow'
-import { type Action, apply, compact, prune } from './interactions'
+import { type Action, apply, compact, needsRun, prune } from './interactions'
 import { COLUMNS, moved, overlaps, relocate, resized, snap } from './layout'
 import { decodeState, encodeState } from './statelink'
 import type { Place, Spec, StudioState } from './types'
@@ -77,5 +77,16 @@ describe('prune', () => {
   it('returns the same state when nothing is stale', () => {
     const state: StudioState = { filters: { when: {} }, selections: { bars: ['North'] } }
     expect(prune(state, spec)).toBe(state)
+  })
+})
+
+describe('needsRun', () => {
+  const spec = { tiles: [{ id: 'a' }], measures: [{ id: 'total' }], layout: [{ tile: 'a', x: 0, y: 0, w: 4, h: 3 }] } as unknown as Spec
+  it('is false when only the layout changed', () => {
+    expect(needsRun(spec, { ...spec, layout: [{ tile: 'a', x: 2, y: 1, w: 6, h: 4 }] } as unknown as Spec)).toBe(false)
+  })
+  it('is true when a tile is added or a measure changes', () => {
+    expect(needsRun(spec, { ...spec, tiles: [...spec.tiles, { id: 'b' }] } as unknown as Spec)).toBe(true)
+    expect(needsRun(spec, { ...spec, measures: [{ id: 'total', op: 'average' }] } as unknown as Spec)).toBe(true)
   })
 })
