@@ -8,6 +8,7 @@ import pytest
 
 from backend.data import registry
 from backend.data.duckdb_runner import run_frame
+from backend.data.schema import detect_schema
 from backend.engines import sql_subset
 from backend.studio import links, semantics
 from backend.studio.spec import SpecError, parse
@@ -228,6 +229,38 @@ def test_a_main_text_column_with_spaces_at_the_end_blocks_the_export_too(tmp_pat
     )
     found = package.case_collisions(spec, frame)
     assert len(found) == 1 and "'North' / 'North '" in found[0]
+
+
+def test_a_column_dropped_from_the_data_refuses_the_power_bi_export_with_a_reason(linked):
+    """A column the dashboard does not use was dropped from a lookup (or the main file): the dashboard is
+    Changed, not Broken, so the export went ahead and failed with a server error (KeyError) writing the rows.
+    """
+    accept_both(linked)
+    board = save(
+        linked,
+        [{"id": "by", "kind": "bar", "measure": "revenue", "dimension": "d_segment"}],
+        DIMENSIONS[:1],
+        [],
+        MEASURES,
+    )
+    url = f"{BASE}/dashboards/{board['id']}/export/powerbi"
+    path = Path(registry.get(linked["ids"]["customers_unique"])["path"])
+    pd.read_parquet(path).drop(columns=["country"]).to_parquet(path)
+    got = linked["client"].post(url, json={})
+    assert got.status_code == 409 and "'country'" in got.text and "customers_unique" in got.text
+    main = Path(registry.get(linked["dataset_id"])["path"])
+    pd.read_parquet(main).drop(columns=["quantity"]).to_parquet(main)
+    got = linked["client"].post(url, json={})
+    assert got.status_code == 409 and "'quantity'" in got.text
+    for dataset_id, path in (
+        (linked["ids"]["customers_unique"], path),
+        (linked["dataset_id"], main),
+    ):
+        registry.update_schema(dataset_id, detect_schema(path))  # as a new version is registered
+    renewed = linked["client"].post(f"{BASE}/dashboards/{board['id']}/remap", json={"mapping": {}})
+    assert renewed.status_code == 200, renewed.text
+    again = linked["client"].post(url, json={})  # after accepting the data as it is
+    assert again.status_code == 200, again.text
 
 
 # --- C: a main column named like a linked field ---------------------------------------------------------

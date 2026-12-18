@@ -217,6 +217,17 @@ def preflight(spec: Spec, record: dict, lookups: dict[str, dict] | None = None) 
                 "Power BI export (PRISM_STUDIO_POWERBI_MB)."
             ]
         )
+    # The model lists every column the dashboard was saved with; one the file has lost since cannot be written.
+    for label, columns, frame in [
+        ("the dataset", spec.dataset.columns, main),
+        *((f"the linked table '{t.alias}'", t.columns, frames[t.alias]) for t in used_tables(spec) if t.alias in frames),
+    ]:  # fmt: skip
+        gone = [c.name for c in columns if c.name not in frame]
+        if gone:
+            clashes.append(
+                f"Columns of {label} are gone from its data ({', '.join(repr(n) for n in gone[:5])}). Accept the "
+                "data as it is now (the dashboard is marked Changed) before exporting."
+            )
     if not clashes:
         clashes = link_reasons(spec, main, frames)
     if clashes:
