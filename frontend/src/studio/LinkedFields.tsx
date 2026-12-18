@@ -1,3 +1,4 @@
+import Panel from './Panel'
 import { barOps, fieldParts, filterOps, firstMeasure, lookupFields } from './fieldNames'
 import type { Spec } from './types'
 
@@ -14,13 +15,7 @@ export default function LinkedFields({ spec, disabled, onApply }: { spec: Spec; 
   const canChart = firstMeasure(spec) !== undefined
   const tables = [...new Set(fields.map((f) => f.table))]
   return (
-    <details open className="card p-4 text-sm">
-      <summary className="cursor-pointer">
-        <span className="font-semibold">Linked fields</span>
-        <span className="ml-2 text-[var(--muted)]">
-          {fields.length} from {tables.length} linked {tables.length === 1 ? 'table' : 'tables'}: chart by one, or filter by it
-        </span>
-      </summary>
+    <Panel open title="Linked fields" note={`${fields.length} from ${tables.length} linked ${tables.length === 1 ? 'table' : 'tables'}: chart by one, or filter by it`}>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {tables.map((table) => (
           <section key={table} aria-label={`Fields from ${table}`} className="rounded-lg border border-[var(--line)] px-3 py-2">
@@ -49,6 +44,6 @@ export default function LinkedFields({ spec, disabled, onApply }: { spec: Spec; 
         ))}
       </div>
       <p className="mt-3 text-xs text-[var(--muted)]">Rows with no match in a linked table show as Unknown, so totals still add up.</p>
-    </details>
+    </Panel>
   )
 }

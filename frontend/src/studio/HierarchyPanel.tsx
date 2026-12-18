@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { postJson } from '../api'
+import Panel from './Panel'
 import type { HierarchyCheck, Spec } from './types'
 
 // Declaring a hierarchy, kept minimal: pick the broader and the finer column, ask the backend to check that every
@@ -21,8 +22,7 @@ export default function HierarchyPanel({ datasetId, spec, disabled, onAdd }: { d
     }
   }
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer">Hierarchies{spec.hierarchies?.length ? ` (${spec.hierarchies.map((h) => h.levels.join(' → ')).join('; ')})` : ''}</summary>
+    <Panel title="Hierarchies" note={spec.hierarchies?.length ? spec.hierarchies.map((h) => h.levels.join(' → ')).join('; ') : undefined}>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select aria-label="Broader column" value={parent} onChange={(e) => { setParent(e.target.value); setGot(null) }}>
           <option value="">Broader column…</option>
@@ -46,6 +46,6 @@ export default function HierarchyPanel({ datasetId, spec, disabled, onAdd }: { d
           </ul>
         </div>
       )}
-    </details>
+    </Panel>
   )
 }
