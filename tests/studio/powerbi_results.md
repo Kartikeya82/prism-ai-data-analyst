@@ -1,4 +1,4 @@
-# Power BI results (Weeks 9-13)
+# Power BI results (Weeks 9-15)
 
 Power BI Desktop 2.161.851.0; checked 18 Dec 2026 by `python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, run in Power BI Desktop under the same filters and selections as Studio (see the script for how a state becomes a query), compared with Studio's tile: values to 1e-9, group by group, the ranking of groups, and each total's display text against DAX `FORMAT` with the exported format string.
 
@@ -82,6 +82,48 @@ Added by the review of Week 13 (`docs/studio-review-week13.md`). A state on a de
 |---|---|---|---|
 | details of two statuses, a window and a currency | d_waterfall | known difference | ('step', 'EUR'): not in Studio, 0 in Power BI |
 
+# Weeks 14-15: linked tables
+
+Added by the review of Weeks 14-15 (`docs/studio-review-week14-15.md`). The linked benchmark (`benchmarks/studio_linked`): sales with customers_unique and products, accepted through `POST /relationships`, exported with both lookup files. A lookup field in Power BI is the calculated column on 'data' (`COALESCE(RELATED(...), "Unknown")`) that the visuals and slicers bind to, so a filter on it is the slicer's filter. Dashboard 14 adds keys Power BI could read differently. The relationships are read from the loaded model (`$SYSTEM.TMSCHEMA_RELATIONSHIPS`).
+
+## 12. Linked tables (Weeks 14-15)
+
+61 match, 2 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard12.png`.
+
+Relationships in the loaded model:
+
+- sale_date (day) (many) to Date (one), single direction, active
+- customer_id (many) to customer_id (one), single direction, active
+- product_id (many) to product_id (one), single direction, active
+
+| State | Tile | Result | Detail |
+|---|---|---|---|
+| base | stack | known difference | ('Unknown', 'Unknown'): 0 in Studio, no row in Power BI |
+| category Books and Unknown | stack | known difference | ('Unknown', 'Unknown'): 0 in Studio, no row in Power BI |
+
+## 13. Linked tables on pages, with calculations (Weeks 14-15)
+
+15 match, 0 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard13.png`.
+
+Relationships in the loaded model:
+
+- sale_date (day) (many) to Date (one), single direction, active
+- customer_id (many) to customer_id (one), single direction, active
+- product_id (many) to product_id (one), single direction, active
+
+## 14. Linked tables with odd keys (review)
+
+15 match, 1 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard14.png`.
+
+Relationships in the loaded model:
+
+- customer_id (many) to customer_id (one), single direction, active
+- product_id (many) to product_id (one), single direction, active
+
+| State | Tile | Result | Detail |
+|---|---|---|---|
+| segment of the key-less lookup row | k_revenue | known difference | no rows: Studio shows 0, Power BI shows blank |
+
 ## Checklist (what was checked, and how)
 
 | Item | How | Result |
@@ -98,13 +140,17 @@ Added by the review of Week 13 (`docs/studio-review-week13.md`). A state on a de
 | Week 11 charts as drawn | Screenshots 7 and 9: stacked and 100% stacked bars, area, stacked area, combo, pie, donut, matrix, scatter | Pass (the stacked bar is `columnChart`) |
 | Conditional formatting as drawn | Screenshot 7: a colour scale, an amber between-threshold and data bars on a table, two thresholds on a matrix | Pass once each colour's selector names every cell (`dataViewWildcard`) |
 | Week 12 charts and their roles | Screenshots 8 and 9: waterfall, funnel, treemap, two gauges, two small multiples; roles read from Desktop's own visual capabilities | Pass: every role name Studio writes is Desktop's; the small-multiples well is `Rows` |
+| Linked tables (Weeks 14-15): the relationships | `$SYSTEM.TMSCHEMA_RELATIONSHIPS` read from the loaded model of dashboards 12-14 | Pass: each link is many (data) to one (lookup), single direction, active, beside the Date relationship |
+| Linked tables: Unknown and lookup filters | Dashboards 12-14: lookup dimensions, filters on lookup fields with and without Unknown, a click on Unknown, a page filter, a detail and a tooltip page on a lookup field, a table named `order` | Pass: Unknown is a group in Power BI as in Studio (screenshot 12); a filter on the calculated column (what the slicer binds to) gives Studio's totals |
+| Linked tables: keys Power BI reads differently | Dashboard 14 and the review's own runs | A lookup row with no key stopped the model loading (now left out of the export); a key or value with a space at the end is one value with the same text without it (now blocked); an empty-text key matches as in Studio |
 
 ## Known limits
 
 - The numbers were compared through DAX that mirrors each state of the dashboard. Nobody clicked the slicers and
   bars in Desktop; the drawn report was checked from screenshots only.
-- Power BI compares text without regard to capitals, Studio does not. An export is **blocked** when a text field in
-  use has values that differ only by capitals (the reason names the field and the values).
+- Power BI compares text without regard to capitals or to spaces at the end, Studio does not. An export is
+  **blocked** when a text field in use has values that differ only by capitals or trailing spaces (the reason names
+  the field and the values); for a linked table also its keys, and main keys that would match only so.
 - A total over no rows is blank in Power BI and 0 in Studio. A missing category is blank in Power BI and "Unknown"
   in Studio. Both are listed as known differences above, not hidden.
 - Cards abbreviate large numbers (1.31M); the exact value is in the measure.
