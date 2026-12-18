@@ -57,7 +57,10 @@ def no_column(phrase: str, columns: list[dict], types: tuple[str, ...] | None) -
         words = {"categorical": "category", "boolean": "yes or no", "datetime": "date", "numeric": "number"}  # fmt: skip
         wanted = " or ".join(dict.fromkeys(words[t] for t in types))
         return f"'{other[0]}' cannot be used here: it is not a {wanted} column."
-    return f"The data has no column that matches '{phrase}'."
+    usable = [c["name"] for c in columns if types is None or c["type"] in types]
+    shown = ", ".join(usable[:12]) + (", ..." if len(usable) > 12 else "")
+    hint = f" Columns that fit here: {shown}." if usable else ""
+    return f"The data has no column that matches '{phrase}'.{hint}"
 
 
 def named_in(text: str, names: list[str]) -> list[str]:

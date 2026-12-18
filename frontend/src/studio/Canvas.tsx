@@ -66,6 +66,7 @@ export default function Canvas({ spec, grain, results, updating, onPick, onLayou
   }
 
   const at = (p: Place) => ({ gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` })
+  if (spec.tiles.length === 0) return <p className="text-sm text-[var(--muted)]">This page has no tiles yet. Ask for one above, for example: show total by month.</p>
   return (
     <div ref={box} className="relative grid" style={{ gap: GAP, gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))`, gridAutoRows: ROW }}>
       {spec.tiles.map((tile) => {

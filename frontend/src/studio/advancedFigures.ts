@@ -197,7 +197,7 @@ export function gaugeFigure(t: TileResult): Chart {
       layout: {
         showlegend: false,
         annotations: [
-          { x: 0.5, y: 0.5, xref: 'paper', yref: 'paper', xanchor: 'center', yanchor: 'bottom', text: t.display as string, showarrow: false, font: { size: 22 } },
+          { x: 0.5, y: 0.5, xref: 'paper', yref: 'paper', xanchor: 'center', yanchor: 'bottom', text: t.display as string, showarrow: false, font: { size: Math.min(22, Math.max(12, Math.floor(180 / String(t.display ?? '').length))) } }, // a long number must fit inside the ring
           { x: 0.5, y: 0.5, xref: 'paper', yref: 'paper', xanchor: 'center', yanchor: 'top', text: `Target ${target} (${t.target_name ?? ''}), ${reach} reached`, showarrow: false, font: { size: 11 } },
         ],
       },
