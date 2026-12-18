@@ -109,33 +109,29 @@ def case_collisions(spec: Spec, frame: pd.DataFrame) -> list[str]:
     for field in sorted(used):
         if kinds.get(field) != "categorical" or field not in frame:
             continue
-        seen: dict[str, set] = {}
-        for value in frame[field].dropna().unique():
-            seen.setdefault(str(value).casefold(), set()).add(str(value))
-        clashes = sorted(sorted(v) for v in seen.values() if len(v) > 1)
-        if clashes:
-            shown = "; ".join(" / ".join(f"'{x}'" for x in c) for c in clashes[:3])
-            reasons.append(
-                f"'{field}' has values that differ only by capital letters ({shown}). Power BI treats "
-                "them as one value, so its groups, filters and distinct counts would not match Studio's. "
-                "Make the capitals consistent in the data first."
-            )
-    return reasons
+        reasons.append(_clash(field, frame[field]))
+    return [r for r in reasons if r]
+
+
+def _fold(value) -> str:
+    """Text as Power BI compares it: without regard to capitals or to spaces at the end (seen in Desktop
+    2.161.851.0: 'Consumer ' and 'Consumer' are one group, and two such keys are one key)."""
+    return str(value).casefold().rstrip(" ")
 
 
 def _clash(label: str, values: pd.Series) -> str | None:
-    """A sentence when `values` holds text that differs only by capitals, else None."""
+    """A sentence when `values` holds text that differs only by capitals or spaces at the end, else None."""
     seen: dict[str, set] = {}
     for value in values.dropna().unique():
-        seen.setdefault(str(value).casefold(), set()).add(str(value))
+        seen.setdefault(_fold(value), set()).add(str(value))
     clashes = sorted(sorted(v) for v in seen.values() if len(v) > 1)
     if not clashes:
         return None
     shown = "; ".join(" / ".join(f"'{x}'" for x in c) for c in clashes[:3])
     return (
-        f"'{label}' has values that differ only by capital letters ({shown}). Power BI treats "
-        "them as one value, so its groups, filters and distinct counts would not match Studio's. "
-        "Make the capitals consistent in the data first."
+        f"'{label}' has values that differ only by capital letters or spaces at the end ({shown}). Power BI "
+        "treats them as one value, so its groups, filters and distinct counts would not match Studio's. "
+        "Make the capitals and spacing consistent in the data first."
     )
 
 
@@ -152,18 +148,26 @@ def link_reasons(spec: Spec, main: pd.DataFrame, frames: dict[str, pd.DataFrame]
         for field in sorted(f for f in used if lookup_field(spec, f)[0] is table):
             column = lookup_field(spec, field)[1]
             reasons.append(_clash(field, rows[column]))
+        held = rows[link.column].dropna()
+        twice = sorted({str(k) for k in held[held.duplicated()]})
+        if twice:  # the data changed after the link was accepted; Power BI refuses such a model
+            reasons.append(
+                f"'{table.alias}' holds the key '{link.column}' more than once ({', '.join(repr(k) for k in twice[:3])}); "
+                "a many-to-one link needs each key once. Check the link again on the data as it is now."
+            )
         if next(c.type for c in table.columns if c.name == link.column) != "categorical":
             continue
         keys = rows[link.column].dropna().astype(str)
         reasons.append(_clash(f"{table.alias}.{link.column}", keys))
-        exact, folded = set(keys), {k.casefold() for k in keys}
+        exact, folded = set(keys), {_fold(k) for k in keys}
         asked = {str(k) for k in main[link.main_column].dropna().unique()}
-        loose = sorted(k for k in asked - exact if k.casefold() in folded)
+        loose = sorted(k for k in asked - exact if _fold(k) in folded)
         if loose:
             reasons.append(
                 f"'{link.main_column}' holds keys ({', '.join(repr(k) for k in loose[:3])}) that match a key of "
-                f"'{table.alias}' only when capital letters are ignored. Studio leaves those rows Unknown; "
-                "Power BI would link them. Make the capitals consistent in the data first."
+                f"'{table.alias}' only when capital letters are ignored (or spaces at the end). Studio leaves "
+                "those rows Unknown; Power BI would link them. Make the capitals and spacing consistent in the "
+                "data first."
             )
     return [r for r in reasons if r]
 
@@ -213,6 +217,17 @@ def preflight(spec: Spec, record: dict, lookups: dict[str, dict] | None = None) 
                 "Power BI export (PRISM_STUDIO_POWERBI_MB)."
             ]
         )
+    # The model lists every column the dashboard was saved with; one the file has lost since cannot be written.
+    for label, columns, frame in [
+        ("the dataset", spec.dataset.columns, main),
+        *((f"the linked table '{t.alias}'", t.columns, frames[t.alias]) for t in used_tables(spec) if t.alias in frames),
+    ]:  # fmt: skip
+        gone = [c.name for c in columns if c.name not in frame]
+        if gone:
+            clashes.append(
+                f"Columns of {label} are gone from its data ({', '.join(repr(n) for n in gone[:5])}). Accept the "
+                "data as it is now (the dashboard is marked Changed) before exporting."
+            )
     if not clashes:
         clashes = link_reasons(spec, main, frames)
     if clashes:
@@ -261,9 +276,11 @@ def lookup_rows(spec: Spec, lookups: dict[str, dict]) -> dict[str, bytes]:
     found = {}
     for table in used_tables(spec):
         path = Path(lookups[table.alias]["path"])
-        found[table.alias] = typed_parquet(
-            _frame(str(path), path.stat().st_mtime_ns), table.columns
-        )[0]
+        rows = _frame(str(path), path.stat().st_mtime_ns)
+        key = relationship_of(spec, table).column
+        # A row with no key is never matched (in Studio no key equals a missing one), and Power BI does not
+        # load a model whose one side holds a blank key: it is left out.
+        found[table.alias] = typed_parquet(rows[rows[key].notna()], table.columns)[0]
     return found
 
 

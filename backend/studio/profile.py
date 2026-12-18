@@ -97,8 +97,9 @@ def with_tables(profile: dict, spec: dict) -> dict:
     for table in spec.get("tables", []):
         if registry.get(table["dataset_id"]) is None:
             continue
+        keys = {r["column"] for r in spec.get("relationships", []) if r["table"] == table["alias"]}
         for c in build(table["dataset_id"])["columns"]:
-            if c["type"] == "categorical":
+            if c["type"] == "categorical" and c["name"] not in keys:  # a key repeats the main one
                 columns.append(
                     {
                         **c,

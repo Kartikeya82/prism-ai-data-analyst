@@ -44,6 +44,9 @@ def sync(spec: dict, dataset_id: str) -> tuple[dict, list[str]]:
         if r["table"] == t["alias"]
     }
     taken = {t["alias"] for t in out["tables"]}
+    taken |= {  # a main column `x.y` would clash with the field `y` of a table called x
+        c["name"].partition(".")[0] for c in spec["dataset"]["columns"] if "." in c["name"]
+    }
     skipped = []
     for link in store.links(dataset_id):
         if link["status"] != "accepted" or link["main"]["dataset_id"] != dataset_id:

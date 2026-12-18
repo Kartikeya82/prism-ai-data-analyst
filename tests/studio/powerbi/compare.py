@@ -32,12 +32,12 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.data import registry  # noqa: E402
 from backend.db import sqlite  # noqa: E402
-from backend.studio import pages, runner, semantics  # noqa: E402
+from backend.studio import links, pages, runner, semantics  # noqa: E402
 from backend.studio import state as states  # noqa: E402
 from backend.studio.powerbi import dax_map, package, pbir, pbir_charts  # noqa: E402
-from backend.studio.spec import parse  # noqa: E402
+from backend.studio.spec import lookup_field, parse  # noqa: E402
 from backend.studio.state import UNKNOWN  # noqa: E402
-from benchmarks import studio_data  # noqa: E402
+from benchmarks import studio_data, studio_linked  # noqa: E402
 from tests.studio.helpers import BASE  # noqa: E402
 from tests.studio.powerbi import dashboards  # noqa: E402
 
@@ -54,7 +54,12 @@ def _q(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
 
-def _filter(c) -> str:
+def _filter(c, spec=None) -> str:
+    if spec is not None and lookup_field(
+        spec, c.field
+    ):  # Weeks 14-15: the calculated column says Unknown
+        column = dax_map.column("data", c.field)
+        return f"FILTER(ALL({column}), {column} IN {{{', '.join(_q(v) for v in c.values)}}})"
     if c.start or c.end:
         date = "'Date'[Date]"
         parts = []
@@ -90,7 +95,7 @@ def dax_extra(spec, tile, conditions) -> dict[str, str]:
     if tile.kind != "waterfall":
         return {}
     names = dax_map.measure_names(spec)
-    filters = [_filter(c) for c in conditions]
+    filters = [_filter(c, spec) for c in conditions]
     out = {}
     for key, period in zip(("start", "end"), tile.periods):
         day = dax_map.column("data", dax_map.day_column(spec))
@@ -104,7 +109,7 @@ def dax_extra(spec, tile, conditions) -> dict[str, str]:
 
 def dax_for(spec, tile, conditions) -> str:
     names = dax_map.measure_names(spec)
-    filters = [_filter(c) for c in conditions]
+    filters = [_filter(c, spec) for c in conditions]
     measures = [names[i] for i in tile.measure_ids]
     if tile.kind == "kpi":
         inner = ", ".join([f"[{measures[0]}]", *filters])
@@ -407,23 +412,54 @@ def close_desktop(desktop: psutil.Process) -> None:
     time.sleep(3)
 
 
+def _relationships(found: dict, columns: dict) -> list[str]:
+    """The model's relationships as Desktop holds them, one line each: from and to column, the cardinality of
+    each end (1 one, 2 many) and the cross-filter direction (1 one way, 2 both ways)."""
+    if "error" in found or "error" in columns:
+        return [f"could not be read: {found.get('error') or columns.get('error')}"]
+    names = {r[0]: r[1] for r in columns["rows"]}
+    ends = {1: "one", 2: "many"}
+    ways = {1: "single direction", 2: "both directions"}
+    return [
+        f"{names.get(a, a)} ({ends.get(fc, fc)}) to {names.get(b, b)} ({ends.get(tc, tc)}), "
+        f"{ways.get(way, way)}, {'active' if active else 'inactive'}"
+        for a, b, fc, tc, way, active in found["rows"]
+    ]
+
+
 # --- one dashboard --------------------------------------------------------------------------
 
 
 def check(number: int, build, client, files: dict, work: Path) -> dict:
     kind = build.__name__
     upload = files[dashboards.KINDS[number - 1]]
+    lookups = {}  # Weeks 14-15: the linked tables, uploaded and their links accepted
+    if isinstance(upload, dict):
+        upload, others = upload["sales"], {k: v for k, v in upload.items() if k != "sales"}
+    else:
+        others = {}
     uploaded = client.post(
         "/datasets/upload", files={"file": (upload.name, upload.read_bytes())}
     ).json()
+    for key, path in others.items():
+        there = client.post("/datasets/upload", files={"file": (path.name, path.read_bytes())})
+        accepted = client.post(
+            f"{BASE}/relationships",
+            json={
+                "main": {"dataset_id": uploaded["dataset_id"], "column": key},
+                "lookup": {"dataset_id": there.json()["dataset_id"], "column": key},
+            },
+        )
+        assert accepted.status_code == 201, accepted.text
     record = registry.get(uploaded["dataset_id"])
     frame = pd.read_parquet(upload)
     made = client.post(f"{BASE}/dashboards", json={"dataset_id": uploaded["dataset_id"]}).json()
-    title, _, body, plan = dashboards.spec_for(build, made["spec"]["dataset"], frame)
+    title, _, body, plan = dashboards.spec_for(build, made["spec"]["dataset"], frame, made["spec"])
     saved = client.put(f"{BASE}/dashboards/{made['id']}", json=body)
     assert saved.status_code == 200, saved.text
     spec = parse(body)
-    integral = package.rows(spec, record)[1]
+    lookups = {t.alias: registry.get(t.dataset_id) for t in semantics.used_tables(spec)}
+    integral = package.rows(spec, record, lookups)[1]
     exported = client.post(f"{BASE}/dashboards/{made['id']}/export/powerbi", json={})
     assert exported.status_code == 200, exported.text
     folder = work / f"d{number}"
@@ -439,7 +475,16 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
     out = {"title": title, "kind": kind, "rows": []}
     try:
         queries, wanted = {}, []
-        source, version = {"dataset_id": uploaded["dataset_id"]}, registry.version_id(record)
+        source = links.source(spec, uploaded["dataset_id"])  # with the linked tables it uses
+        version = registry.version_id(record)
+        if lookups:  # the relationships as the model holds them, for the results file
+            queries["model|relationships"] = (
+                "SELECT [FromColumnID], [ToColumnID], [FromCardinality], [ToCardinality], "
+                "[CrossFilteringBehavior], [IsActive] FROM $SYSTEM.TMSCHEMA_RELATIONSHIPS"
+            )
+            queries["model|columns"] = (
+                "SELECT [ID], [ExplicitName], [TableID] FROM $SYSTEM.TMSCHEMA_COLUMNS"
+            )
         for name, raw in plan.items():
             state = states.parse(spec, raw)
             run = runner.execute(spec, state, source, version, "duckdb")
@@ -455,7 +500,7 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
                     measure = parts[tile.measure_ids[0]]
                     queries[key + "|fmt"] = (
                         f'EVALUATE ROW("v", FORMAT(CALCULATE([{dax_map.measure_names(spec)[measure.id]}], '
-                        f'{", ".join(_filter(c) for c in states.conditions(spec, state, tile.id)) or "TRUE()"}), '
+                        f'{", ".join(_filter(c, spec) for c in states.conditions(spec, state, tile.id)) or "TRUE()"}), '
                         f"{_q(dax_map.format_string(measure, integral, parts.get(measure.of)))}))"
                     ).replace(", TRUE())", ")")
                 wanted.append((name, tile, run["tiles"][tile.id]))
@@ -467,6 +512,8 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
                 f"the engine query failed: {done.stdout[-300:]} {done.stderr[-300:]}"
             )
         got = json.loads(rfile.read_text(encoding="utf-8"))
+        if lookups:
+            out["model"] = _relationships(got["model|relationships"], got["model|columns"])
         for name, tile, shown in wanted:
             extra = {
                 k.rsplit("|", 1)[1]: v
@@ -521,7 +568,7 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
 
 def write(results: list[dict]) -> None:
     lines = [
-        "# Power BI results (Weeks 9-13)",
+        "# Power BI results (Weeks 9-15)",
         "",
         f"Power BI Desktop {BIN.parent.name.split('_')[1] if BIN else '?'}; checked {time.strftime('%d %b %Y')} by "
         "`python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, "
@@ -562,6 +609,18 @@ def write(results: list[dict]) -> None:
                 "(`powerbi/shots/dashboard{n}_{page}.png`).",
                 "",
             ]
+        if n == 12:
+            lines += [
+                "# Weeks 14-15: linked tables",
+                "",
+                "Added by the review of Weeks 14-15 (`docs/studio-review-week14-15.md`). The linked benchmark "
+                "(`benchmarks/studio_linked`): sales with customers_unique and products, accepted through "
+                "`POST /relationships`, exported with both lookup files. A lookup field in Power BI is the calculated "
+                "column on 'data' (`COALESCE(RELATED(...), \"Unknown\")`) that the visuals and slicers bind to, so a "
+                "filter on it is the slicer's filter. Dashboard 14 adds keys Power BI could read differently. The "
+                "relationships are read from the loaded model (`$SYSTEM.TMSCHEMA_RELATIONSHIPS`).",
+                "",
+            ]
         counts = {
             s: sum(1 for x in r["rows"] if x["status"] == s)
             for s in ("match", "known difference", "MISMATCH")
@@ -572,6 +631,9 @@ def write(results: list[dict]) -> None:
             f"{counts['match']} match, {counts['known difference']} known differences, {counts['MISMATCH']} mismatches. Screenshot: `powerbi/shots/dashboard{n}.png`.",
             "",
         ]
+        if r.get("model"):
+            lines += ["Relationships in the loaded model:", ""]
+            lines += [f"- {line}" for line in r["model"]] + [""]
         odd = [x for x in r["rows"] if x["status"] != "match"]
         if odd:
             lines += ["| State | Tile | Result | Detail |", "|---|---|---|---|"]
@@ -581,6 +643,46 @@ def write(results: list[dict]) -> None:
             lines.append("")
     lines.append((Path(__file__).parent / "checklist.md").read_text(encoding="utf-8"))
     RESULTS.write_text("\n".join(lines), encoding="utf-8")
+
+
+def linked_files(folder: Path) -> dict:
+    """The linked benchmark (sales, customers_unique, products), and the same with odd keys: a lookup row with no
+    key (left out of the export: Power BI loads no blank key on the one side) and an empty-text key named by
+    some sales rows; the products file is called order.parquet (its table is `order`, an SQL keyword). A key
+    with a space at the end blocks the export (tests/studio/test_studio_week14_15_review.py). Each:
+    {"sales": path, key column: lookup path}."""
+    made = studio_linked.make(folder / "plain")
+    odd = folder / "odd"
+    odd.mkdir(parents=True)
+    sales = pd.read_parquet(made["sales"])
+    named = sales.index[sales["customer_id"].notna()]
+    sales.loc[named[:30], "customer_id"] = ""
+    customers = pd.read_parquet(made["customers_unique"])
+    extra = pd.DataFrame(
+        {
+            "customer_id": [None, ""],
+            "customer_name": ["No key", "Empty key"],
+            "segment": ["NoKey", "EmptyKey"],
+            "country": ["Nowhere", "Nowhere"],
+        }
+    )
+    sales.to_parquet(odd / "sales.parquet", index=False)
+    pd.concat([customers, extra], ignore_index=True).to_parquet(
+        odd / "customers_unique.parquet", index=False
+    )
+    pd.read_parquet(made["products"]).to_parquet(odd / "order.parquet", index=False)
+    return {
+        dashboards.LINKED: {
+            "sales": made["sales"],
+            "customer_id": made["customers_unique"],
+            "product_id": made["products"],
+        },
+        dashboards.LINKED_ODD: {
+            "sales": odd / "sales.parquet",
+            "customer_id": odd / "customers_unique.parquet",
+            "product_id": odd / "order.parquet",
+        },
+    }
 
 
 def main() -> None:
@@ -593,12 +695,13 @@ def main() -> None:
 
     clean, hard = studio_data.make(work / "data")
     client = TestClient(app, base_url="http://localhost")
+    files = {"clean": clean, "hard": hard, **linked_files(work / "linked")}
     results = []
     for number, build in enumerate(dashboards.BUILDERS, 1):
         if only and number != only:
             continue
         print(f"dashboard {number}: {build.__name__}", flush=True)
-        results.append(check(number, build, client, {"clean": clean, "hard": hard}, work))
+        results.append(check(number, build, client, files, work))
         print(
             {
                 s: sum(1 for x in results[-1]["rows"] if x["status"] == s)
@@ -609,6 +712,8 @@ def main() -> None:
     if not only:
         write(results)
     else:
+        for line in results[0].get("model", []):
+            print("model:", line)
         for x in results[0]["rows"]:
             if x["status"] != "match":
                 print(x["state"], "|", x["tile"], "|", x["status"], "|", x["detail"])

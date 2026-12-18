@@ -40,8 +40,12 @@ def candidates(phrase: str, columns: list[dict], types: tuple[str, ...] | None =
     """The columns a phrase could mean: the one it names exactly, else every one that has all its words."""
     pool = [c["name"] for c in columns if types is None or c["type"] in types]
     for name in pool:
-        if norm(name) == norm(phrase):
-            return [name]
+        if norm(name) == norm(phrase):  # a linked table's column of the same name is as exact: ask
+            return [name] + [
+                n
+                for n in pool
+                if "." in n and n != name and norm(n.split(".", 1)[1]) == norm(phrase)
+            ]
     want = _tokens(phrase)
     return [n for n in pool if want and all(w in _tokens(n) for w in want)]
 

@@ -674,6 +674,160 @@ def pages_on_hard_data(frame: pd.DataFrame):
     )
 
 
+# --- Weeks 14-15 (added by their review): linked tables ----------------------------------------------------
+# The linked benchmark (benchmarks/studio_linked): sales with customers_unique and products linked many-to-one.
+# Orphan keys and sales with no customer show as Unknown. LINKED_ODD adds keys Power BI may read differently
+# (a lookup row with no key, an empty-text key, a key with a trailing space); the main date is sale_date.
+LINKED, LINKED_ODD = "linked", "linked_odd"
+LINKED_MEASURES = [
+    {"id": "revenue", "op": "sum", "field": "amount"},
+    {"id": "orders", "op": "count"},
+    {"id": "buyers", "op": "distinct_count", "field": "customer_id"},
+    {"id": "mean", "op": "average", "field": "amount"},
+]
+LINKED_DIMS = [
+    {"id": "segment", "field": "customers_unique.segment"},
+    {"id": "category", "field": "products.category"},
+    {"id": "country", "field": "customers_unique.country"},
+    {"id": "month", "field": "sale_date", "grain": "month"},
+]
+LINKED_FILTERS = [
+    {"id": "when", "field": "sale_date", "kind": "date"},
+    {"id": "f_segment", "field": "customers_unique.segment", "kind": "category"},
+    {"id": "f_category", "field": "products.category", "kind": "category"},
+]
+WINDOW = {"start": "2025-03-01", "end": "2025-06-30"}
+
+
+def linked_tables(frame: pd.DataFrame):
+    """Lookup dimensions and filters (with Unknown), measures of the main table grouped by a lookup field."""
+    tiles = [
+        kpi("k_revenue", "revenue"),
+        kpi("k_orders", "orders"),
+        kpi("k_buyers", "buyers"),
+        _t("by_segment", "bar", "Revenue by segment", measure="revenue", dimension="segment"),
+        _t("by_category", "bar", "Orders by category", measure="orders", dimension="category"),
+        _t("grid", "table", "By country", measures=["revenue", "orders", "buyers", "mean"], dimension="country"),
+        _t("by_month", "line", "Revenue by month", measure="revenue", dimension="month"),
+        _t("stack", "stacked_bar", "Segment by category", measure="revenue", dimension="segment", series="category"),
+        _t("pie", "pie", "Revenue by category", measure="revenue", dimension="category"),
+    ]  # fmt: skip
+    states = {
+        "base": {},
+        "segment Consumer": {"filters": {"f_segment": ["Consumer"]}},
+        "segment Unknown": {"filters": {"f_segment": ["Unknown"]}},
+        "category Books and Unknown": {"filters": {"f_category": ["Books", "Unknown"]}},
+        "click Unknown on the segment bar": {"selections": {"by_segment": ["Unknown"]}},
+        "window and Corporate": {"filters": {"when": WINDOW, "f_segment": ["Corporate"]}},
+        "click Books, Small Business filter": {
+            "filters": {"f_segment": ["Small Business"]},
+            "selections": {"by_category": ["Books"]},
+        },
+    }
+    return (
+        "Linked tables (Weeks 14-15)",
+        LINKED,
+        LINKED_MEASURES,
+        LINKED_DIMS,
+        LINKED_FILTERS,
+        tiles,
+        states,
+    )
+
+
+def linked_pages(frame: pd.DataFrame):
+    """Pages with lookup fields: a page filter on a lookup field, a detail page and a tooltip page on lookup
+    fields (one opened on Unknown), and calculations grouped by a lookup field."""
+    measures = [
+        *LINKED_MEASURES,
+        {"id": "share", "op": "percent_of_total", "of": "revenue", "total": "all_rows"},
+        {"id": "rank", "op": "rank", "of": "revenue", "ties": "skip"},
+        {"id": "running", "op": "running_total", "of": "revenue"},
+    ]
+    tiles = [
+        kpi("k_revenue", "revenue"),
+        _t("by_segment", "bar", "Revenue by segment", measure="revenue", dimension="segment", tooltip="tip"),
+        _t("share", "bar", "Share by category", measure="share", dimension="category"),
+        _t("rank", "table", "Rank of countries", measures=["revenue", "rank"], dimension="country"),
+        _t("running", "line", "Running total by month", measure="running", dimension="month"),
+        _t("s_total", "kpi", "Revenue (second page)", measure="revenue", page="second"),
+        _t("s_category", "bar", "Revenue by category (second page)", measure="revenue", dimension="category", page="second"),
+        _t("d_total", "kpi", "Revenue of the segment", measure="revenue", page="details"),
+        _t("d_category", "bar", "Orders by category", measure="orders", dimension="category", page="details"),
+        _t("t_total", "kpi", "Revenue", measure="revenue", page="tip"),
+        _t("t_buyers", "kpi", "Buyers", measure="buyers", page="tip"),
+    ]  # fmt: skip
+    pages = [
+        {"id": "overview", "title": "Overview"},
+        {
+            "id": "second",
+            "title": "Second",
+            "filters": [{"id": "p_country", "field": "customers_unique.country", "kind": "category"}],
+        },
+        {"id": "details", "title": "Segment details", "kind": "detail", "field": "customers_unique.segment"},
+        {"id": "tip", "title": "Segment tooltip", "kind": "tooltip", "field": "customers_unique.segment"},
+    ]  # fmt: skip
+    states = {
+        "base": {},
+        "second page, France and Unknown": {
+            "page": "second",
+            "filters": {"p_country": ["France", "Unknown"]},
+        },
+        "details of Unknown": _drill("by_segment", ["Unknown"], "overview", "details"),
+        "details of Consumer under a category filter": _drill(
+            "by_segment", ["Consumer"], "overview", "details", filters={"f_category": ["Games"]}
+        ),
+        "tooltip of Unknown": _drill("by_segment", ["Unknown"], "overview", "tip"),
+        "tooltip of Corporate in a window": _drill(
+            "by_segment", ["Corporate"], "overview", "tip", filters={"when": WINDOW}
+        ),
+    }
+    return (
+        "Linked tables on pages, with calculations (Weeks 14-15)",
+        LINKED,
+        measures,
+        LINKED_DIMS,
+        LINKED_FILTERS,
+        tiles,
+        states,
+        pages,
+    )
+
+
+def linked_odd_keys(frame: pd.DataFrame):
+    """Keys Studio matches exactly: a lookup row with no key (never matched: the sales with no customer stay
+    Unknown, and NoKey is no group) and an empty-text key (matched by the sales whose key is empty). The products
+    table comes from a file called order.parquet, so its name in the queries and the model is `order`, an SQL
+    keyword."""
+    measures = LINKED_MEASURES[:2]
+    dims = [
+        {"id": "segment", "field": "customers_unique.segment"},
+        {"id": "category", "field": "order.category"},
+    ]
+    filters = [{"id": "f_segment", "field": "customers_unique.segment", "kind": "category"}]
+    tiles = [
+        kpi("k_revenue", "revenue"),
+        _t("by_segment", "bar", "Revenue by segment", measure="revenue", dimension="segment"),
+        _t("n_segment", "bar", "Orders by segment", measure="orders", dimension="segment"),
+        _t("by_category", "bar", "Revenue by category", measure="revenue", dimension="category"),
+    ]
+    states = {
+        "base": {},
+        "segment Unknown": {"filters": {"f_segment": ["Unknown"]}},
+        "segment of the empty key": {"filters": {"f_segment": ["EmptyKey"]}},
+        "segment of the key-less lookup row": {"filters": {"f_segment": ["NoKey"]}},
+    }
+    return (
+        "Linked tables with odd keys (review)",
+        LINKED_ODD,
+        measures,
+        dims,
+        filters,
+        tiles,
+        states,
+    )
+
+
 BUILDERS = [
     every_measure,
     missing_values,
@@ -686,6 +840,9 @@ BUILDERS = [
     charts_on_hard_data,
     pages_and_drill_through,
     pages_on_hard_data,
+    linked_tables,
+    linked_pages,
+    linked_odd_keys,
 ]
 KINDS = [
     CLEAN,
@@ -699,12 +856,16 @@ KINDS = [
     HARD,
     CLEAN,
     HARD,
+    LINKED,
+    LINKED,
+    LINKED_ODD,
 ]  # each one's dataset
 
 
-def spec_for(build, dataset: dict, frame: pd.DataFrame):
+def spec_for(build, dataset: dict, frame: pd.DataFrame, linked: dict | None = None):
     """(title, kind, spec dict, states) for one builder. A builder may also return pages (Week 13); each
-    page's tiles are then laid out from the top of that page."""
+    page's tiles are then laid out from the top of that page. `linked`: the spec of the dashboard as created,
+    whose linked tables a linked builder uses."""
     title, kind, measures, dims, filters, tiles, states, *more = build(frame)
     spec = {
         "spec_version": 1,
@@ -719,4 +880,7 @@ def spec_for(build, dataset: dict, frame: pd.DataFrame):
     if more:
         on = [[t for t in tiles if t.get("page") == p["id"] or (n == 0 and not t.get("page"))] for n, p in enumerate(more[0])]  # fmt: skip
         spec |= {"spec_version": 2, "pages": more[0], "layout": [x for group in on for x in _layout(group)]}  # fmt: skip
+    if kind in (LINKED, LINKED_ODD):  # Weeks 14-15: the tables come from the dashboard as created
+        spec |= {"spec_version": 3, "main_date": "sale_date", "tables": linked["tables"]}
+        spec["relationships"] = linked["relationships"]
     return title, kind, spec, states
