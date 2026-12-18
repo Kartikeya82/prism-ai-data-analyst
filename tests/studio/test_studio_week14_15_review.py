@@ -79,6 +79,29 @@ def test_a_dashboard_on_a_lookup_file_called_order_runs(linked):
         assert value == pytest.approx(expected[label])
 
 
+def test_a_big_parquet_file_read_from_disk_can_join_a_csv_lookup(files, tmp_path):
+    """A Parquet file too big for memory is queried from disk, and its lookups were read with read_parquet: a CSV
+    (or Excel or JSON) lookup failed every query ("No magic bytes found")."""
+    from orchestration.tools import sql_tool
+
+    csv = tmp_path / "customers.csv"
+    pd.read_parquet(files["customers_unique"]).to_csv(csv, index=False)
+    sql = (
+        'SELECT COALESCE(CAST("c.segment" AS STRING), \'Unknown\') AS label, SUM("amount") AS v '
+        'FROM data LEFT JOIN "c" ON "customer_id" = "c.customer_id" GROUP BY 1 ORDER BY label'
+    )
+    here = sql_tool.query_file(sql, str(files["sales"]), {"c": str(csv)})
+    there = sql_tool.query_parquet_on_disk(sql, str(files["sales"]), 2**30, {"c": str(csv)})
+    assert there["rows"] == here["rows"] and len(here["rows"]) == 4
+    with pytest.raises(Exception):  # and the query still reads nothing else
+        sql_tool.query_parquet_on_disk(
+            f"SELECT COUNT(*) FROM read_csv('{csv.as_posix()}')",
+            str(files["sales"]),
+            2**30,
+            {"c": str(csv)},
+        )
+
+
 # --- B: a lookup that gains a duplicate key after the link is accepted is exported -----------------------
 
 
@@ -102,6 +125,109 @@ def test_a_lookup_key_on_two_rows_blocks_the_power_bi_export(linked):
     )
     assert got.status_code == 409, got.text
     assert "C0007" in got.text and "more than once" in got.text
+
+
+def test_a_lookup_row_with_no_key_is_left_out_of_the_power_bi_file(linked):
+    """Seen in Desktop 2.161.851.0: a lookup whose key column holds a blank never finishes loading (a blank is not
+    allowed on the one side of a relationship). Studio never matches such a row, so the export leaves it out.
+    """
+    import io
+    import zipfile
+
+    customers = linked["frames"]["customers_unique"]
+    extra = pd.DataFrame(
+        {"customer_id": [None], "customer_name": ["x"], "segment": ["NoKey"], "country": ["x"]}
+    )
+    ids = upload(linked, "customers_nokey.parquet", pd.concat([customers, extra]))
+    got = linked["client"].post(
+        f"{BASE}/relationships",
+        json={
+            "main": end(linked, "sales", "customer_id"),
+            "lookup": {"dataset_id": ids, "column": "customer_id"},
+        },
+    )
+    assert got.status_code == 201, got.text
+    board = save(
+        linked,
+        [{"id": "by", "kind": "bar", "measure": "revenue", "dimension": "d"}],
+        [{"id": "d", "field": "customers_nokey.segment"}],
+        [],
+        MEASURES,
+    )
+    assert "NoKey" not in rows(finished(board)["by"])  # never matched in Studio
+    got = linked["client"].post(f"{BASE}/dashboards/{board['id']}/export/powerbi", json={})
+    assert got.status_code == 200, got.text
+    with zipfile.ZipFile(io.BytesIO(got.content)) as z:
+        lookup = pd.read_parquet(io.BytesIO(z.read("data/customers_nokey.parquet")))
+    assert len(lookup) == len(customers) and lookup["customer_id"].notna().all()
+
+
+def _linked_board(linked, sales: pd.DataFrame, customers: pd.DataFrame) -> dict:
+    """A dashboard on `sales` grouped by the segment of a linked `customers`, uploaded fresh."""
+    main = upload(linked, "sales_t.parquet", sales)
+    look = upload(linked, "customers_t.parquet", customers)
+    got = linked["client"].post(
+        f"{BASE}/relationships",
+        json={
+            "main": {"dataset_id": main, "column": "customer_id"},
+            "lookup": {"dataset_id": look, "column": "customer_id"},
+        },
+    )
+    assert got.status_code == 201, got.text
+    return save(
+        {**linked, "dataset_id": main},
+        [{"id": "by", "kind": "bar", "measure": "revenue", "dimension": "d"}],
+        [{"id": "d", "field": "customers_t.segment"}],
+        [],
+        MEASURES,
+    )
+
+
+def _refused(board) -> str:
+    got = board["client"].post(
+        f"{BASE}/dashboards/{board['id']}/export/powerbi", json={"dry_run": True}
+    )
+    assert got.status_code == 409, got.text
+    return got.text
+
+
+def test_power_bi_ignores_spaces_at_the_end_so_such_values_block_the_export(linked):
+    """Seen in Desktop 2.161.851.0: 'Consumer ' and 'Consumer' are one group there (Studio: two), and a lookup with
+    the keys 'C0001' and 'C0001 ' never finishes loading. Only capitals were looked for."""
+    sales, customers = linked["frames"]["sales"], linked["frames"]["customers_unique"]
+    values = customers.copy()
+    values.loc[values.index[:5], "segment"] = values["segment"].iloc[:5] + " "
+    assert "spaces at the end" in _refused(_linked_board(linked, sales, values))
+    keys = pd.concat([customers, customers.iloc[[0]].assign(customer_id="C0001 ")])
+    assert "spaces at the end" in _refused(_linked_board(linked, sales, keys))
+    loose = sales.copy()
+    loose.loc[loose["customer_id"] == "C0002", "customer_id"] = "C0002 "  # Unknown in Studio
+    assert "'C0002 '" in _refused(_linked_board(linked, loose, customers))
+
+
+def test_a_main_text_column_with_spaces_at_the_end_blocks_the_export_too(tmp_path):
+    """The same rule for the main table's own columns (Weeks 9-13 exports): only capitals were looked for."""
+    from backend.studio.powerbi import package
+
+    frame = pd.DataFrame({"region": ["North", "North ", "South"], "amount": [1.0, 2.0, 3.0]})
+    spec = parse(
+        {
+            "spec_version": 3,
+            "dataset": {
+                "dataset_id": "s",
+                "version": "v",
+                "columns": [
+                    {"name": "region", "type": "categorical"},
+                    {"name": "amount", "type": "numeric"},
+                ],
+            },
+            "measures": MEASURES,
+            "dimensions": [{"id": "d", "field": "region"}],
+            "tiles": [{"id": "t", "kind": "bar", "measure": "revenue", "dimension": "d"}],
+        }
+    )
+    found = package.case_collisions(spec, frame)
+    assert len(found) == 1 and "'North' / 'North '" in found[0]
 
 
 # --- C: a main column named like a linked field ---------------------------------------------------------
@@ -144,6 +270,39 @@ def test_a_main_column_named_like_a_linked_field_does_not_make_the_query_ambiguo
     assert tiles["main"]["status"] == "done", tiles["main"].get("error")
     assert rows(tiles["main"]) == {"MAIN": pytest.approx(frame["amount"].sum())}
     assert tiles["linked"]["status"] == "done"
+
+
+def test_a_column_of_the_main_table_and_of_a_linked_table_with_the_same_name_asks_which(
+    linked, monkeypatch
+):
+    """`country` is a column of the main table and of the linked customers table. A request that names it took
+    the main column without asking (an exact name won); two linked tables with the same column did ask. The
+    linked table's key is not offered at all: it holds the main key's values (or Unknown)."""
+    from orchestration import studio_tools
+
+    monkeypatch.setattr(
+        studio_tools,
+        "propose",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("model called")),
+    )
+    sales = upload(linked, "sales_ship.parquet", linked["frames"]["sales"].assign(country="Ship"))
+    client = linked["client"]
+    got = client.post(
+        f"{BASE}/relationships",
+        json={
+            "main": {"dataset_id": sales, "column": "customer_id"},
+            "lookup": end(linked, "customers_unique", "customer_id"),
+        },
+    )
+    assert got.status_code == 201, got.text
+    created = client.post(f"{BASE}/dashboards", json={"dataset_id": sales}).json()
+    url = f"{BASE}/dashboards/{created['id']}/ask"
+    asked = client.post(url, json={"request": "add a filter for country"}).json()
+    assert asked["kind"] == "ask", asked
+    assert [c["label"] for c in asked["choices"]] == ["country", "customers_unique.country"]
+    keyed = client.post(url, json={"request": "add a filter for customer id"}).json()
+    assert keyed["kind"] == "patch", keyed
+    assert keyed["patch"][0]["value"]["field"] == "customer_id"
 
 
 def test_a_spec_that_joins_a_table_whose_field_names_a_main_column_is_refused():

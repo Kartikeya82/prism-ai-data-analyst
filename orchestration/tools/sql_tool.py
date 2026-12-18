@@ -9,7 +9,7 @@ import pandas as pd
 
 from backend.data import registry
 from backend.data.connections import read_sqlite_table
-from backend.data.duckdb_runner import check_select, lookup_alias, run_frame
+from backend.data.duckdb_runner import check_select, lookup_alias, prefixed, run_frame
 from backend.data.schema import typed, typed_table
 from backend.execution import sandbox
 from orchestration.validation.sql_recount import recount
@@ -84,24 +84,14 @@ def query_parquet_on_disk(
             f"CREATE VIEW data AS SELECT * FROM read_parquet('{_quoted(Path(path).as_posix())}')"
         )
         allowed = [Path(path).as_posix()]
-        for alias, file in (
-            lookups or {}
-        ).items():  # linked tables: a view with "alias.column" names
-            columns = [
-                row[0]
-                for row in connection.execute(
-                    f"DESCRIBE SELECT * FROM read_parquet('{_quoted(Path(file).as_posix())}')"
-                ).fetchall()
-            ]
-            renamed = ", ".join(
-                f'"{c.replace(chr(34), chr(34) * 2)}" AS "{lookup_alias(alias)}.{c.replace(chr(34), chr(34) * 2)}"'
-                for c in columns
+        for alias, file in (lookups or {}).items():
+            # Linked tables, with "alias.column" names: small (a link has at most 20,000 keys), so read as Prism
+            # reads them, as in memory; a lookup may be a CSV, Excel or JSON file, which read_parquet cannot read.
+            connection.register(
+                "lookup_rows", prefixed(typed_table(Path(file)), lookup_alias(alias))
             )
-            connection.execute(
-                f'CREATE VIEW "{alias}" AS SELECT {renamed} '
-                f"FROM read_parquet('{_quoted(Path(file).as_posix())}')"
-            )
-            allowed.append(Path(file).as_posix())
+            connection.execute(f'CREATE TABLE "{alias}" AS SELECT * FROM lookup_rows')
+            connection.unregister("lookup_rows")
         # From here the query can read only these files and write only the spill folder.
         listed = ", ".join(f"'{_quoted(a)}'" for a in allowed)
         connection.execute(f"SET allowed_paths = [{listed}]")
