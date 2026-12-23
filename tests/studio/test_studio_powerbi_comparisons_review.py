@@ -327,3 +327,15 @@ def test_a_bin_literal_reads_back_as_the_edge_itself():
         text = dax_map._number(edge)
         assert "e" not in text.lower() and float(text) == edge
     assert re.fullmatch(r"-?[0-9.]+", dax_map._number(2.5e-07))
+
+
+def test_bins_whose_names_are_the_same_block_the_export(studio, tmp_path):
+    """Bins narrower than the label's 10 significant digits share one name ('1,234,567,890 to 1,234,567,890');
+    Power BI groups the bars by the label, so it drew 3 bars where Studio draws 11 (seen in Desktop 2.161.851.0
+    with the refusal bypassed). The export is refused with the reason."""
+    if studio["kind"] == "hard":
+        pytest.skip("one dataset is enough: the amount column is replaced")
+    rng = np.random.default_rng(3)
+    dashboard = _with_amounts(studio, tmp_path, np.round(1234567890 + rng.random(20_000), 3))
+    said = _blocked(parse(dashboard["spec"]), dashboard["record"])
+    assert any("too narrow for their names to tell them apart" in r for r in said)

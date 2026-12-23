@@ -244,9 +244,20 @@ def preflight(spec: Spec, record: dict, lookups: dict[str, dict] | None = None) 
                     f"The dataset already has a column called '{made}', which the export needs for the "
                     f"histogram of '{tile.field}'. Rename that column first."
                 )
-        if not _numbers(main, tile.field).size:
+        values = _numbers(main, tile.field)
+        if not values.size:
             clashes.append(
                 f"'{tile.field}' has no values to put in the histogram '{tile.title or tile.id}'."
+            )
+            continue
+        cut = _bins(values)
+        if len({label for *_, label in cut}) < len(
+            cut
+        ):  # Power BI groups by the label (seen in Desktop)
+            clashes.append(
+                f"The bins of the histogram '{tile.title or tile.id}' are too narrow for their names to tell "
+                f"them apart ('{tile.field}' varies only past its 10th digit); Power BI would put bins with "
+                "the same name into one bar."
             )
     if not clashes:
         clashes = link_reasons(spec, main, frames)
@@ -268,12 +279,15 @@ def histogram_bins(spec: Spec, frame: pd.DataFrame) -> dict[str, list[tuple[floa
     for tile in spec.tiles:
         if tile.kind != "histogram" or tile.field in out:
             continue
-        values = _numbers(frame, tile.field)
-        edges = histogram.bin_edges(
-            float(values.min()), float(values.max()), len(values), whole=not (values % 1 != 0).any()
-        )
-        out[tile.field] = [(a, b, histogram.bin_label(a, b)) for a, b in zip(edges, edges[1:])]
+        out[tile.field] = _bins(_numbers(frame, tile.field))
     return out
+
+
+def _bins(values: pd.Series) -> list[tuple[float, float, str]]:
+    edges = histogram.bin_edges(
+        float(values.min()), float(values.max()), len(values), whole=not (values % 1 != 0).any()
+    )
+    return [(a, b, histogram.bin_label(a, b)) for a, b in zip(edges, edges[1:])]
 
 
 def typed_parquet(frame: pd.DataFrame, columns: list) -> tuple[bytes, frozenset]:
