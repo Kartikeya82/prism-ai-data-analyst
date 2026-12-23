@@ -21,6 +21,7 @@ from backend.studio import pages
 from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
 from backend.studio.spec import (
+    ADDITIVE,
     COMPARES,
     TIME_OPS,
     VALUE_OPS,
@@ -275,7 +276,7 @@ def _in_group() -> str:
     )
 
 
-def _grouped_calculation(measure: Measure, base: str, date: str) -> str:
+def _grouped_calculation(measure: Measure, base: str, date: str, now: str) -> str:
     """A comparison or a year to date for one date group (a bar, line or table by year, quarter or month).
 
     Studio compares groups of the rows that pass the filters, and never looks outside a date filter, so
@@ -321,7 +322,7 @@ def _grouped_calculation(measure: Measure, base: str, date: str) -> str:
         f"{held}"
         f"VAR _group = CALCULATETABLE(VALUES({date}), ALLEXCEPT('{DATE_TABLE}', {keep})) "
         f"{months}"
-        f"VAR _now = {base} "
+        f"VAR _now = {now} "
         f"VAR _before = CALCULATE({base}, {shift}, {selected}) "
         f"VAR _expected = CALCULATE(COUNTROWS(VALUES({month})), {shift}) "
         f"VAR _have = CALCULATE(COUNTROWS(FILTER(VALUES({month}), "
@@ -337,6 +338,9 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
     """DAX for a year-on-year, month-on-month, previous period, year to date, share, running total or
     rank. One number (a card): the comparisons look back over the dates the slicer selects, and outside
     them. By date group: see _grouped_calculation."""
+    # Studio's sum or count over rows with no value is 0, so a period with no value is a fall of 100% there
+    additive = next(m for m in spec.measures if m.id == measure.of).op in ADDITIVE
+    now = f"COALESCE({base}, 0)" if additive else base
     if measure.op in COMPARES:
         month = column(DATE_TABLE, "Month")
         shift = {
@@ -360,7 +364,7 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
         }[measure.op]
         one_number = (
             f"VAR _days = DATEDIFF(MIN({date}), MAX({date}), DAY) + 1 "
-            f"VAR _now = {base} "
+            f"VAR _now = {now} "
             f"VAR _before = CALCULATE({base}, {shift}) "
             f"VAR _from = {start} VAR _to = {end} "
             "VAR _expected = (YEAR(_to) - YEAR(_from)) * 12 + MONTH(_to) - MONTH(_from) + 1 "
@@ -368,10 +372,10 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
             f"CALCULATE(COUNTROWS('{TABLE}')) > 0)), {shift}) "
             f"RETURN IF(NOT ISFILTERED({date}) || _have < _expected, BLANK(), {result})"
         )
-        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date)}, {one_number})"
+        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date, now)}, {one_number})"
     if measure.op == "ytd":
         one_number = f"IF(NOT ISFILTERED({date}), BLANK(), TOTALYTD({base}, {date}))"
-        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date)}, {one_number})"
+        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date, now)}, {one_number})"
     if measure.op == "percent_of_total":
         scope = "ALLSELECTED()" if measure.total == "all_rows" else f"ALL({_axis(spec, measure)})"
         return (

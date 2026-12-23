@@ -89,14 +89,29 @@ def test_the_cards_dax_counts_the_months_by_arithmetic_not_from_the_date_table(s
         assert "VAR _expected = CALCULATE(COUNTROWS(VALUES('Date'[Month]))" in dax[name]
 
 
+@pytest.mark.parametrize("base, coalesced", [("total", True), ("rows", True), ("mean", False)])
+def test_a_period_with_no_value_is_zero_for_a_sum_or_count_as_in_studio(studio, base, coalesced):
+    """Studio's sum or count over rows with no value is 0 (COALESCE), so a month whose amounts are all missing,
+    or a card's range with no rows, is a fall of 100% there; Power BI's SUM is blank, which gave blank (seen in
+    Desktop, dashboard 17). An average over no values is n/a in both."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "mean", "op": "average", "field": "amount"},
+        {"id": "y", "op": "yoy", "of": base},
+        {"id": "m", "op": "mom", "of": base},
+    ]
+    dashboard = make_dashboard(studio, [kpi("k_y", "y"), kpi("k_m", "m")], measures)
+    spec = parse(dashboard["spec"])
+    names = {"total": "[total]", "rows": "[rows]", "mean": "[mean]"}
+    for measure in ("y", "m"):
+        text = dax_map.dax(spec, next(m for m in spec.measures if m.id == measure))
+        now = f"COALESCE({names[base]}, 0)" if coalesced else names[base]
+        assert text.count(f"VAR _now = {now} ") == 2  # the group's branch and the card's
+        assert f"VAR _before = CALCULATE({names[base]}, " in text  # an earlier blank stays n/a
+
+
 # --- the harness's dashboards: Studio runs every state, and the export passes the schemas ------------------
-
-
-def _leap_frame(frame: pd.DataFrame) -> pd.DataFrame:
-    out = frame.copy()
-    for column in ("order_date", "shipment_date", "delivery_date"):
-        out[column] = out[column] - pd.Timedelta(days=366)
-    return out
 
 
 def _upload(client, path) -> str:
@@ -138,8 +153,7 @@ def harness(files, tmp_path, monkeypatch):
     from backend.main import app
 
     monkeypatch.setattr(sqlite, "STORE", tmp_path)
-    leap = tmp_path / "studio_leap.parquet"
-    _leap_frame(pd.read_parquet(files["clean"])).to_parquet(leap, index=False)
+    leap = compare.leap_file(files["clean"])
     return TestClient(app, base_url="http://localhost"), {
         **files,
         dashboards.LEAP: leap,
@@ -192,6 +206,14 @@ def test_the_leap_dashboard_has_rows_on_29_february_and_studio_says_na_where_the
     assert short["k_mom"]["value"] is not None and short["k_before"]["value"] is not None
     january = cards("10 Jan 2024 to 20 Feb 2024")
     assert january["k_mom"]["display"] == "n/a" and january["k_before"]["display"] == "n/a"
+    after = cards(
+        "1 Jul 2025 to 30 Sep 2025 (after the last row)"
+    )  # no rows: a sum of 0, a fall of 100%
+    assert after["k_yoy"]["value"] == -1.0
+    state = states.parse(spec, plan["North, whose May 2024 has no amounts"])
+    done = runner.execute(spec, state, source, registry.version_id(record), "duckdb")
+    may = next(r for r in done["tiles"]["by_month"]["rows"] if r[0] == "2024-05")
+    assert may[1] == 0 and may[2] == -1.0  # total 0 (rows, no amounts), month on month -100%
 
 
 # --- refusals that still hold --------------------------------------------------------------------------------
