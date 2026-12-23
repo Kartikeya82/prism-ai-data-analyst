@@ -661,6 +661,17 @@ def write(results: list[dict]) -> None:
                 "bins must be the export's. Under a filter Studio cuts new bins, so only the counts per export bin are compared.",
                 "",
             ]
+        if n == 17:
+            lines += [
+                "# Review of the comparisons by date group (23 Dec 2026)",
+                "",
+                "Added by `docs/studio-review-powerbi-comparisons.md`. Dashboard 17 runs on the clean data moved 366 days "
+                "earlier (`leap_file`: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 February): cards "
+                "whose earlier period starts before the Date table's first day, every comparison at every grain, year to "
+                "date across a year boundary. Dashboard 18 puts comparisons on the linked data, with a lookup filter, a "
+                "click on a lookup bar and a detail page.",
+                "",
+            ]
         if n == 12:
             lines += [
                 "# Weeks 14-15: linked tables",
@@ -737,6 +748,16 @@ def linked_files(folder: Path) -> dict:
     }
 
 
+def leap_file(clean: Path) -> Path:
+    """The clean data 366 days earlier: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 Feb."""
+    frame = pd.read_parquet(clean)
+    for column in ("order_date", "shipment_date", "delivery_date"):
+        frame[column] = frame[column] - pd.Timedelta(days=366)
+    path = clean.parent / "studio_leap.parquet"
+    frame.to_parquet(path, index=False)
+    return path
+
+
 def main() -> None:
     arguments = argparse.ArgumentParser()
     arguments.add_argument("--only", type=int)
@@ -748,6 +769,7 @@ def main() -> None:
     clean, hard = studio_data.make(work / "data")
     client = TestClient(app, base_url="http://localhost")
     files = {"clean": clean, "hard": hard, **linked_files(work / "linked")}
+    files[dashboards.LEAP] = leap_file(clean)
     results = []
     for number, build in enumerate(dashboards.BUILDERS, 1):
         if only and number != only:

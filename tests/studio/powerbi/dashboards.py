@@ -930,6 +930,128 @@ def comparisons_on_hard_data(frame: pd.DataFrame):
     )
 
 
+# --- 23 Dec 2026 (review of the comparisons by date group) -------------------------------------------------
+# LEAP: the clean data moved 366 days earlier (1 Jan 2024 to mid 2025), so the first year is a leap year with
+# rows on 29 February 2024, and a card's earlier period can start before the Date table's first day.
+LEAP = "leap"
+CHANGES = [
+    {"id": "total", "op": "sum", "field": "amount"},
+    {"id": "rows", "op": "count"},
+    {"id": "yoy", "op": "yoy", "of": "total"},
+    {"id": "mom", "op": "mom", "of": "total"},
+    {"id": "before", "op": "previous_period", "of": "total"},
+    {"id": "ytd", "op": "ytd", "of": "total"},
+]
+
+
+def first_year_and_leap_day(frame: pd.DataFrame):
+    """Cards whose earlier period starts before 1 January of the data's first year (Studio n/a), leap February
+    by group and as a card, every comparison at every grain (month on month at quarter grain is n/a), year to
+    date across a year boundary, a category filter and a selection with a date range."""
+    tiles = [
+        *[kpi(f"k_{m}", m) for m in ("yoy", "mom", "before", "ytd")],
+        _t("by_region", "bar", "Revenue by region", measure="total", dimension="region"),
+        _t("yoy_month", "line", "Year on year by month", measure="yoy", dimension="month"),
+        _t("yoy_quarter", "bar", "Year on year by quarter", measure="yoy", dimension="quarter"),
+        _t("mom_quarter", "bar", "Month on month by quarter", measure="mom", dimension="quarter"),
+        _t("before_year", "bar", "Previous year", measure="before", dimension="year"),
+        _t("ytd_year", "bar", "Year to date by year", measure="ytd", dimension="year"),
+        _t("by_month", "table", "Months", measures=["total", "mom", "before", "ytd"], dimension="month"),
+        _t("by_quarter", "table", "Quarters", measures=["before", "ytd"], dimension="quarter"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+        {"id": "quarter", "field": "order_date", "grain": "quarter"},
+        {"id": "year", "field": "order_date", "grain": "year"},
+    ]
+    regions = _regions(frame, 2)
+
+    def between(start: str, end: str) -> dict:
+        return {"start": start, "end": end}
+
+    states = {
+        "base": {},
+        "15 Feb 2024 to 31 Dec 2024 (the reported card)": {
+            "filters": {"when": between("2024-02-15", "2024-12-31")}
+        },
+        "15 Feb 2024 to 20 Mar 2024": {"filters": {"when": between("2024-02-15", "2024-03-20")}},
+        "10 Jan 2024 to 20 Feb 2024": {"filters": {"when": between("2024-01-10", "2024-02-20")}},
+        "1 Jan 2024 to 31 Jan 2024": {"filters": {"when": between("2024-01-01", "2024-01-31")}},
+        "29 Feb 2024 to 31 Mar 2024": {"filters": {"when": between("2024-02-29", "2024-03-31")}},
+        "February 2025": {"filters": {"when": between("2025-02-01", "2025-02-28")}},
+        "1 Mar 2024 to 31 Mar 2024": {"filters": {"when": between("2024-03-01", "2024-03-31")}},
+        "15 Nov 2024 to 20 Feb 2025": {"filters": {"when": between("2024-11-15", "2025-02-20")}},
+        "2025 Q1 and one region": {
+            "filters": {"when": between("2025-01-01", "2025-03-31"), "region": regions[:1]}
+        },
+        "a region clicked, 15 Feb 2024 to 30 Apr 2025": {
+            "filters": {"when": between("2024-02-15", "2025-04-30")},
+            "selections": {"by_region": [regions[1]]},
+        },
+    }  # fmt: skip
+    return (
+        "First year, leap day and every grain (23 Dec 2026)",
+        LEAP,
+        CHANGES,
+        dims,
+        FILTERS,
+        tiles,
+        states,
+    )
+
+
+def linked_pages_with_comparisons(frame: pd.DataFrame):
+    """Comparisons by month and quarter on the linked data (one year, 2025: year on year is n/a throughout), with
+    a lookup-field filter, a click on a lookup bar, and a detail page of a segment that holds them.
+    """
+    measures = [
+        *LINKED_MEASURES,
+        {"id": "mom", "op": "mom", "of": "revenue"},
+        {"id": "before", "op": "previous_period", "of": "orders"},
+        {"id": "ytd", "op": "ytd", "of": "revenue"},
+        {"id": "yoy", "op": "yoy", "of": "revenue"},
+    ]
+    tiles = [
+        kpi("k_mom", "mom"),
+        _t("by_segment", "bar", "Revenue by segment", measure="revenue", dimension="segment"),
+        _t("months", "table", "Months", measures=["revenue", "mom", "before", "ytd", "yoy"], dimension="month"),
+        _t("quarters", "bar", "Previous quarter", measure="before", dimension="quarter"),
+        _t("d_months", "line", "Month on month of the segment", measure="mom", dimension="month", page="details"),
+        _t("d_ytd", "table", "Year to date of the segment", measures=["ytd", "before"], dimension="quarter", page="details"),
+        _t("d_mom", "kpi", "Month on month (card)", measure="mom", page="details"),
+    ]  # fmt: skip
+    dims = [*LINKED_DIMS, {"id": "quarter", "field": "sale_date", "grain": "quarter"}]
+    pages = [
+        {"id": "overview", "title": "Overview"},
+        {"id": "details", "title": "Segment details", "kind": "detail", "field": "customers_unique.segment"},
+    ]  # fmt: skip
+    window = {"start": "2025-02-10", "end": "2025-08-20"}
+    states = {
+        "base": {},
+        "segment Consumer": {"filters": {"f_segment": ["Consumer"]}},
+        "a window and category Books": {"filters": {"when": window, "f_category": ["Books"]}},
+        "click Corporate, window": {
+            "filters": {"when": window},
+            "selections": {"by_segment": ["Corporate"]},
+        },
+        "details of Consumer": _drill("by_segment", ["Consumer"], "overview", "details"),
+        "details of Unknown in a window": _drill(
+            "by_segment", ["Unknown"], "overview", "details", filters={"when": window}
+        ),
+    }
+    return (
+        "Linked tables and a detail page with comparisons (23 Dec 2026)",
+        LINKED,
+        measures,
+        dims,
+        LINKED_FILTERS,
+        tiles,
+        states,
+        pages,
+    )
+
+
 BUILDERS = [
     every_measure,
     missing_values,
@@ -947,6 +1069,8 @@ BUILDERS = [
     linked_odd_keys,
     comparisons_by_group,
     comparisons_on_hard_data,
+    first_year_and_leap_day,
+    linked_pages_with_comparisons,
 ]
 KINDS = [
     CLEAN,
@@ -965,6 +1089,8 @@ KINDS = [
     LINKED_ODD,
     CLEAN,
     HARD,
+    LEAP,
+    LINKED,
 ]  # each one's dataset
 
 
