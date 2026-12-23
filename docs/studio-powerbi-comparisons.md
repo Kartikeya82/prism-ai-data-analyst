@@ -130,6 +130,9 @@ before it are not counted, so the card can show a number where Studio says "n/a,
 data" (seen with a date range starting 15 Feb of the first year: Studio n/a, Power BI +107%). None of the existing
 dashboards had such a range, so it was not seen before. The cards were left as they are, as asked.
 
+**Fixed by the review of 23 Dec 2026** (`docs/studio-review-powerbi-comparisons.md`): the card counts the months by
+calendar arithmetic; Power BI's dashboard 17 checks it.
+
 ## Needs the user's yes
 
 - The three changes to the asked-for design above (the variable, `_group`, `PARALLELPERIOD`).
