@@ -749,10 +749,14 @@ def linked_files(folder: Path) -> dict:
 
 
 def leap_file(clean: Path) -> Path:
-    """The clean data 366 days earlier: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 Feb."""
+    """The clean data 366 days earlier: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 Feb.
+    North's rows of May 2024 have no amount: a month with rows and no value (Studio's year to date is n/a there).
+    """
     frame = pd.read_parquet(clean)
     for column in ("order_date", "shipment_date", "delivery_date"):
         frame[column] = frame[column] - pd.Timedelta(days=366)
+    may = (frame["region"] == "North") & (frame["order_date"].dt.strftime("%Y-%m") == "2024-05")
+    frame.loc[may, "amount"] = None
     path = clean.parent / "studio_leap.parquet"
     frame.to_parquet(path, index=False)
     return path

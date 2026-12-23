@@ -932,7 +932,8 @@ def comparisons_on_hard_data(frame: pd.DataFrame):
 
 # --- 23 Dec 2026 (review of the comparisons by date group) -------------------------------------------------
 # LEAP: the clean data moved 366 days earlier (1 Jan 2024 to mid 2025), so the first year is a leap year with
-# rows on 29 February 2024, and a card's earlier period can start before the Date table's first day.
+# rows on 29 February 2024, and a card's earlier period can start before the Date table's first day. North's rows
+# of May 2024 have no amount (compare.leap_file): a month group with rows and no value.
 LEAP = "leap"
 CHANGES = [
     {"id": "total", "op": "sum", "field": "amount"},
@@ -984,6 +985,12 @@ def first_year_and_leap_day(frame: pd.DataFrame):
         "15 Nov 2024 to 20 Feb 2025": {"filters": {"when": between("2024-11-15", "2025-02-20")}},
         "2025 Q1 and one region": {
             "filters": {"when": between("2025-01-01", "2025-03-31"), "region": regions[:1]}
+        },
+        "1 Jul 2025 to 30 Sep 2025 (after the last row)": {
+            "filters": {"when": between("2025-07-01", "2025-09-30")}
+        },
+        "North, whose May 2024 has no amounts": {
+            "filters": {"when": between("2024-01-01", "2024-09-30"), "region": ["North"]}
         },
         "a region clicked, 15 Feb 2024 to 30 Apr 2025": {
             "filters": {"when": between("2024-02-15", "2025-04-30")},
