@@ -350,11 +350,20 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
             else "IF(ISBLANK(_now) || ISBLANK(_before) || _before = 0, BLANK(), "
             "DIVIDE(_now - _before, ABS(_before)))"
         )
+        # The earlier period's first and last day, by calendar arithmetic as Studio's previous_range: the
+        # Date table starts on 1 January of the data's first year, so counting its months would miss the
+        # months before that and give a number where Studio says n/a.
+        start, end = {
+            "yoy": (f"EDATE(MIN({date}), -12)", f"EDATE(MAX({date}), -12)"),
+            "mom": (f"EDATE(MIN({date}), -1)", f"EDATE(MAX({date}), -1)"),
+            "previous_period": (f"MIN({date}) - _days", f"MIN({date}) - 1"),
+        }[measure.op]
         one_number = (
             f"VAR _days = DATEDIFF(MIN({date}), MAX({date}), DAY) + 1 "
             f"VAR _now = {base} "
             f"VAR _before = CALCULATE({base}, {shift}) "
-            f"VAR _expected = CALCULATE(COUNTROWS(VALUES({month})), {shift}) "
+            f"VAR _from = {start} VAR _to = {end} "
+            "VAR _expected = (YEAR(_to) - YEAR(_from)) * 12 + MONTH(_to) - MONTH(_from) + 1 "
             f"VAR _have = CALCULATE(COUNTROWS(FILTER(VALUES({month}), "
             f"CALCULATE(COUNTROWS('{TABLE}')) > 0)), {shift}) "
             f"RETURN IF(NOT ISFILTERED({date}) || _have < _expected, BLANK(), {result})"
