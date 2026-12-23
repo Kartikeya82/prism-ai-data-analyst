@@ -1,6 +1,8 @@
 """The semantic model as TMDL text files: the data table (typed columns, measures with formats, a
 Power Query step that reads the Parquet file), the generated Date table, and the one relationship.
 
+A histogram adds two calculated columns to the data table (its bins, cut at export time: package.histogram_bins).
+
 Linked tables (Week 15): each lookup table the dashboard uses is a table of its own, read from its own Parquet
 file, with a many-to-one relationship from the main table's key column to the lookup's key (single direction:
 the lookup filters the main table). The main table gets one calculated column for each lookup field that a
@@ -48,7 +50,7 @@ def _m_text(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
 
-def data_table(spec: Spec, integral: frozenset = frozenset()) -> str:
+def data_table(spec: Spec, integral: frozenset = frozenset(), bins: dict | None = None) -> str:
     day = dax_map.day_column(spec) if spec.main_date and dax_map.needs_date_table(spec) else None
     lines = [f"table {name(dax_map.TABLE)}", f"\tlineageTag: {tag('table', dax_map.TABLE)}", ""]
     parts = {m.id: m for m in spec.measures}
@@ -85,6 +87,16 @@ def data_table(spec: Spec, integral: frozenset = frozenset()) -> str:
             "\t\tsummarizeBy: none",
             "",
         ]
+    for field, cut in (bins or {}).items():  # a histogram's bins, cut once at export time
+        for label, expression, kind, sort_by in dax_map.bin_columns(field, cut):
+            lines += [
+                f"\tcolumn {name(label)} = {expression}",
+                f"\t\tdataType: {kind}",
+                *([f"\t\tsortByColumn: {name(sort_by)}"] if sort_by else []),
+                f"\t\tlineageTag: {tag('column', label)}",
+                "\t\tsummarizeBy: none",
+                "",
+            ]
     if day:
         lines += [
             f"\tcolumn {name(day)}",
@@ -246,13 +258,15 @@ def model(spec: Spec) -> str:
     return "\n".join(lines)
 
 
-def files(spec: Spec, integral: frozenset = frozenset()) -> dict[str, str]:
+def files(
+    spec: Spec, integral: frozenset = frozenset(), bins: dict | None = None
+) -> dict[str, str]:
     """Path (inside the SemanticModel folder) -> TMDL text."""
     out = {
         "definition/database.tmdl": "database\n\tcompatibilityLevel: 1601\n",
         "definition/model.tmdl": model(spec),
         "definition/expressions.tmdl": expressions(),
-        f"definition/tables/{dax_map.TABLE}.tmdl": data_table(spec, integral),
+        f"definition/tables/{dax_map.TABLE}.tmdl": data_table(spec, integral, bins),
     }
     if dax_map.needs_date_table(spec):
         out[f"definition/tables/{dax_map.DATE_TABLE}.tmdl"] = date_table(spec)

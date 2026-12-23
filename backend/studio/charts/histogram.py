@@ -92,6 +92,11 @@ def _number(value: float) -> str:
     return f"{value:,.10g}"
 
 
+def bin_label(low: float, high: float) -> str:
+    """How a bin is named (the Power BI export names its bins with this too)."""
+    return f"{_number(low)} to {_number(high)}"
+
+
 def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState, ask, conditions) -> dict:
     low, high, n, matched, fractions = output["rows"][0]
     if not matched:
@@ -105,7 +110,7 @@ def shape(spec: Spec, tile: Tile, output: dict, state: DashboardState, ask, cond
             "low": a,
             "high": b,
             "count": c,
-            "label": f"{_number(a)} to {_number(b)}",
+            "label": bin_label(a, b),
         }
         for a, b, c in zip(edges, edges[1:], counted)
     ]

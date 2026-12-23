@@ -2,9 +2,10 @@
 the visual, and conditional formatting.
 
 Not exportable, and why (listed in the export's refusal, never written wrongly):
-  histogram  Power BI has no visual that bins a column by Studio's rule (a column chart of a hand-made bin
-             column would be a different chart).
   heatmap    Power BI has no heatmap visual; a matrix with a colour scale is a different visual.
+A histogram is exported as a column chart of a count by two calculated columns (the bin's label and its lower
+edge) whose bins are cut once, at export time, by Studio's own rule from the exported rows; see
+docs/studio-powerbi-comparisons.md for how that differs from Studio under a filter.
 Also blocked: a colour scale and threshold rules on the same column (Power BI keeps one background
 format per column), and a series that groups a date other than the main date (one Date table).
 
@@ -16,7 +17,6 @@ Power BI Desktop. See docs/studio-week11.md.
 from backend.studio.spec import STUDIO_ONLY_KINDS, FormatRule, Spec, Tile
 
 NOT_EXPORTABLE = {
-    "histogram": "Power BI has no visual that bins a column by Studio's rule.",
     "heatmap": "Power BI has no heatmap visual.",
 }
 COMPARISON = {">": 1, ">=": 2, "<": 3, "<=": 4}  # the schema's ComparisonKind
@@ -52,6 +52,21 @@ SMALL_MULTIPLES_ROLE: str | None = "Rows"
 def change_measure(tile: Tile) -> str:
     """The name of the model measure that holds a waterfall's change between its two periods."""
     return f"{tile.id} (waterfall change)"
+
+
+def bin_label_column(field: str) -> str:
+    """The calculated column of the data table that holds a histogram's bin as Studio words it."""
+    return f"{field} (bin)"
+
+
+def bin_start_column(field: str) -> str:
+    """The calculated column that holds the bin's lower edge (the label column is sorted by it)."""
+    return f"{field} (bin start)"
+
+
+def count_measure(tile: Tile) -> str:
+    """The name of the model measure that counts a histogram's values (rows with no value are in no bin)."""
+    return f"{tile.id} (histogram count)"
 
 
 def target_measure(tile: Tile) -> str:
