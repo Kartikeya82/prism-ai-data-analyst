@@ -18,6 +18,7 @@ from jsonschema import validators
 from referencing import Registry, Resource
 
 from backend.studio import pages
+from backend.studio.charts import histogram
 from backend.studio.powerbi import dax_map, pbir, pbir_charts, tmdl
 from backend.studio.spec import Spec, lookup_field, relationship_of, used_lookup_fields, used_tables
 
@@ -228,11 +229,65 @@ def preflight(spec: Spec, record: dict, lookups: dict[str, dict] | None = None) 
                 f"Columns of {label} are gone from its data ({', '.join(repr(n) for n in gone[:5])}). Accept the "
                 "data as it is now (the dashboard is marked Changed) before exporting."
             )
+    for (
+        tile
+    ) in spec.tiles:  # a histogram needs values to bin, and names its columns after the field
+        if tile.kind != "histogram" or tile.field not in main:
+            continue
+        taken = {c.name for c in spec.dataset.columns}
+        for made in (
+            pbir_charts.bin_label_column(tile.field),
+            pbir_charts.bin_start_column(tile.field),
+        ):
+            if made in taken:
+                clashes.append(
+                    f"The dataset already has a column called '{made}', which the export needs for the "
+                    f"histogram of '{tile.field}'. Rename that column first."
+                )
+        values = _numbers(main, tile.field)
+        if not values.size:
+            clashes.append(
+                f"'{tile.field}' has no values to put in the histogram '{tile.title or tile.id}'."
+            )
+            continue
+        cut = _bins(values)
+        if len({label for *_, label in cut}) < len(
+            cut
+        ):  # Power BI groups by the label (seen in Desktop)
+            clashes.append(
+                f"The bins of the histogram '{tile.title or tile.id}' are too narrow for their names to tell "
+                f"them apart ('{tile.field}' varies only past its 10th digit); Power BI would put bins with "
+                "the same name into one bar."
+            )
     if not clashes:
         clashes = link_reasons(spec, main, frames)
     if clashes:
         raise ExportRefused(clashes)
     return size / 2**20
+
+
+def _numbers(frame: pd.DataFrame, field: str) -> pd.Series:
+    """The column's values as the export writes them (numbers, the missing ones left out)."""
+    return pd.to_numeric(frame[field], errors="coerce").astype("float64").dropna()
+
+
+def histogram_bins(spec: Spec, frame: pd.DataFrame) -> dict[str, list[tuple[float, float, str]]]:
+    """Each binned field's bins, (lower edge, upper edge, label): the width and start come once, from every
+    exported row, by Studio's own rule (charts/histogram.py). Studio cuts them again from the rows that pass
+    the filters; a Power BI filter cannot, so under one the bins keep this width."""
+    out = {}
+    for tile in spec.tiles:
+        if tile.kind != "histogram" or tile.field in out:
+            continue
+        out[tile.field] = _bins(_numbers(frame, tile.field))
+    return out
+
+
+def _bins(values: pd.Series) -> list[tuple[float, float, str]]:
+    edges = histogram.bin_edges(
+        float(values.min()), float(values.max()), len(values), whole=not (values % 1 != 0).any()
+    )
+    return [(a, b, histogram.bin_label(a, b)) for a, b in zip(edges, edges[1:])]
 
 
 def typed_parquet(frame: pd.DataFrame, columns: list) -> tuple[bytes, frozenset]:
@@ -315,10 +370,17 @@ Known limits
 - A linked table's field is a column of 'data' worked out with RELATED, so it has to be refreshed with the
   data; a lookup that holds a key twice, or keys or values that differ only by capitals, blocks the export.
 - A total over no rows shows blank here, 0 in Prism. A missing category is blank here, 'Unknown' in Prism.
+- A histogram's bins are cut once, from every row in the export, by Prism's rule (Sturges' number of bins, a
+  round width, bins starting at a multiple of it). Prism cuts them again from the rows that pass its filters;
+  under a Power BI filter the bins here keep the whole data's width, so they differ from Prism's. With no filter
+  they are the same. A bin with no rows is not drawn here (Prism draws it with a count of 0).
+- A change over time (year on year, month on month, previous period, year to date) shown by date group compares
+  groups of the rows the report's slicers select, as Prism does; the dates a slicer leaves out are not looked at.
+  A card shows it over the slicer's range and looks back outside it.
 - The grain switch and the filter values chosen in the browser are not carried over; the grain is the
   one saved in the dashboard.
-- The export is blocked, with the reason, for a time zone other than UTC, a change-over-time shown
-  by group, a date other than the main date, and a first-N-by-label list.
+- The export is blocked, with the reason, for a time zone other than UTC, a growth (change against the
+  period before) shown by group, a date other than the main date, and a first-N-by-label list.
 - Power BI compares text without regard to capitals; the export is blocked when a field has values that
   differ only by capitals, so groups and counts agree with Prism.
 - Cards abbreviate large numbers (1.31M); the measure holds the exact value.
@@ -367,7 +429,9 @@ def build(spec: Spec, record: dict, title: str, lookups: dict[str, dict] | None 
     }
     data, integral = rows(spec, record, lookups)
     linked = lookup_rows(spec, lookups or {})
-    files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec, integral).items()}
+    path = Path(record["path"])
+    bins = histogram_bins(spec, _frame(str(path), path.stat().st_mtime_ns))
+    files |= {f"{safe}.SemanticModel/{p}": t for p, t in tmdl.files(spec, integral, bins).items()}
     files |= {f"{safe}.Report/{p}": t for p, t in pbir.files(spec, title).items()}
     problems = validate(files)
     if problems:

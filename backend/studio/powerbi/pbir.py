@@ -248,7 +248,35 @@ def _advanced_tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
     return out
 
 
+def _histogram_tile(tile: Tile, place: dict, z: int) -> dict:
+    """A column chart of the count of values by the bin's label, in the order of the bins' lower edges."""
+    label = _column(TABLE, pbir_charts.bin_label_column(tile.field))
+    count = _measure(pbir_charts.count_measure(tile))
+    return {
+        "$schema": schema("visualContainer"),
+        "name": _visual_name(tile.id),
+        "position": place | {"z": z, "tabOrder": z},
+        "visual": {
+            "visualType": dax_map.tile_kinds()[tile.kind],
+            "drillFilterOtherVisuals": True,
+            "query": {
+                "queryState": {
+                    "Category": {"projections": [{**_projection(label), "active": True}]},
+                    "Y": {"projections": [_projection(count)]},
+                },
+                "sortDefinition": {
+                    "sort": [{"field": label, "direction": "Ascending"}],
+                    "isDefaultSort": False,
+                },
+            },
+            "visualContainerObjects": _title(tile.title or tile.id),
+        },
+    }
+
+
 def _tile(spec: Spec, tile: Tile, place: dict, z: int) -> dict:
+    if tile.kind == "histogram":  # Studio v2, Week 11
+        return _histogram_tile(tile, place, z)
     if tile.kind in pbir_charts.ADVANCED:  # Week 12
         return _advanced_tile(spec, tile, place, z)
     parts = {m.id: m for m in spec.measures}

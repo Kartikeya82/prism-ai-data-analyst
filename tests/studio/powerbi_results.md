@@ -1,6 +1,6 @@
 # Power BI results (Weeks 9-15)
 
-Power BI Desktop 2.161.851.0; checked 18 Dec 2026 by `python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, run in Power BI Desktop under the same filters and selections as Studio (see the script for how a state becomes a query), compared with Studio's tile: values to 1e-9, group by group, the ranking of groups, and each total's display text against DAX `FORMAT` with the exported format string.
+Power BI Desktop 2.161.851.0; checked 23 Dec 2026 by `python -m tests.studio.powerbi.compare`. Each tile's numbers are the exported model's own measures, run in Power BI Desktop under the same filters and selections as Studio (see the script for how a state becomes a query), compared with Studio's tile: values to 1e-9, group by group, the ranking of groups, and each total's display text against DAX `FORMAT` with the exported format string.
 
 ## 1. Every measure
 
@@ -40,6 +40,10 @@ Role names, from Desktop 2.161.851.0's own visual capabilities and the drawn rep
 ## 6. Calculations (Week 10)
 
 66 match, 0 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard6.png`.
+
+(In the full run of 23 Dec 2026 two of Studio's own queries, `cum` and `ranks_dense` in the base state, hit Studio's
+30-second limit while Desktop was loading, and were counted as mismatches: Studio did not finish the tile. Rerun alone
+with `--only 6` the same day: 66 match, 0 mismatches, as above.)
 
 ## 7. Intermediate charts (Week 11)
 
@@ -123,6 +127,137 @@ Relationships in the loaded model:
 | State | Tile | Result | Detail |
 |---|---|---|---|
 | segment of the key-less lookup row | k_revenue | known difference | no rows: Studio shows 0, Power BI shows blank |
+
+# 18 Dec 2026: comparisons by date group and a histogram
+
+Added with `docs/studio-powerbi-comparisons.md`. Power BI Desktop 2.161.851.0, `python -m tests.studio.powerbi.compare
+--only 15` and `--only 16` (the full run of 23 Dec 2026 gave the same counts for both; at the time the full run was not repeated; `--only 6` and `--only 9`, the dashboards with cards of
+`yoy`, `ytd` and the other comparisons, were rerun and are unchanged: 66 match, 0 differences; 52 match, 4 known
+differences, 0 mismatches, the same four as before).
+
+Year on year, month on month, previous period and year to date shown by date group are exported (one measure that
+also serves a card), and a histogram is a column chart of a count by two calculated columns. A histogram's expected
+counts are Studio's own bin query (`histogram.bins_sql`) run on the export's bins under the state's filters; with no
+filter Studio's own bins must be the export's bins (labels and counts), or the tile is a mismatch. Under a filter Studio
+cuts new bins, so only the counts per export bin are compared. Cards are left out of dashboard 15 (dashboard 6 has them):
+a card's earlier period that starts before the Date table's first year is a limit of the card's own measure (see the
+document).
+
+The first run of dashboard 15 had 40 mismatches, every one in a state with a date range: `ALLSELECTED` written inside
+`CALCULATE` ignored the slicer after the time function replaced its date filter. Held in a variable first
+(`VAR _selected = ALLSELECTED('Date'[Date])`), it gives Studio's numbers in every state (probed in Desktop with eight
+variants of the year-to-date measure under a 2 March to 29 June window).
+
+## 15. Comparisons by date group and a histogram (18 Dec 2026)
+
+28 match, 44 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard15.png`.
+
+Tiles: year on year by month, month on month, previous quarter, previous month, year to date by month, year on year by
+year, a table of total, yoy of rows and ytd by quarter, two histograms (amount, quantity). States: no filter; a window
+across two years; a window cutting months at both ends; a window ending mid-month in the latest year; a window cutting
+March 2025 and March 2026; one region; two regions and a window; a window inside one year.
+
+The 44 known differences are of three kinds (the table of each is in the run's output): a group that Studio shows
+as "n/a" (the first groups, whose earlier period does not exist or lies outside the date window) is a blank in
+Power BI, which leaves the row out; a histogram's bin with no rows (e.g. `300 to 350: 0 in Studio, no row in Power
+BI`); and a histogram under a filter, where Studio re-bins the filtered rows and Power BI keeps the whole data's bins
+(the counts per export bin match).
+
+## 16. Comparisons and histograms on the hard data (18 Dec 2026)
+
+9 match, 9 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard16.png`.
+
+Undated rows (the Unknown month: "n/a" in Studio, left out by Power BI), missing and negative amounts (rows with no
+amount are in no bin and no "(Blank)" bar). States: no filter; status Unknown; completed or Unknown in a window. The
+known differences are the same three kinds as above.
+
+Also read from the loaded model: both bin label columns have `SortByColumnID` set to their `(bin start)` column
+(`$SYSTEM.TMSCHEMA_COLUMNS`), and screenshot 16 shows the bars in the order of their lower edges (negative bins first).
+
+# Review of the comparisons by date group (23 Dec 2026)
+
+Summary of the full run of 23 Dec 2026 (all 18 dashboards, after the review's three fixes): **0 mismatches between
+Studio's numbers and Power BI's** (dashboard 6 rerun alone, see there). Dashboard 17 before the card fix had 6
+mismatches (a card's earlier period starting before 1 January 2024: Studio n/a, Power BI a number), and before the
+`COALESCE` fix 2 (May 2024 of North, rows with no amounts: month on month Studio -100%, Power BI blank).
+
+Added by `docs/studio-review-powerbi-comparisons.md`. Dashboard 17 runs on the clean data moved 366 days earlier (`leap_file`: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 February): cards whose earlier period starts before the Date table's first day, every comparison at every grain, year to date across a year boundary. Dashboard 18 puts comparisons on the linked data, with a lookup filter, a click on a lookup bar and a detail page.
+
+## 17. First year, leap day and every grain (23 Dec 2026)
+
+106 match, 50 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard17.png`.
+
+| State | Tile | Result | Detail |
+|---|---|---|---|
+| base | yoy_month | known difference | 2024-01: no value in Studio, group omitted in Power BI; 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI; 2024-04: no value in Studio, gro |
+| base | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| base | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| base | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 15 Feb 2024 to 31 Dec 2024 (the reported card) | yoy_month | known difference | 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI; 2024-04: no value in Studio, group omitted in Power BI; 2024-05: no value in Studio, gro |
+| 15 Feb 2024 to 31 Dec 2024 (the reported card) | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| 15 Feb 2024 to 31 Dec 2024 (the reported card) | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| 15 Feb 2024 to 31 Dec 2024 (the reported card) | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 15 Feb 2024 to 20 Mar 2024 | yoy_month | known difference | 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI |
+| 15 Feb 2024 to 20 Mar 2024 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 15 Feb 2024 to 20 Mar 2024 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 15 Feb 2024 to 20 Mar 2024 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 10 Jan 2024 to 20 Feb 2024 | yoy_month | known difference | 2024-01: no value in Studio, group omitted in Power BI; 2024-02: no value in Studio, group omitted in Power BI |
+| 10 Jan 2024 to 20 Feb 2024 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 10 Jan 2024 to 20 Feb 2024 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 10 Jan 2024 to 20 Feb 2024 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 1 Jan 2024 to 31 Jan 2024 | yoy_month | known difference | 2024-01: no value in Studio, group omitted in Power BI |
+| 1 Jan 2024 to 31 Jan 2024 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 1 Jan 2024 to 31 Jan 2024 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 1 Jan 2024 to 31 Jan 2024 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 29 Feb 2024 to 31 Mar 2024 | yoy_month | known difference | 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI |
+| 29 Feb 2024 to 31 Mar 2024 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 29 Feb 2024 to 31 Mar 2024 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 29 Feb 2024 to 31 Mar 2024 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| February 2025 | yoy_month | known difference | 2025-02: no value in Studio, group omitted in Power BI |
+| February 2025 | yoy_quarter | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| February 2025 | mom_quarter | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| February 2025 | before_year | known difference | 2025: no value in Studio, group omitted in Power BI |
+| 1 Mar 2024 to 31 Mar 2024 | yoy_month | known difference | 2024-03: no value in Studio, group omitted in Power BI |
+| 1 Mar 2024 to 31 Mar 2024 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 1 Mar 2024 to 31 Mar 2024 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI |
+| 1 Mar 2024 to 31 Mar 2024 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| 15 Nov 2024 to 20 Feb 2025 | yoy_month | known difference | 2024-11: no value in Studio, group omitted in Power BI; 2024-12: no value in Studio, group omitted in Power BI; 2025-01: no value in Studio, group omitted in Power BI; 2025-02: no value in Studio, gro |
+| 15 Nov 2024 to 20 Feb 2025 | yoy_quarter | known difference | 2024-Q4: no value in Studio, group omitted in Power BI; 2025-Q1: no value in Studio, group omitted in Power BI |
+| 15 Nov 2024 to 20 Feb 2025 | mom_quarter | known difference | 2024-Q4: no value in Studio, group omitted in Power BI; 2025-Q1: no value in Studio, group omitted in Power BI |
+| 15 Nov 2024 to 20 Feb 2025 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI; 2025: no value in Studio, group omitted in Power BI |
+| 2025 Q1 and one region | yoy_month | known difference | 2025-01: no value in Studio, group omitted in Power BI; 2025-02: no value in Studio, group omitted in Power BI; 2025-03: no value in Studio, group omitted in Power BI |
+| 2025 Q1 and one region | yoy_quarter | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| 2025 Q1 and one region | mom_quarter | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| 2025 Q1 and one region | before_year | known difference | 2025: no value in Studio, group omitted in Power BI |
+| North, whose May 2024 has no amounts | yoy_month | known difference | 2024-01: no value in Studio, group omitted in Power BI; 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI; 2024-04: no value in Studio, gro |
+| North, whose May 2024 has no amounts | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI |
+| North, whose May 2024 has no amounts | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI |
+| North, whose May 2024 has no amounts | before_year | known difference | 2024: no value in Studio, group omitted in Power BI |
+| North, whose May 2024 has no amounts | by_month | known difference | 2024-05: 0 in Studio, blank in Power BI; 2024-06: 0 in Studio, blank in Power BI |
+| a region clicked, 15 Feb 2024 to 30 Apr 2025 | yoy_month | known difference | 2024-02: no value in Studio, group omitted in Power BI; 2024-03: no value in Studio, group omitted in Power BI; 2024-04: no value in Studio, group omitted in Power BI; 2024-05: no value in Studio, gro |
+| a region clicked, 15 Feb 2024 to 30 Apr 2025 | yoy_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| a region clicked, 15 Feb 2024 to 30 Apr 2025 | mom_quarter | known difference | 2024-Q1: no value in Studio, group omitted in Power BI; 2024-Q2: no value in Studio, group omitted in Power BI; 2024-Q3: no value in Studio, group omitted in Power BI; 2024-Q4: no value in Studio, gro |
+| a region clicked, 15 Feb 2024 to 30 Apr 2025 | before_year | known difference | 2024: no value in Studio, group omitted in Power BI; 2025: no value in Studio, group omitted in Power BI |
+| a region clicked, 15 Feb 2024 to 30 Apr 2025 | by_month | known difference | 2024-05: 0 in Studio, blank in Power BI; 2024-06: 0 in Studio, blank in Power BI |
+
+## 18. Linked tables and a detail page with comparisons (23 Dec 2026)
+
+16 match, 6 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard18.png`.
+
+Relationships in the loaded model:
+
+- sale_date (day) (many) to Date (one), single direction, active
+- customer_id (many) to customer_id (one), single direction, active
+- product_id (many) to product_id (one), single direction, active
+
+| State | Tile | Result | Detail |
+|---|---|---|---|
+| base | quarters | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| segment Consumer | quarters | known difference | 2025-Q1: no value in Studio, group omitted in Power BI |
+| a window and category Books | quarters | known difference | 2025-Q1: no value in Studio, group omitted in Power BI; 2025-Q2: no value in Studio, group omitted in Power BI |
+| click Corporate, window | quarters | known difference | 2025-Q1: no value in Studio, group omitted in Power BI; 2025-Q2: no value in Studio, group omitted in Power BI |
+| details of Consumer | d_months | known difference | 2025-01: no value in Studio, group omitted in Power BI |
+| details of Unknown in a window | d_months | known difference | 2025-02: no value in Studio, group omitted in Power BI |
 
 ## Checklist (what was checked, and how)
 

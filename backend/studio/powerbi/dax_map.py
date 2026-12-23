@@ -7,16 +7,21 @@ setting the table does not cover blocks the export, with the reason.
     growth -> the change against the previous period of equal length, over the generated Date table
     yoy -> SAMEPERIODLASTYEAR     mom -> DATEADD by a month     previous_period -> DATEADD by the days selected
     ytd -> TOTALYTD              percent_of_total -> DIVIDE by CALCULATE with ALLSELECTED or ALL
+    (those four are for one number; by date group the same measure takes another branch, chosen by
+    ISINSCOPE, that stays inside the dates the report's slicers select: docs/studio-powerbi-comparisons.md)
     running_total -> CALCULATE over the Date table up to the group's last date      rank -> RANKX
 
 DISTINCTCOUNTNOBLANK and not DISTINCTCOUNT, because Studio's distinct count does not count missing
 values and DISTINCTCOUNT counts a missing value as one.
 """
 
+from decimal import Decimal
+
 from backend.studio import pages
 from backend.studio.powerbi import pbir_charts
 from backend.studio.semantics import grain_of, sort_name
 from backend.studio.spec import (
+    ADDITIVE,
     COMPARES,
     TIME_OPS,
     VALUE_OPS,
@@ -108,12 +113,6 @@ def check(spec: Spec) -> None:
                 reasons.append(
                     f"'{title}' shows a change against the previous period by group; the export "
                     "supports that only as a single number."
-                )
-            elif parts[measure_id].op in TIME_OPS and tile.kind != "kpi":
-                reasons.append(
-                    f"'{title}' shows '{measure_id}', a comparison with an earlier period, by group; "
-                    "the export supports that only as a single number (Power BI's time functions "
-                    "would reach past the date filter that Studio keeps to)."
                 )
             reasons += _calculation_reasons(spec, tile, title, parts[measure_id])
         if tile.dimension:
@@ -270,9 +269,78 @@ def _axis(spec: Spec, measure: Measure) -> str:
     return column(TABLE, dimension.field)
 
 
+def _in_group() -> str:
+    """True when the measure is being worked out for a group of the Date table's year, quarter or month."""
+    return " || ".join(
+        f"ISINSCOPE({column(DATE_TABLE, level)})" for level in ("Year", "Quarter", "Month")
+    )
+
+
+def _grouped_calculation(measure: Measure, base: str, date: str, now: str) -> str:
+    """A comparison or a year to date for one date group (a bar, line or table by year, quarter or month).
+
+    Studio compares groups of the rows that pass the filters, and never looks outside a date filter, so
+    each earlier value is worked out on the dates of the earlier period and then kept to the dates the
+    report's slicers select (KEEPFILTERS of the selected dates). The group's own dates are taken without
+    the slicer (ALLEXCEPT keeps the group's year, quarter and month), so a slicer that cuts the group
+    does not cut the period it is shifted to. An earlier period counts only when every one of its
+    months has rows that pass the filters (12 for a year, 3 for a quarter, 1 for a month).
+
+    The selected dates are held in a variable first: ALLSELECTED written inside CALCULATE is worked out
+    after the time function has removed the slicer's filter and so selects every date (seen in Power BI
+    Desktop 2.161.851.0, `python -m tests.studio.powerbi.compare --only 15`).
+    """
+    month = column(DATE_TABLE, "Month")
+    selected = "KEEPFILTERS(_selected)"
+    held = f"VAR _selected = ALLSELECTED({date}) "
+    exists = (
+        f"ISEMPTY('{TABLE}') || ISBLANK(MAX({date}))"  # no rows in the group, or the Unknown group
+    )
+    if measure.op == "ytd":
+        return (
+            f"IF({exists}, BLANK(), {held}"
+            f"RETURN CALCULATE({base}, DATESYTD({date}), {selected}))"
+        )
+    keep = ", ".join(f"{column(DATE_TABLE, level)}" for level in ("Year", "Quarter", "Month"))
+    months = (  # how many months the group stands for (previous_period shifts by that many)
+        f"VAR _n = IF(ISINSCOPE({month}), 1, IF(ISINSCOPE({column(DATE_TABLE, 'Quarter')}), 3, 12)) "
+        if measure.op == "previous_period"
+        else ""
+    )
+    shift = {
+        "yoy": "SAMEPERIODLASTYEAR(_group)",
+        "mom": "DATEADD(_group, -1, MONTH)",
+        "previous_period": "PARALLELPERIOD(_group, -_n, MONTH)",
+    }[measure.op]
+    result = (
+        "_before"
+        if measure.op == "previous_period"
+        else "IF(ISBLANK(_now) || ISBLANK(_before) || _before = 0, BLANK(), "
+        "DIVIDE(_now - _before, ABS(_before)))"
+    )
+    body = (
+        f"{held}"
+        f"VAR _group = CALCULATETABLE(VALUES({date}), ALLEXCEPT('{DATE_TABLE}', {keep})) "
+        f"{months}"
+        f"VAR _now = {now} "
+        f"VAR _before = CALCULATE({base}, {shift}, {selected}) "
+        f"VAR _expected = CALCULATE(COUNTROWS(VALUES({month})), {shift}) "
+        f"VAR _have = CALCULATE(COUNTROWS(FILTER(VALUES({month}), "
+        f"CALCULATE(COUNTROWS('{TABLE}')) > 0)), {shift}, {selected}) "
+        f"RETURN IF(_have < _expected, BLANK(), {result})"
+    )
+    if measure.op == "mom":  # month on month compares months only; at another grain Studio says n/a
+        body = f"IF(NOT ISINSCOPE({month}), BLANK(), {body})"
+    return f"IF({exists}, BLANK(), {body})"
+
+
 def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
     """DAX for a year-on-year, month-on-month, previous period, year to date, share, running total or
-    rank. The comparisons are for a single number, over the dates the slicer selects."""
+    rank. One number (a card): the comparisons look back over the dates the slicer selects, and outside
+    them. By date group: see _grouped_calculation."""
+    # Studio's sum or count over rows with no value is 0, so a period with no value is a fall of 100% there
+    additive = next(m for m in spec.measures if m.id == measure.of).op in ADDITIVE
+    now = f"COALESCE({base}, 0)" if additive else base
     if measure.op in COMPARES:
         month = column(DATE_TABLE, "Month")
         shift = {
@@ -286,17 +354,28 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
             else "IF(ISBLANK(_now) || ISBLANK(_before) || _before = 0, BLANK(), "
             "DIVIDE(_now - _before, ABS(_before)))"
         )
-        return (
+        # The earlier period's first and last day, by calendar arithmetic as Studio's previous_range: the
+        # Date table starts on 1 January of the data's first year, so counting its months would miss the
+        # months before that and give a number where Studio says n/a.
+        start, end = {
+            "yoy": (f"EDATE(MIN({date}), -12)", f"EDATE(MAX({date}), -12)"),
+            "mom": (f"EDATE(MIN({date}), -1)", f"EDATE(MAX({date}), -1)"),
+            "previous_period": (f"MIN({date}) - _days", f"MIN({date}) - 1"),
+        }[measure.op]
+        one_number = (
             f"VAR _days = DATEDIFF(MIN({date}), MAX({date}), DAY) + 1 "
-            f"VAR _now = {base} "
+            f"VAR _now = {now} "
             f"VAR _before = CALCULATE({base}, {shift}) "
-            f"VAR _expected = CALCULATE(COUNTROWS(VALUES({month})), {shift}) "
+            f"VAR _from = {start} VAR _to = {end} "
+            "VAR _expected = (YEAR(_to) - YEAR(_from)) * 12 + MONTH(_to) - MONTH(_from) + 1 "
             f"VAR _have = CALCULATE(COUNTROWS(FILTER(VALUES({month}), "
             f"CALCULATE(COUNTROWS('{TABLE}')) > 0)), {shift}) "
             f"RETURN IF(NOT ISFILTERED({date}) || _have < _expected, BLANK(), {result})"
         )
+        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date, now)}, {one_number})"
     if measure.op == "ytd":
-        return f"IF(NOT ISFILTERED({date}), BLANK(), TOTALYTD({base}, {date}))"
+        one_number = f"IF(NOT ISFILTERED({date}), BLANK(), TOTALYTD({base}, {date}))"
+        return f"IF({_in_group()}, {_grouped_calculation(measure, base, date, now)}, {one_number})"
     if measure.op == "percent_of_total":
         scope = "ALLSELECTED()" if measure.total == "all_rows" else f"ALL({_axis(spec, measure)})"
         return (
@@ -320,7 +399,7 @@ def _calculation(spec: Spec, measure: Measure, base: str, date: str) -> str:
 
 
 def tile_kinds() -> dict[str, str]:
-    """Studio tile kind -> Power BI visual type. A kind that is not here (histogram, heatmap) blocks the export."""
+    """Studio tile kind -> Power BI visual type. A kind that is not here (heatmap) blocks the export."""
     return {
         "kpi": "card",
         "bar": "clusteredBarChart",
@@ -340,6 +419,7 @@ def tile_kinds() -> dict[str, str]:
         "funnel": "funnel",
         "treemap": "treemap",
         "gauge": "gauge",
+        "histogram": "clusteredColumnChart",  # a count by the bin columns (bin_columns)
     }
 
 
@@ -354,7 +434,7 @@ def _day_between(spec: Spec, period) -> str:
 
 def tile_measures(spec: Spec) -> list[tuple[str, str, str, str]]:
     """The measures the advanced charts need beyond the dashboard's own: (name, DAX, format string, tile id).
-    A waterfall's change between its two periods; a gauge's fixed target."""
+    A waterfall's change between its two periods; a gauge's fixed target; a histogram's count."""
     names = measure_names(spec)
     parts = {m.id: m for m in spec.measures}
     out = []
@@ -371,6 +451,15 @@ def tile_measures(spec: Spec) -> list[tuple[str, str, str, str]]:
                     tile.id,
                 )
             )
+        if tile.kind == "histogram":  # COUNT, not COUNTROWS: rows with no value are in no bin
+            out.append(
+                (
+                    pbir_charts.count_measure(tile),
+                    f"COUNT({column(TABLE, tile.field)})",
+                    "#,0",
+                    tile.id,
+                )
+            )
         if tile.kind == "gauge" and tile.target is not None:
             out.append(
                 (
@@ -381,6 +470,45 @@ def tile_measures(spec: Spec) -> list[tuple[str, str, str, str]]:
                 )
             )
     return out
+
+
+def _number(value: float) -> str:
+    """A DAX number literal that reads back as exactly `value` (never scientific notation)."""
+    return format(Decimal(repr(float(value))), "f")
+
+
+def bin_columns(
+    field: str, bins: list[tuple[float, float, str]]
+) -> list[tuple[str, str, str, str | None]]:
+    """The two calculated columns of the data table that bin `field` into `bins` ((lower edge, upper edge,
+    Studio's label), in order): (name, DAX, data type, sort-by column name or None). A bin holds its lower
+    edge and leaves out its upper one, so the value is tested against the lower edges, highest first.
+    """
+    value = column(TABLE, field)
+
+    def choose(pick) -> str:
+        cases = ", ".join(
+            f"_v >= {_number(low)}, {pick(low, label)}" for low, _, label in reversed(bins)
+        )
+        return f"VAR _v = {value} RETURN IF(ISBLANK(_v), BLANK(), SWITCH(TRUE(), {cases}))"
+
+    def quote(text: str) -> str:
+        return '"' + text.replace('"', '""') + '"'
+
+    return [
+        (
+            pbir_charts.bin_label_column(field),
+            choose(lambda low, label: quote(label)),
+            "string",
+            pbir_charts.bin_start_column(field),
+        ),
+        (
+            pbir_charts.bin_start_column(field),
+            choose(lambda low, label: _number(low)),
+            "double",
+            None,
+        ),
+    ]
 
 
 def tile_is_chart(tile: Tile) -> bool:

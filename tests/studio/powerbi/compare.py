@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -34,6 +35,7 @@ from backend.data import registry  # noqa: E402
 from backend.db import sqlite  # noqa: E402
 from backend.studio import links, pages, runner, semantics  # noqa: E402
 from backend.studio import state as states  # noqa: E402
+from backend.studio.charts import histogram  # noqa: E402
 from backend.studio.powerbi import dax_map, package, pbir, pbir_charts  # noqa: E402
 from backend.studio.spec import lookup_field, parse  # noqa: E402
 from backend.studio.state import UNKNOWN  # noqa: E402
@@ -120,6 +122,13 @@ def dax_for(spec, tile, conditions) -> str:
             f'EVALUATE ROW("v", {_calculate(measures[0], filters)}, '
             f'"t", {_calculate(target, filters)})'
         )
+    if (
+        tile.kind == "histogram"
+    ):  # a count by the bin's label, rows with no value dropped by the measure
+        label = dax_map.column("data", pbir_charts.bin_label_column(tile.field))
+        count = pbir_charts.count_measure(tile)
+        args = ", ".join([label, *filters, '"v0", [' + count + "]"])
+        return f"EVALUATE SUMMARIZECOLUMNS({args})"
     dimension = next(d for d in spec.dimensions if d.id == tile.dimension)
     if tile.kind in TWO_WAY:
         series = next(d for d in spec.dimensions if d.id == tile.series)
@@ -263,12 +272,31 @@ def compare_chart(spec, tile, shown: dict, got: dict, extra: dict) -> tuple[str,
     raise ValueError(f"no comparison for {tile.kind}")
 
 
+def compare_histogram(shown: dict, got: dict) -> tuple[str, str]:
+    """Power BI's count in each bin against Studio's count in the same bin (`shown["fixed"]`: Studio's own bin
+    query on the export's edges, under the state's filters). Without a filter Studio's own bins must be the
+    export's. A bin with no rows is not drawn by Power BI; under a filter Studio cuts new bins."""
+    theirs = {r[0]: r[1] for r in got.get("rows") or [] if r[0] is not None}
+    status, detail = _compare_values(shown["fixed"], theirs)
+    studio = {b["label"]: b["count"] for b in shown.get("bins", [])}
+    if status == "MISMATCH":
+        return status, detail
+    if not shown["filtered"] and studio != shown["fixed"]:
+        return "MISMATCH", "Studio's bins are not the export's bins"
+    if shown["filtered"] and set(studio) != set(shown["fixed"]):
+        note = "Studio re-bins the filtered rows; Power BI keeps the whole data's bins"
+        return "known difference", note + ("; " + detail if status != "match" else "")
+    return status, detail
+
+
 def compare_tile(spec, tile, shown: dict, got: dict, display_of, extra=None) -> tuple[str, str]:
     """('match' | 'known difference' | 'MISMATCH', detail) for one tile."""
     if "error" in got:
         return "MISMATCH", f"Power BI could not run the query: {got['error'][:160]}"
     if shown["status"] != "done":
         return "MISMATCH", f"Studio did not finish the tile: {shown.get('error')}"
+    if tile.kind == "histogram":
+        return compare_histogram(shown, got)
     if tile.kind in (*TWO_WAY, "scatter", "gauge", "waterfall", "funnel", "treemap"):
         for name, one in (extra or {}).items():
             if "error" in one:
@@ -477,6 +505,9 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
         queries, wanted = {}, []
         source = links.source(spec, uploaded["dataset_id"])  # with the linked tables it uses
         version = registry.version_id(record)
+        bins = package.histogram_bins(
+            spec, package._frame(record["path"], Path(record["path"]).stat().st_mtime_ns)
+        )
         if lookups:  # the relationships as the model holds them, for the results file
             queries["model|relationships"] = (
                 "SELECT [FromColumnID], [ToColumnID], [FromCardinality], [ToCardinality], "
@@ -503,7 +534,17 @@ def check(number: int, build, client, files: dict, work: Path) -> dict:
                         f'{", ".join(_filter(c, spec) for c in states.conditions(spec, state, tile.id)) or "TRUE()"}), '
                         f"{_q(dax_map.format_string(measure, integral, parts.get(measure.of)))}))"
                     ).replace(", TRUE())", ")")
-                wanted.append((name, tile, run["tiles"][tile.id]))
+                shown = run["tiles"][tile.id]
+                if tile.kind == "histogram":  # Studio's own count in each of the export's bins
+                    edges = bins[tile.field]
+                    conditions = states.conditions(spec, state, tile.id)
+                    sql = histogram.bins_sql(
+                        spec, tile, list(conditions), [e[0] for e in edges] + [edges[-1][1]]
+                    )
+                    context = runner.Context(source, version, "duckdb", {}, threading.Event())
+                    counted = runner._ask(sql, context)["rows"][0]
+                    shown = {**shown, "filtered": bool(conditions), "fixed": {e[2]: c for e, c in zip(edges, counted)}}  # fmt: skip
+                wanted.append((name, tile, shown))
         qfile, rfile = work / f"q{number}.json", work / f"r{number}.json"
         qfile.write_text(json.dumps(queries), encoding="utf-8")
         done = _engine(port, "query", qfile, rfile)
@@ -609,6 +650,28 @@ def write(results: list[dict]) -> None:
                 "(`powerbi/shots/dashboard{n}_{page}.png`).",
                 "",
             ]
+        if n == 15:
+            lines += [
+                "# Comparisons by date group and a histogram (18 Dec 2026)",
+                "",
+                "Added with `docs/studio-powerbi-comparisons.md`. Year on year, month on month, previous period and year to "
+                "date shown by date group are exported (one measure that also serves a card), and a histogram is a column "
+                "chart of a count by two calculated columns. A histogram's expected counts are Studio's own bin query "
+                "(`histogram.bins_sql`) run on the export's bins under the state's filters; without a filter Studio's own "
+                "bins must be the export's. Under a filter Studio cuts new bins, so only the counts per export bin are compared.",
+                "",
+            ]
+        if n == 17:
+            lines += [
+                "# Review of the comparisons by date group (23 Dec 2026)",
+                "",
+                "Added by `docs/studio-review-powerbi-comparisons.md`. Dashboard 17 runs on the clean data moved 366 days "
+                "earlier (`leap_file`: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 February): cards "
+                "whose earlier period starts before the Date table's first day, every comparison at every grain, year to "
+                "date across a year boundary. Dashboard 18 puts comparisons on the linked data, with a lookup filter, a "
+                "click on a lookup bar and a detail page.",
+                "",
+            ]
         if n == 12:
             lines += [
                 "# Weeks 14-15: linked tables",
@@ -685,6 +748,20 @@ def linked_files(folder: Path) -> dict:
     }
 
 
+def leap_file(clean: Path) -> Path:
+    """The clean data 366 days earlier: 1 Jan 2024 onwards, so the first year is a leap year with rows on 29 Feb.
+    North's rows of May 2024 have no amount: a month with rows and no value (Studio's year to date is n/a there).
+    """
+    frame = pd.read_parquet(clean)
+    for column in ("order_date", "shipment_date", "delivery_date"):
+        frame[column] = frame[column] - pd.Timedelta(days=366)
+    may = (frame["region"] == "North") & (frame["order_date"].dt.strftime("%Y-%m") == "2024-05")
+    frame.loc[may, "amount"] = None
+    path = clean.parent / "studio_leap.parquet"
+    frame.to_parquet(path, index=False)
+    return path
+
+
 def main() -> None:
     arguments = argparse.ArgumentParser()
     arguments.add_argument("--only", type=int)
@@ -696,6 +773,7 @@ def main() -> None:
     clean, hard = studio_data.make(work / "data")
     client = TestClient(app, base_url="http://localhost")
     files = {"clean": clean, "hard": hard, **linked_files(work / "linked")}
+    files[dashboards.LEAP] = leap_file(clean)
     results = []
     for number, build in enumerate(dashboards.BUILDERS, 1):
         if only and number != only:
