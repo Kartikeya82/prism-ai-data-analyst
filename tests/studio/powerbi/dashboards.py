@@ -828,6 +828,108 @@ def linked_odd_keys(frame: pd.DataFrame):
     )
 
 
+def comparisons_by_group(frame: pd.DataFrame):
+    """18 Dec 2026: a comparison by date group (yoy and mom by month, previous period by quarter and month, year to
+    date by month, yoy by year, a table of two of them) and two histograms. The states cut months in half with a date
+    range, filter a category, and both. (No cards: dashboard 6 has them, and a card's previous period that starts
+    before the Date table's first year is a limit of the card's own measure, not of this change.)"""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "yoy", "op": "yoy", "of": "total"},
+        {"id": "mom", "op": "mom", "of": "total"},
+        {"id": "before", "op": "previous_period", "of": "total"},
+        {"id": "ytd", "op": "ytd", "of": "total"},
+        {"id": "yoy_rows", "op": "yoy", "of": "rows"},
+    ]
+    tiles = [
+        _t("yoy_month", "line", "Year on year by month", measure="yoy", dimension="month"),
+        _t("mom_month", "line", "Month on month", measure="mom", dimension="month"),
+        _t("before_quarter", "bar", "Previous quarter", measure="before", dimension="quarter"),
+        _t("before_month", "line", "Previous month", measure="before", dimension="month"),
+        _t("ytd_month", "line", "Year to date by month", measure="ytd", dimension="month"),
+        _t("yoy_year", "bar", "Year on year by year", measure="yoy", dimension="year"),
+        _t("grid", "table", "Grid", measures=["total", "yoy_rows", "ytd"], dimension="quarter"),
+        _t("hist", "histogram", "Amounts", field="amount"),
+        _t("hist_units", "histogram", "Units", field="quantity"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "region", "field": "region"},
+        {"id": "month", "field": "order_date", "grain": "month"},
+        {"id": "quarter", "field": "order_date", "grain": "quarter"},
+        {"id": "year", "field": "order_date", "grain": "year"},
+    ]
+    regions = _regions(frame, 2)
+    first = frame["order_date"].dropna().min().normalize()
+    states = {
+        "base": {},
+        "a window across two years": {"filters": {"when": _range(frame, 45, 560)}},
+        "a window that cuts months at both ends": {"filters": {"when": _range(frame, 400, 45)}},
+        "a window ending mid-month in the latest year": {
+            "filters": {
+                "when": {"start": str((first + pd.Timedelta(days=100)).date()), "end": "2026-03-20"}
+            }
+        },
+        "a window cutting March 2025 and March 2026": {
+            "filters": {"when": {"start": "2025-03-15", "end": "2026-03-20"}}
+        },
+        "one region": {"filters": {"region": regions[:1]}},
+        "two regions and a window": {
+            "filters": {"region": regions, "when": _range(frame, 200, 450)}
+        },
+        "a window inside one year": {"filters": {"when": _range(frame, 60, 120)}},
+    }
+    return (
+        "Comparisons by date group and a histogram (18 Dec 2026)",
+        CLEAN,
+        measures,
+        dims,
+        FILTERS,
+        tiles,
+        states,
+    )
+
+
+def comparisons_on_hard_data(frame: pd.DataFrame):
+    """18 Dec 2026 on the hard data: undated rows (the Unknown month, n/a), missing and negative amounts, so a
+    histogram has rows with no value that are no bin."""
+    measures = [
+        {"id": "total", "op": "sum", "field": "amount"},
+        {"id": "rows", "op": "count"},
+        {"id": "yoy", "op": "yoy", "of": "total"},
+        {"id": "before", "op": "previous_period", "of": "rows"},
+        {"id": "ytd", "op": "ytd", "of": "rows"},
+    ]
+    tiles = [
+        _t("yoy_month", "line", "Year on year by month", measure="yoy", dimension="month"),
+        _t("before_month", "line", "Previous month", measure="before", dimension="month"),
+        _t("ytd_month", "line", "Year to date by month", measure="ytd", dimension="month"),
+        _t("grid", "table", "Grid", measures=["total", "yoy", "ytd"], dimension="year"),
+        _t("hist", "histogram", "Amounts", field="amount"),
+        _t("hist_units", "histogram", "Units", field="quantity"),
+    ]  # fmt: skip
+    dims = [
+        {"id": "month", "field": "order_date", "grain": "month"},
+        {"id": "year", "field": "order_date", "grain": "year"},
+    ]
+    states = {
+        "base": {},
+        "unknown status": {"filters": {"status": ["Unknown"]}},
+        "completed or unknown, in a window": {
+            "filters": {"status": ["completed", "Unknown"], "when": _range(frame, 30, 300)}
+        },
+    }
+    return (
+        "Comparisons and histograms on the hard data (18 Dec 2026)",
+        HARD,
+        measures,
+        dims,
+        HARD_FILTERS,
+        tiles,
+        states,
+    )
+
+
 BUILDERS = [
     every_measure,
     missing_values,
@@ -843,6 +945,8 @@ BUILDERS = [
     linked_tables,
     linked_pages,
     linked_odd_keys,
+    comparisons_by_group,
+    comparisons_on_hard_data,
 ]
 KINDS = [
     CLEAN,
@@ -859,6 +963,8 @@ KINDS = [
     LINKED,
     LINKED,
     LINKED_ODD,
+    CLEAN,
+    HARD,
 ]  # each one's dataset
 
 

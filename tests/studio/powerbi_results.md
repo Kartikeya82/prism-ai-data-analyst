@@ -124,6 +124,52 @@ Relationships in the loaded model:
 |---|---|---|---|
 | segment of the key-less lookup row | k_revenue | known difference | no rows: Studio shows 0, Power BI shows blank |
 
+# 18 Dec 2026: comparisons by date group and a histogram
+
+Added with `docs/studio-powerbi-comparisons.md`. Power BI Desktop 2.161.851.0, `python -m tests.studio.powerbi.compare
+--only 15` and `--only 16` (the full run was not repeated; `--only 6` and `--only 9`, the dashboards with cards of
+`yoy`, `ytd` and the other comparisons, were rerun and are unchanged: 66 match, 0 differences; 52 match, 4 known
+differences, 0 mismatches, the same four as before).
+
+Year on year, month on month, previous period and year to date shown by date group are exported (one measure that
+also serves a card), and a histogram is a column chart of a count by two calculated columns. A histogram's expected
+counts are Studio's own bin query (`histogram.bins_sql`) run on the export's bins under the state's filters; with no
+filter Studio's own bins must be the export's bins (labels and counts), or the tile is a mismatch. Under a filter Studio
+cuts new bins, so only the counts per export bin are compared. Cards are left out of dashboard 15 (dashboard 6 has them):
+a card's earlier period that starts before the Date table's first year is a limit of the card's own measure (see the
+document).
+
+The first run of dashboard 15 had 40 mismatches, every one in a state with a date range: `ALLSELECTED` written inside
+`CALCULATE` ignored the slicer after the time function replaced its date filter. Held in a variable first
+(`VAR _selected = ALLSELECTED('Date'[Date])`), it gives Studio's numbers in every state (probed in Desktop with eight
+variants of the year-to-date measure under a 2 March to 29 June window).
+
+## 15. Comparisons by date group and a histogram (18 Dec 2026)
+
+28 match, 44 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard15.png`.
+
+Tiles: year on year by month, month on month, previous quarter, previous month, year to date by month, year on year by
+year, a table of total, yoy of rows and ytd by quarter, two histograms (amount, quantity). States: no filter; a window
+across two years; a window cutting months at both ends; a window ending mid-month in the latest year; a window cutting
+March 2025 and March 2026; one region; two regions and a window; a window inside one year.
+
+The 44 known differences are of three kinds (the table of each is in the run's output): a group that Studio shows
+as "n/a" (the first groups, whose earlier period does not exist or lies outside the date window) is a blank in
+Power BI, which leaves the row out; a histogram's bin with no rows (e.g. `300 to 350: 0 in Studio, no row in Power
+BI`); and a histogram under a filter, where Studio re-bins the filtered rows and Power BI keeps the whole data's bins
+(the counts per export bin match).
+
+## 16. Comparisons and histograms on the hard data (18 Dec 2026)
+
+9 match, 9 known differences, 0 mismatches. Screenshot: `powerbi/shots/dashboard16.png`.
+
+Undated rows (the Unknown month: "n/a" in Studio, left out by Power BI), missing and negative amounts (rows with no
+amount are in no bin and no "(Blank)" bar). States: no filter; status Unknown; completed or Unknown in a window. The
+known differences are the same three kinds as above.
+
+Also read from the loaded model: both bin label columns have `SortByColumnID` set to their `(bin start)` column
+(`$SYSTEM.TMSCHEMA_COLUMNS`), and screenshot 16 shows the bars in the order of their lower edges (negative bins first).
+
 ## Checklist (what was checked, and how)
 
 | Item | How | Result |
