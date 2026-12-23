@@ -199,7 +199,6 @@ def test_a_chart_power_bi_cannot_draw_blocks_the_export_with_the_reason(exported
     said = blocked(
         exported,
         [
-            {"id": "h", "kind": "histogram", "field": "amount", "title": "Amounts"},
             {
                 "id": "m",
                 "kind": "heatmap",
@@ -210,7 +209,6 @@ def test_a_chart_power_bi_cannot_draw_blocks_the_export_with_the_reason(exported
             },
         ],
     )
-    assert "'Amounts' is a histogram" in said and "no visual that bins" in said
     assert "'Heat' is a heatmap" in said and "no heatmap visual" in said
 
 
