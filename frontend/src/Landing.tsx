@@ -3,6 +3,7 @@ import { Logo } from './components/Logo'
 import { Panels } from './components/Panels'
 import { LiveSources } from './components/LiveSources'
 import { Pipeline } from './components/Pipeline'
+import { PowerBiExport } from './components/PowerBiExport'
 import { PrismSplit } from './components/PrismSplit'
 import { RoadmapTrack } from './components/Roadmap'
 import { Reveal } from './components/Reveal'
@@ -118,6 +119,20 @@ export default function Landing() {
               Besides uploads, Prism can pick up new data on its own. Whatever arrives becomes an ordinary dataset, so the same checked answers work on every source.
             </p>
             <LiveSources />
+          </div>
+        </Reveal>
+
+        <Reveal id="power-bi" className={tight}>
+          <div className={wrap}>
+            <h2 className={`${h2} max-w-[22ch]`} data-anim>Build a dashboard here. Open it in Power BI.</h2>
+            <p className={lead} data-anim style={step(1)}>
+              Prism Studio turns plain English into a dashboard whose tiles are checked against the data. Export it, and Power BI
+              Desktop opens the same tiles with the same numbers, ready to keep working on.
+            </p>
+            <PowerBiExport />
+            <a href="/studio" className="underline-draw mt-10 inline-block font-semibold" data-anim style={step(9)}>
+              Open Studio
+            </a>
           </div>
         </Reveal>
 
